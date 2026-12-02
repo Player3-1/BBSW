@@ -1251,7 +1251,7 @@ export const Modals: React.FC<ModalsProps> = ({
         )}
 
         <div
-          className={`pointer-events-auto animate-slide-in-left absolute left-2 top-[60px] bottom-2.5 max-h-[calc(100dvh-70px)] sm:left-2.5 flex flex-col overflow-hidden rounded-2xl border-[3.5px] border-[#14100c] bss-wood-frame text-amber-50 ${drawerWidth}`}
+          className={`pointer-events-auto animate-slide-in-left absolute left-1.5 top-[104px] bottom-2 sm:left-2.5 sm:top-[96px] 2xl:top-[62px] sm:bottom-2.5 flex flex-col overflow-hidden rounded-2xl border-[3px] sm:border-[3.5px] border-[#14100c] bss-wood-frame text-amber-50 ${drawerWidth}`}
         >
           {/* Authentic BSS Emoji Tab Strip Inside Left Slide-Out Panel */}
           <div className="flex items-center justify-between gap-1.5 border-b-[3px] border-[#14100c] bg-[#1e150e] px-2 py-2">
