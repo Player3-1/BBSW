@@ -1961,7 +1961,7 @@ export const MASK_CATALOG: MaskDef[] = [
   {
     id: 'green_mask',
     name: 'Green Mask',
-    priceHoney: 400_000_000,
+    priceHoney: 160_000_000,
     berries: { greenberries: 500 },
     berryLabel: '500 Greenberry',
     primaryColor: '#16a34a',
@@ -1978,7 +1978,7 @@ export const MASK_CATALOG: MaskDef[] = [
   {
     id: 'white_mask',
     name: 'White Mask',
-    priceHoney: 500_000_000,
+    priceHoney: 256_000_000,
     berries: { whiteberries: 500 },
     berryLabel: '500 Whiteberry',
     primaryColor: '#f1f5f9',
