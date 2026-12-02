@@ -1,0 +1,6 @@
+{
+  "name": "Arı Sürüsü Simülatörü",
+  "description": "Tarayıcıda çalışan 3D Arı Sürüsü Simülatörü: çiçek tarlalarından polen topla, kovanını büyüt, arı yumurtaları çatlat, böceklerle savaş ve Ayı Dede'nin görevlerini tamamla.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

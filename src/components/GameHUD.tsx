@@ -1,0 +1,1175 @@
+import React, { useRef, useState } from 'react';
+import {
+  ActiveBuff,
+  BugStatus,
+  COLOR_BEE_QUESTS,
+  computeGlobalBonuses,
+  FieldDef,
+  FloatingPopup,
+  getEffectiveBagCapacity,
+  getHiveUpgradePrice,
+  getQuestAt,
+  HIGHLAND_QUEST_FIELDS,
+  HIGHLAND_QUEST_TARGET,
+  HIVE_COLOR_CATALOG,
+  isAutoJellyActive,
+  LootLogEntry,
+  MAX_HIVE_UPGRADE_LEVEL,
+  NearbyInteractable,
+  SaveState,
+} from '../game/types';
+
+export type MenuModalType =
+  | 'hive'
+  | 'items'
+  | 'quests'
+  | 'badges'
+  | 'settings'
+  | 'shop'
+  | 'bear'
+  | 'highland_npc'
+  | 'color_bee';
+
+interface GameHUDProps {
+  save: SaveState;
+  currentField: FieldDef | null;
+  nearby: NearbyInteractable | null;
+  converting: boolean;
+  buffs: ActiveBuff[];
+  bugStatus: BugStatus | null;
+  playerHp: number;
+  playerMaxHp: number;
+  popups: FloatingPopup[];
+  lootLogs: LootLogEntry[];
+  autoDig: boolean;
+  muted: boolean;
+  questReadyToClaim: boolean;
+  activeModal: MenuModalType | null;
+  onToggleAutoDig: () => void;
+  onSwingNow: () => void;
+  onResetCharacter: () => void;
+  onResetSave: () => void;
+  onInteract: () => void;
+  onOpenModal: (modal: MenuModalType | null) => void;
+  onToggleMute: () => void;
+  onTouchMove: (x: number, z: number) => void;
+  onTouchJump: () => void;
+  onZoomDelta: (delta: number) => void;
+  onUpgradeHive: () => void;
+  onOpenMenu: () => void;
+}
+
+function fmtNum(n: number): string {
+  return Math.floor(n).toLocaleString('en-US');
+}
+
+function getBuffDurationMs(id: string): number {
+  if (id === 'super_potion') return 20 * 60 * 1000;
+  if (id === 'dwarf_boost') return 15 * 60 * 1000;
+  if (id.endsWith('_potion')) return 10 * 60 * 1000;
+  if (id === 'dino_love') return 30000;
+  if (id === 'melody') return 30000;
+  if (id === 'focus') return 25000;
+  if (id === 'attack_boost') return 20000;
+  if (id === 'eye') return 15000;
+  if (id === 'ice_token') return 15000;
+  if (id === 'dark_token') return 12000;
+  return 10000;
+}
+
+function getBuffSymbol(id: string): string {
+  if (
+    id === 'red_boost' ||
+    id === 'blue_boost' ||
+    id === 'white_boost' ||
+    id === 'black_boost' ||
+    id === 'green_boost'
+  ) {
+    return '▲';
+  }
+  if (id === 'super_potion') return '⚗️';
+  if (id.endsWith('_potion')) return '🧪';
+  if (id === 'dino_love') return '🦖';
+  if (id === 'ice_token') return '❄️';
+  if (id === 'dark_token') return '🌑';
+  if (id === 'attack_boost') return '⚔';
+  if (id === 'focus') return '◎';
+  if (id === 'melody') return '♫';
+  if (id === 'eye') return '◉';
+  if (id === 'dwarf_boost') return '🧝';
+  return '★';
+}
+
+function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.25): { effect: string; perStack: string } {
+  switch (b.id) {
+    case 'dino_love':
+      return {
+        effect: '+%25 Yeşil Polen · +%10 Tüm Polen',
+        perStack: '30 saniyelik stacklenemez Dino Love güçlendirmesi',
+      };
+    case 'ice_token':
+      return {
+        effect: '+%33 Mavi & Beyaz Polen · -%30 Mob Hasar & Hız',
+        perStack: '15 saniyelik buz kalkanı ve polen artışı',
+      };
+    case 'dark_token':
+      return {
+        effect: '+%50 Siyah Polen · +%12 Anında Dönüşüm',
+        perStack: '12 saniyelik karanlık enerji artışı',
+      };
+    case 'red_potion':
+      return {
+        effect: 'x1.25 Kırmızı Polen',
+        perStack: '10 dakikalık Kırmızı İksir güçlendirmesi',
+      };
+    case 'blue_potion':
+      return {
+        effect: 'x1.25 Mavi Polen',
+        perStack: '10 dakikalık Mavi İksir güçlendirmesi',
+      };
+    case 'black_potion':
+      return {
+        effect: 'x1.25 Siyah Polen',
+        perStack: '10 dakikalık Siyah İksir güçlendirmesi',
+      };
+    case 'white_potion':
+      return {
+        effect: 'x1.25 Beyaz Polen',
+        perStack: '10 dakikalık Beyaz İksir güçlendirmesi',
+      };
+    case 'green_potion':
+      return {
+        effect: 'x1.25 Yeşil Polen',
+        perStack: '10 dakikalık Yeşil İksir güçlendirmesi',
+      };
+    case 'super_potion':
+      return {
+        effect: 'x2 Tüm Polen · x2 Depolama Kapasitesi',
+        perStack: '20 dakikalık Super Potion güçlendirmesi',
+      };
+    case 'red_boost':
+      return {
+        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Kırmızı Polen`,
+        perStack: 'Yük başına 1.25x Kırmızı Polen',
+      };
+    case 'blue_boost':
+      return {
+        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Mavi Polen`,
+        perStack: 'Yük başına 1.25x Mavi Polen',
+      };
+    case 'white_boost':
+      return {
+        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Beyaz Polen`,
+        perStack: 'Yük başına 1.25x Beyaz Polen',
+      };
+    case 'black_boost':
+      return {
+        effect: `x${Math.pow(blackBoostBase, b.stacks).toFixed(2)} Siyah Polen`,
+        perStack: `Yük başına ${blackBoostBase.toFixed(2)}x Siyah Polen`,
+      };
+    case 'green_boost':
+      return {
+        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Yeşil Polen`,
+        perStack: 'Yük başına 1.25x Yeşil Polen',
+      };
+    case 'attack_boost':
+      return {
+        effect: `x${Math.pow(1.1, b.stacks).toFixed(2)} Arı Hasarı`,
+        perStack: 'Yük başına 1.10x Arı Hasarı',
+      };
+    case 'focus':
+      return {
+        effect: `+%${b.stacks * 5} Kritik Şansı (Toplam %${Math.min(100, 1 + b.stacks * 5)})`,
+        perStack: 'Yük başına +%5 Kritik Şansı',
+      };
+    case 'melody':
+      return {
+        effect: 'x2.00 Kritik Hasarı (4x Vuruş)',
+        perStack: 'Kritik vuruş çarpanını ikiye katlar',
+      };
+    case 'eye':
+      return {
+        effect: `x${Math.pow(1.5, b.stacks).toFixed(2)} Tüm Polen Türleri`,
+        perStack: 'Yük başına 1.50x Tüm Polenler',
+      };
+    case 'dwarf_boost':
+      return {
+        effect: '+%25 Yeşil Polen · +%20 Tüm Polen',
+        perStack: '15 dakikalık Forest Dwarf güçlendirmesi',
+      };
+    default:
+      return {
+        effect: b.label,
+        perStack: `${b.stacks}/${b.maxStacks} yük aktif`,
+      };
+  }
+}
+
+function fmtCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  if (s >= 60) {
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}:${String(rem).padStart(2, '0')}`;
+  }
+  return `${s}sn`;
+}
+
+export const GameHUD: React.FC<GameHUDProps> = ({
+  save,
+  currentField,
+  nearby,
+  converting,
+  buffs,
+  bugStatus,
+  playerHp,
+  playerMaxHp,
+  popups,
+  lootLogs,
+  autoDig,
+  muted,
+  questReadyToClaim,
+  activeModal,
+  onToggleAutoDig,
+  onSwingNow,
+  onResetCharacter,
+  onResetSave,
+  onInteract,
+  onOpenModal,
+  onToggleMute,
+  onTouchMove,
+  onTouchJump,
+  onZoomDelta,
+  onUpgradeHive,
+  onOpenMenu,
+}) => {
+  const [showHelp, setShowHelp] = useState(false);
+  const [questsPanelOpen, setQuestsPanelOpen] = useState(true);
+  const [showResetMenu, setShowResetMenu] = useState(false);
+  const [confirmSaveWipe, setConfirmSaveWipe] = useState(false);
+  const [hoveredBuffId, setHoveredBuffId] = useState<string | null>(null);
+  const [showTouchControls, setShowTouchControls] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia?.('(pointer: coarse)').matches === true
+    );
+  });
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const joyRef = useRef<HTMLDivElement | null>(null);
+  const joyPointerIdRef = useRef<number | null>(null);
+
+  const updateJoystick = (clientX: number, clientY: number) => {
+    const el = joyRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(maxR, dist);
+    const angle = Math.atan2(dy, dx);
+    const kx = dist > 2 ? Math.cos(angle) * (clamped / maxR) : 0;
+    const ky = dist > 2 ? Math.sin(angle) * (clamped / maxR) : 0;
+    setJoyKnob({ x: kx, y: ky });
+    onTouchMove(kx, ky);
+  };
+
+  const resetJoystick = () => {
+    joyPointerIdRef.current = null;
+    setJoyKnob({ x: 0, y: 0 });
+    onTouchMove(0, 0);
+  };
+
+  const superPotionActive = buffs.some((b) => b.id === 'super_potion');
+  const capacity = Math.max(1, getEffectiveBagCapacity(save) * (superPotionActive ? 2 : 1));
+  const totalPollen =
+    save.pollen.white +
+    save.pollen.red +
+    save.pollen.blue +
+    (save.pollen.black ?? 0) +
+    (save.pollen.green ?? 0);
+  const pollenPct = Math.min(100, (totalPollen / capacity) * 100);
+  const isFull = totalPollen >= capacity;
+  const activeQuest = getQuestAt(save.questIndex);
+  const questAccepted = Boolean(save.questAccepted);
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+      {/* Floating World Popups */}
+      {popups.map((p) => (
+        <div
+          key={p.id}
+          className="animate-float-popup pointer-events-none absolute font-display text-base font-bold bss-cartoon-stroke-sm"
+          style={{ left: p.x, top: p.y, color: p.color }}
+        >
+          {p.text}
+        </div>
+      ))}
+
+      {/* Top BSS-Authentic Cartoon HUD Header */}
+      <header className="pointer-events-none relative flex flex-wrap items-start justify-between gap-2 px-2.5 pt-2.5">
+        {/* Top-Left: Chunky Cartoon Wood Dock */}
+        <nav
+          aria-label="Oyun Menüsü"
+          className="pointer-events-auto relative z-20 flex flex-wrap items-center gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1.5"
+        >
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            title="Ana Menü [ESC]"
+            aria-label="Ana Menü"
+            className="bss-gloss flex h-9 items-center gap-1.5 rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#6b543c] to-[#433323] px-2.5 font-display text-xs font-bold text-[#ffe259] bss-cartoon-stroke-sm hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition-all shrink-0"
+          >
+            <span>🏠</span>
+            <span className="hidden sm:inline">Menü</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenModal(activeModal === 'hive' ? null : 'hive')}
+            title={`Arılarım (Sürüm Listesi) [K] (${save.bees.length}/${save.unlockedSlots})`}
+            aria-label="Arılarım"
+            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              activeModal === 'hive'
+                ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
+                : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>🐝</span>
+            <span className="absolute -bottom-1 -right-1 rounded-md border border-[#14100c] bg-[#fff5dc] px-1 font-mono-num text-[9px] font-extrabold text-[#2b1603] leading-tight shadow">
+              {save.bees.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenModal(activeModal === 'items' ? null : 'items')}
+            title="Eşyalar & Envanter"
+            aria-label="Eşyalar"
+            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              activeModal === 'items'
+                ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
+                : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>📦</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenModal(activeModal === 'quests' ? null : 'quests')}
+            title="Görev Defteri [G]"
+            aria-label="Görevler"
+            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              activeModal === 'quests'
+                ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
+                : questReadyToClaim
+                  ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a]'
+                  : !questAccepted
+                    ? 'bg-gradient-to-b from-[#fde047] to-[#f59e0b]'
+                    : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>📜</span>
+            {(questReadyToClaim || !questAccepted) && (
+              <span
+                className={`absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-[1.5px] border-[#14100c] text-[10px] font-extrabold leading-none shadow ${
+                  questReadyToClaim ? 'bg-emerald-300 text-[#052e16]' : 'bg-[#ffe259] text-[#2b1603]'
+                }`}
+              >
+                {questReadyToClaim ? '?' : '!'}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenModal(activeModal === 'badges' ? null : 'badges')}
+            title="Arıcı Rozetleri"
+            aria-label="Rozetler"
+            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              activeModal === 'badges'
+                ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
+                : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>🏅</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenModal(activeModal === 'settings' ? null : 'settings')}
+            title="Ayarlar & Otomasyon"
+            aria-label="Ayarlar"
+            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              activeModal === 'settings'
+                ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
+                : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>⚙️</span>
+            {save.autoConverter && (
+              <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#14100c] bg-cyan-400" />
+            )}
+            {isAutoJellyActive(save.autoJelly) && (
+              <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#14100c] bg-purple-400" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleAutoDig}
+            title={autoDig ? 'Oto-Kaz: Açık' : 'Oto-Kaz: Kapalı'}
+            aria-label="Oto-Kaz"
+            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              autoDig
+                ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
+                : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>⛏️</span>
+            {autoDig && (
+              <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#14100c] bg-emerald-400" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowResetMenu((v) => !v);
+              setConfirmSaveWipe(false);
+              setShowHelp(false);
+            }}
+            title="Sıfırla / Kovana Dön"
+            aria-label="Sıfırla"
+            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              showResetMenu
+                ? 'bg-gradient-to-b from-sky-300 to-sky-500'
+                : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>🔄</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMute}
+            title={muted ? 'Sesi Aç' : 'Sesi Kapat'}
+            aria-label={muted ? 'Sesi Aç' : 'Sesi Kapat'}
+            className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#54412f] to-[#36281c] text-base leading-none hover:brightness-110 active:translate-y-0.5 active:border-b-2 shrink-0"
+          >
+            <span>{muted ? '🔇' : '🔊'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTouchControls((v) => !v)}
+            title={showTouchControls ? 'Dokunmatik Kontrolleri Gizle' : 'Dokunmatik Kontrolleri Göster'}
+            aria-label="Dokunmatik Kontroller"
+            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-base leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+              showTouchControls
+                ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
+                : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
+            }`}
+          >
+            <span>🎮</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowHelp((h) => !h);
+              setShowResetMenu(false);
+            }}
+            title="Kontroller"
+            aria-label="Kontroller"
+            className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#54412f] to-[#36281c] text-base leading-none hover:brightness-110 active:translate-y-0.5 active:border-b-2 shrink-0"
+          >
+            <span>❓</span>
+          </button>
+
+          {/* Reset Dropdown Popover */}
+          {showResetMenu && (
+            <div className="absolute left-0 top-full z-30 mt-2 w-64 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-extrabold text-[#ffe259] border-b border-[#54412f] pb-1.5">
+                <span className="font-display">Sıfırlama Seçenekleri</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowResetMenu(false);
+                    setConfirmSaveWipe(false);
+                  }}
+                  className="text-amber-200/80 hover:text-white"
+                >
+                  Kapat
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onResetCharacter();
+                  setShowResetMenu(false);
+                }}
+                className="bss-gloss w-full rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3 py-2 text-left text-xs font-extrabold text-[#2b1603] hover:brightness-105 active:translate-y-0.5 active:border-b-2 transition"
+              >
+                <div>Karakteri Kovana Döndür</div>
+                <div className="text-[11px] font-bold text-[#542b06]">
+                  İlerlemeyi koruyarak başlangıca ışınlar
+                </div>
+              </button>
+
+              {!confirmSaveWipe ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmSaveWipe(true)}
+                  className="bss-gloss w-full rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-rose-600 to-rose-800 px-3 py-2 text-left text-xs font-extrabold text-white hover:brightness-110 transition-colors"
+                >
+                  <div>Oyunu Baştan Sıfırla</div>
+                  <div className="text-[11px] font-normal text-rose-100/90">
+                    Tüm kayıtlı ilerlemeyi siler
+                  </div>
+                </button>
+              ) : (
+                <div className="rounded-xl border-2 border-[#14100c] bg-rose-950/90 p-2.5 space-y-2">
+                  <div className="text-[11px] font-bold text-rose-100">
+                    Tüm bal, arılar ve ekipman silinsin mi?
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmSaveWipe(false);
+                        setShowResetMenu(false);
+                        onResetSave();
+                      }}
+                      className="flex-1 rounded-lg border-2 border-[#14100c] bg-rose-500 py-1.5 text-xs font-extrabold text-white hover:bg-rose-400"
+                    >
+                      Evet, Sıfırla
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSaveWipe(false)}
+                      className="flex-1 rounded-lg border-2 border-[#14100c] bg-[#2c2118] py-1.5 text-xs font-bold text-amber-100 hover:text-white"
+                    >
+                      Vazgeç
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </nav>
+
+        {/* Top-Center: Glossy BSS Bal (Honey), Çanta (Bag) & Can (HP) Meters */}
+        <div className="pointer-events-auto flex flex-1 min-w-[260px] flex-col items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+            {/* Honey Counter Plaque */}
+            <div className="bss-gloss flex items-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] via-[#fbbf24] to-[#d97706] px-2.5 sm:px-3.5 py-1 sm:py-1.5 shadow-[0_4px_0_#14100c]">
+              <span className="text-base sm:text-lg leading-none drop-shadow-[0_1px_0_rgba(0,0,0,0.35)]" aria-hidden="true">
+                🍯
+              </span>
+              <div className="flex items-baseline gap-1 whitespace-nowrap">
+                <span className="font-display text-[11px] sm:text-xs font-bold text-[#3d1e04]">Bal:</span>
+                <span className="font-mono-num text-xs sm:text-[15px] font-extrabold text-white bss-cartoon-stroke-sm">
+                  {fmtNum(save.honey)}
+                </span>
+              </div>
+            </div>
+
+            {/* Bag / Pollen Capacity Bar */}
+            <div className="flex items-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[168px] sm:min-w-[235px]">
+              <span className="ml-1 text-sm sm:text-base leading-none shrink-0" aria-hidden="true">
+                🎒
+              </span>
+              <div className="relative h-5 sm:h-6 flex-1 overflow-hidden rounded-xl border-2 border-[#14100c] bg-[#160f0a] shadow-inner">
+                <div
+                  className={`bss-gloss h-full transition-all duration-150 ${
+                    isFull
+                      ? 'bg-gradient-to-b from-[#f87171] to-[#dc2626]'
+                      : converting
+                        ? 'bg-gradient-to-b from-[#fde047] to-[#ea580c]'
+                        : 'bg-gradient-to-b from-[#fbbf24] to-[#ea580c]'
+                  }`}
+                  style={{ width: `${pollenPct}%` }}
+                />
+                <div className="absolute inset-0 flex items-center justify-between gap-1.5 px-2 text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
+                  <span>{isFull ? 'DOLU!' : converting ? 'Bal...' : 'Çanta'}</span>
+                  <span className="font-mono-num">
+                    {fmtNum(totalPollen)} / {fmtNum(capacity)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Player Health Bar */}
+            <div className="flex items-center gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[116px] sm:min-w-[144px]">
+              <span className="ml-1 text-xs sm:text-sm leading-none shrink-0" aria-hidden="true">
+                ❤️
+              </span>
+              <div className="relative h-5 sm:h-6 flex-1 overflow-hidden rounded-xl border-2 border-[#14100c] bg-[#160f0a] shadow-inner">
+                <div
+                  className={`bss-gloss h-full transition-all duration-150 ${
+                    playerHp <= playerMaxHp * 0.3
+                      ? 'bg-gradient-to-b from-rose-400 to-red-700'
+                      : 'bg-gradient-to-b from-[#4ade80] to-[#16a34a]'
+                  }`}
+                  style={{ width: `${Math.max(0, Math.min(100, (playerHp / Math.max(1, playerMaxHp)) * 100))}%` }}
+                />
+                <div className="absolute inset-0 flex items-center justify-between gap-1 px-2 text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
+                  <span>Can</span>
+                  <span className="font-mono-num">
+                    {playerHp}/{playerMaxHp}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Current Field & Bug Status Cartoon Wooden Signboards */}
+          {currentField && (
+            <div className="pointer-events-none rounded-2xl border-[3px] border-[#14100c] bss-wood-frame px-4 py-1 text-center">
+              <div className="font-display text-xs sm:text-sm font-bold text-[#ffe259] bss-cartoon-stroke-sm">
+                {currentField.name}
+              </div>
+              <div className="text-[10px] sm:text-[11px] font-bold text-amber-100/90">
+                {currentField.subtitle}
+              </div>
+            </div>
+          )}
+
+          {bugStatus && (
+            <div className="pointer-events-none w-72 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame px-3.5 py-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-display font-bold text-rose-300 bss-cartoon-stroke-sm truncate">
+                  Lv.{bugStatus.level} {bugStatus.name}
+                  {bugStatus.totalCount > 1 ? ` (${bugStatus.aliveCount}/${bugStatus.totalCount})` : ''}
+                  <span className="ml-1.5 text-[10px] text-[#ffe259]">⚔{bugStatus.damage}</span>
+                </span>
+                <span className="font-mono-num font-extrabold text-white shrink-0">
+                  {bugStatus.alive
+                    ? `${fmtNum(bugStatus.hp)}/${fmtNum(bugStatus.maxHp)}`
+                    : fmtCountdown(bugStatus.respawnIn)}
+                </span>
+              </div>
+              <div className="mt-1 h-3 w-full overflow-hidden rounded-lg border-2 border-[#14100c] bg-[#160f0a]">
+                <div
+                  className="bss-gloss h-full bg-gradient-to-b from-rose-400 to-rose-600 transition-all duration-150"
+                  style={{
+                    width: `${bugStatus.alive ? (bugStatus.hp / bugStatus.maxHp) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right: Compact 5-Color Pollen Strip */}
+        <div className="pointer-events-auto hidden 2xl:flex items-center gap-2.5 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame px-3 py-2 text-[11px] font-mono-num font-extrabold">
+          <span className="text-slate-100" title="Beyaz">B:{fmtNum(save.pollen.white)}</span>
+          <span className="text-rose-400" title="Kırmızı">K:{fmtNum(save.pollen.red)}</span>
+          <span className="text-sky-400" title="Mavi">M:{fmtNum(save.pollen.blue)}</span>
+          <span className="text-emerald-400" title="Yeşil">Y:{fmtNum(save.pollen.green ?? 0)}</span>
+          <span className="text-purple-300" title="Siyah">S:{fmtNum(save.pollen.black ?? 0)}</span>
+        </div>
+      </header>
+
+      {/* BSS-Style Square Glossy Buff Tiles */}
+      {buffs.length > 0 && (() => {
+        const blackBoostBase = computeGlobalBonuses(save).blackBoost15x ? 1.5 : 1.25;
+        const hoveredBuff = hoveredBuffId ? buffs.find((b) => b.id === hoveredBuffId) ?? null : null;
+        const hoveredInfo = hoveredBuff ? getBuffEffectText(hoveredBuff, blackBoostBase) : null;
+        const hoveredSec = hoveredBuff
+          ? Math.max(1, Math.ceil(Math.max(0, hoveredBuff.expiresAt - performance.now()) / 1000))
+          : 0;
+        return (
+          <div className="pointer-events-auto relative mt-2 ml-2.5 inline-flex flex-col items-start gap-1.5 max-w-[360px]">
+            <div className="flex flex-wrap gap-1.5">
+              {buffs.map((b) => {
+                const totalMs = getBuffDurationMs(b.id);
+                const msLeft = Math.max(0, b.expiresAt - performance.now());
+                const secLeft = Math.max(1, Math.ceil(msLeft / 1000));
+                const timeLabel = secLeft >= 60 ? `${Math.ceil(secLeft / 60)}dk` : `${secLeft}s`;
+                const pct = Math.max(4, Math.min(100, (msLeft / totalMs) * 100));
+                const info = getBuffEffectText(b, blackBoostBase);
+                return (
+                  <div
+                    key={b.id}
+                    onMouseEnter={() => setHoveredBuffId(b.id)}
+                    onMouseLeave={() => setHoveredBuffId((cur) => (cur === b.id ? null : cur))}
+                    title={`${b.label} (x${b.stacks}/${b.maxStacks}) — ${info.effect}`}
+                    className={`bss-gloss relative h-12 w-12 cursor-help overflow-hidden rounded-xl border-[3px] bss-card-wood transition ${
+                      hoveredBuffId === b.id ? 'border-[#ffe259] scale-105' : 'border-[#14100c]'
+                    }`}
+                  >
+                    <div
+                      className="absolute inset-x-0 bottom-0 opacity-40 transition-all duration-150"
+                      style={{ height: `${pct}%`, backgroundColor: b.color }}
+                    />
+                    <div
+                      className="relative z-10 flex h-full w-full flex-col items-center justify-center leading-none"
+                      style={{ color: b.color }}
+                    >
+                      <span className="text-base font-extrabold bss-cartoon-stroke-sm">
+                        {getBuffSymbol(b.id)}
+                      </span>
+                      <span className="mt-0.5 text-[9px] font-extrabold text-white bss-cartoon-stroke-sm">
+                        {timeLabel}
+                      </span>
+                    </div>
+                    <span className="absolute right-1 top-0.5 z-10 font-mono-num text-[10px] font-extrabold text-[#ffe259] bss-cartoon-stroke-sm">
+                      x{b.stacks}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {hoveredBuff && hoveredInfo && (
+              <div className="pointer-events-none z-30 min-w-[225px] max-w-[300px] rounded-2xl border-[3px] border-[#14100c] bss-wood-frame px-3.5 py-2.5 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-xs font-bold bss-cartoon-stroke-sm" style={{ color: hoveredBuff.color }}>
+                    {hoveredBuff.label}
+                  </span>
+                  <span className="font-mono-num text-[10px] font-extrabold text-[#ffe259]">
+                    x{hoveredBuff.stacks}/{hoveredBuff.maxStacks} · {fmtCountdown(hoveredSec)}
+                  </span>
+                </div>
+                <div className="mt-1 text-xs font-extrabold text-white">
+                  {hoveredInfo.effect}
+                </div>
+                <div className="mt-0.5 text-[10px] font-semibold text-amber-100/80">
+                  {hoveredInfo.perStack}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Right-Side Authentic BSS Parchment Quest Card(s) */}
+      {!questsPanelOpen ? (
+        <div className="pointer-events-auto fixed right-3 top-16 hidden lg:flex">
+          <button
+            type="button"
+            onClick={() => setQuestsPanelOpen(true)}
+            title="Sağdaki görev panelini aç"
+            className="bss-gloss flex items-center gap-1.5 rounded-2xl border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3.5 py-1.5 font-display text-xs font-bold text-[#2b1603] shadow-[0_4px_0_#14100c] hover:brightness-105 active:translate-y-0.5 active:border-b-[3px] transition"
+          >
+            <span>📜</span>
+            <span>Görevler</span>
+            {questReadyToClaim && (
+              <span className="flex h-4 w-4 items-center justify-center rounded-full border border-[#14100c] bg-emerald-400 text-[10px] font-extrabold text-[#052e16]">
+                ?
+              </span>
+            )}
+          </button>
+        </div>
+      ) : (
+      <div className="pointer-events-auto fixed right-3 top-16 hidden w-72 flex-col gap-2.5 lg:flex">
+        <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bss-parchment text-[#2b1908]">
+          <div className="bss-gloss flex items-center justify-between gap-1.5 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3 py-1.5">
+            <span className="font-display text-xs font-bold text-[#2b1603] truncate">
+              {activeQuest.giver} · Görev #{save.questIndex + 1}
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onOpenModal('quests')}
+                className="rounded-lg border-2 border-[#14100c] bg-[#2b1603] px-2 py-0.5 text-[10px] font-extrabold text-[#ffe259] hover:brightness-125 whitespace-nowrap"
+              >
+                Defter
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuestsPanelOpen(false)}
+                title="Görev panelini kapat"
+                aria-label="Görev panelini kapat"
+                className="flex h-5 w-5 items-center justify-center rounded-lg border-2 border-[#14100c] bg-rose-600 text-[10px] font-extrabold text-white hover:bg-rose-500"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div className="p-2.5">
+            {!questAccepted ? (
+              <div className="space-y-2">
+                <div className="font-display text-xs font-bold text-[#2b1603]">
+                  {activeQuest.title}
+                </div>
+                <p className="text-[11px] font-bold leading-snug text-[#4a2e12]">
+                  Yeni görevi başlatmak için <strong>Siyah Ayı</strong> ile konuş!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onOpenModal(nearby?.type === 'bear' ? 'bear' : 'quests')}
+                  className="bss-gloss w-full rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-2.5 py-1.5 font-display text-[11px] font-bold text-[#2b1603] hover:brightness-105 active:translate-y-0.5 active:border-b-2 transition"
+                >
+                  {nearby?.type === 'bear' ? 'Siyah Ayı ile Konuş [E]' : 'Siyah Ayı’ya Git ve [E] Bas'}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="font-display text-xs font-bold text-[#2b1603] truncate">
+                  {activeQuest.title}
+                </div>
+                <div className="space-y-1.5">
+                  {activeQuest.objectives.map((obj) => {
+                    const cur =
+                      obj.type === 'own_bees'
+                        ? save.bees.length
+                        : Math.floor(save.questProgress[obj.id] ?? 0);
+                    const pct = Math.min(100, (cur / obj.required) * 100);
+                    const done = cur >= obj.required;
+                    return (
+                      <div
+                        key={obj.id}
+                        className="relative h-5 w-full overflow-hidden rounded-lg border-2 border-[#14100c] bg-[#3a2818]"
+                      >
+                        <div
+                          className={`bss-gloss h-full transition-all ${
+                            done
+                              ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a]'
+                              : 'bg-gradient-to-b from-[#fde047] to-[#eab308]'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                        <div className="absolute inset-0 flex items-center justify-between gap-2 px-2 text-[10px] font-extrabold text-white bss-cartoon-stroke-sm">
+                          <span className="truncate">{obj.label}</span>
+                          <span className="font-mono-num shrink-0">
+                            {fmtNum(Math.min(cur, obj.required))}/{fmtNum(obj.required)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {questReadyToClaim && (
+                  <div className="bss-gloss rounded-xl border-2 border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-2.5 py-1 text-center font-display text-[11px] font-bold text-white bss-cartoon-stroke-sm">
+                    Tamamlandı! Siyah Ayı’ya Dön [E]
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {save.highlandQuestAccepted && !save.highlandQuestCompleted && (() => {
+          const prog = save.highlandQuestProgress ?? {};
+          const doneCount = HIGHLAND_QUEST_FIELDS.filter(
+            (f) => Math.floor(prog[f.id] ?? 0) >= HIGHLAND_QUEST_TARGET,
+          ).length;
+          const allDone = doneCount === HIGHLAND_QUEST_FIELDS.length;
+          return (
+            <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bg-[#e6f6f0] text-[#052e16] shadow-[0_5px_0_#14100c]">
+              <div className="bss-gloss flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#34d399] to-[#059669] px-3 py-1.5">
+                <span className="font-display text-xs font-bold text-white bss-cartoon-stroke-sm truncate">
+                  🎒 Gezgin Arıcı (15 Arı)
+                </span>
+                <span className="rounded-lg border-2 border-[#14100c] bg-[#052e16] px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-[#a7f3d0]">
+                  {doneCount}/{HIGHLAND_QUEST_FIELDS.length}
+                </span>
+              </div>
+              <div className="p-2 space-y-1">
+                <div className="grid grid-cols-2 gap-1">
+                  {HIGHLAND_QUEST_FIELDS.map((f) => {
+                    const cur = Math.min(HIGHLAND_QUEST_TARGET, Math.floor(prog[f.id] ?? 0));
+                    const pct = Math.min(100, (cur / HIGHLAND_QUEST_TARGET) * 100);
+                    const done = cur >= HIGHLAND_QUEST_TARGET;
+                    return (
+                      <div
+                        key={f.id}
+                        className="relative h-4 overflow-hidden rounded-md border border-[#14100c] bg-[#1e293b]"
+                      >
+                        <div
+                          className={`h-full transition-all ${
+                            done ? 'bg-emerald-500' : 'bg-sky-400'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                        <div className="absolute inset-0 flex items-center justify-between px-1 text-[8.5px] font-extrabold text-white bss-cartoon-stroke-sm">
+                          <span className="truncate">{f.name.replace(' Field', '')}</span>
+                          <span className="font-mono-num shrink-0">{Math.floor(pct)}%</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {allDone && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal(nearby?.type === 'highland_npc' ? 'highland_npc' : 'quests')}
+                    className="bss-gloss w-full rounded-xl border-2 border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-2 py-1 text-center font-display text-[10.5px] font-bold text-white bss-cartoon-stroke-sm"
+                  >
+                    Tamamlandı! Gezgin Arıcı’ya Dön [E]
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {save.colorBeeChosenColor && !save.colorBeeCompleted && (() => {
+          const stepIdx = Math.max(0, Math.floor(save.colorBeeQuestStep ?? 0));
+          const quest = COLOR_BEE_QUESTS[stepIdx];
+          if (!quest) return null;
+          const colorDef = HIVE_COLOR_CATALOG.find((c) => c.id === save.colorBeeChosenColor);
+          const cur = Math.min(quest.targetPollen, Math.floor(save.colorBeeProgress ?? 0));
+          const pct = Math.min(100, (cur / quest.targetPollen) * 100);
+          const done = cur >= quest.targetPollen;
+          return (
+            <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bg-[#231936] text-white shadow-[0_5px_0_#14100c]">
+              <div className="bss-gloss flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#f472b6] to-[#be185d] px-3 py-1.5">
+                <span className="font-display text-xs font-bold text-white bss-cartoon-stroke-sm truncate">
+                  🌈 Color Bee ({colorDef?.name ?? save.colorBeeChosenColor})
+                </span>
+                <span className="rounded-lg border-2 border-[#14100c] bg-[#140d1d] px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-[#fde047]">
+                  {quest.step}/10
+                </span>
+              </div>
+              <div className="p-2 space-y-1">
+                <div className="text-[10px] font-extrabold text-amber-100 truncate">{quest.title}</div>
+                <div className="relative h-4 overflow-hidden rounded-md border-2 border-[#14100c] bg-[#0f172a]">
+                  <div
+                    className={`bss-gloss h-full transition-all ${done ? 'bg-emerald-500' : 'bg-pink-500'}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                  <div className="absolute inset-0 flex items-center justify-between px-1.5 text-[9px] font-extrabold text-white bss-cartoon-stroke-sm">
+                    <span>{colorDef?.label ?? save.colorBeeChosenColor} Polen</span>
+                    <span className="font-mono-num">
+                      {fmtNum(cur)} / {fmtNum(quest.targetPollen)}
+                    </span>
+                  </div>
+                </div>
+                {done && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal(nearby?.type === 'color_bee' ? 'color_bee' : 'quests')}
+                    className="bss-gloss w-full rounded-xl border-2 border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-2 py-1 text-center font-display text-[10.5px] font-bold text-white bss-cartoon-stroke-sm"
+                  >
+                    Tamamlandı! Color Bee’ye Dön [E]
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+      )}
+
+      {/* Controls Help Popover */}
+      {showHelp && (
+        <div className="pointer-events-auto fixed left-3 top-16 z-30 w-[330px] max-w-[92vw] rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-4 text-xs text-amber-100">
+          <div className="flex items-center justify-between border-b border-[#54412f] pb-2 mb-2.5">
+            <span className="font-display text-sm font-bold text-[#ffe259] bss-cartoon-stroke-sm">Kontroller</span>
+            <button type="button" onClick={() => setShowHelp(false)} className="text-amber-200/80 hover:text-white font-extrabold">
+              Kapat
+            </button>
+          </div>
+          <ul className="space-y-1.5 text-amber-100/90 font-semibold">
+            <li><strong className="text-[#ffe259]">WASD / Oklar:</strong> Yürü</li>
+            <li><strong className="text-[#ffe259]">Boşluk (Space):</strong> Atıl / Zıpla</li>
+            <li><strong className="text-[#ffe259]">Sol Tık / F:</strong> Polen Topla (veya Oto-Kaz)</li>
+            <li><strong className="text-[#ffe259]">Fare Tekerleği:</strong> Yakınlaştır / Uzaklaştır</li>
+            <li><strong className="text-[#ffe259]">E:</strong> Bal Dönüştür / Siyah Ayı / Dükkanlar</li>
+            <li><strong className="text-[#ffe259]">Sürükle-Bırak:</strong> Kovan yanında Eşyalardan peteğe Jöle / Yumurta / Bisküvi bırak</li>
+            <li><strong className="text-[#ffe259]">K / G:</strong> Arılarım / Görev Defteri</li>
+            <li><strong className="text-[#ffe259]">U / Y:</strong> Kovanı Yükselt (Dönüşüm Hızı +%10)</li>
+            <li><strong className="text-[#ffe259]">R:</strong> Kovana Hızlı Dönüş</li>
+          </ul>
+        </div>
+      )}
+
+      {/* BSS-Style Contextual Interact Button */}
+      {nearby && (
+        <div
+          className={`pointer-events-auto fixed left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 max-w-[94vw] ${
+            showTouchControls ? 'bottom-36 md:bottom-5' : 'bottom-5'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onInteract}
+            className="bss-gloss flex items-center gap-2.5 sm:gap-3 rounded-2xl border-[3px] border-b-[6px] border-[#14100c] bss-wood-frame px-3.5 sm:px-4 py-2 text-left hover:brightness-110 active:translate-y-0.5 active:border-b-[3px] transition"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] font-display text-sm font-bold text-[#2b1603] shrink-0 shadow">
+              E
+            </span>
+            <div className="flex flex-col">
+              <span className="font-display text-xs sm:text-sm font-bold text-[#ffe259] whitespace-nowrap bss-cartoon-stroke-sm">
+                {nearby.label.replace('[E] ', '')}
+              </span>
+              {nearby.sublabel && (
+                <span className="text-[10.5px] sm:text-[11px] font-bold text-amber-100/90 line-clamp-1">{nearby.sublabel}</span>
+              )}
+            </div>
+          </button>
+
+          {nearby.type === 'hive' && (() => {
+            const hiveLvl = Math.max(0, Math.floor(save.hiveUpgradeLevel ?? 0));
+            const maxed = hiveLvl >= MAX_HIVE_UPGRADE_LEVEL;
+            const cost = maxed ? 0 : getHiveUpgradePrice(hiveLvl);
+            const canAfford = !maxed && save.honey >= cost;
+            return (
+              <button
+                type="button"
+                onClick={onUpgradeHive}
+                disabled={maxed || !canAfford}
+                title={
+                  maxed
+                    ? `Kovan maksimum seviyede (+%${MAX_HIVE_UPGRADE_LEVEL * 10} Dönüşüm)`
+                    : `Kovanı Yükselt (Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL}) · ${cost.toLocaleString('tr-TR')} Bal (+%10 Dönüşüm Hızı) [Kısayol: U]`
+                }
+                className={`bss-gloss flex items-center gap-2 rounded-2xl border-[3px] border-b-[6px] border-[#14100c] px-3 sm:px-3.5 py-2 font-display text-xs font-bold shadow-[0_5px_0_#14100c] transition whitespace-nowrap active:translate-y-0.5 active:border-b-[3px] ${
+                  maxed
+                    ? 'bg-[#2a1d14] text-amber-200/50 cursor-not-allowed'
+                    : canAfford
+                      ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white bss-cartoon-stroke-sm hover:brightness-110'
+                      : 'bg-[#2a1d14] text-amber-200/50 hover:bg-[#36271c]'
+                }`}
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-xl border-2 border-[#14100c] bg-white/25 text-xs shrink-0">
+                  ⬆
+                </span>
+                <div className="flex flex-col text-left leading-none">
+                  <span className="text-[11px] font-bold">
+                    {maxed ? `Kovan Max (Sv.${MAX_HIVE_UPGRADE_LEVEL})` : 'Kovanı Yükselt [U]'}
+                  </span>
+                  <span className="mt-0.5 text-[9.5px] font-mono-num font-extrabold opacity-95">
+                    {maxed ? `+%${MAX_HIVE_UPGRADE_LEVEL * 10} Dönüşüm` : `Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL} · ${fmtNum(cost)} Bal`}
+                  </span>
+                </div>
+              </button>
+            );
+          })()}
+
+          {nearby.type === 'hive' && (
+            <button
+              type="button"
+              onClick={() => onOpenModal('items')}
+              className="bss-gloss rounded-2xl border-[3px] border-b-[6px] border-[#14100c] bg-gradient-to-b from-[#6b543c] to-[#433323] px-3 sm:px-3.5 py-2.5 sm:py-3 font-display text-xs font-bold text-[#ffe259] bss-cartoon-stroke-sm shadow-[0_5px_0_#14100c] hover:brightness-110 active:translate-y-0.5 active:border-b-[3px] transition whitespace-nowrap"
+            >
+              📦 Eşyalar
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* BSS-Style Bottom-Left Incoming Loot Feed */}
+      {lootLogs.length > 0 && (
+        <div
+          aria-live="polite"
+          className={`pointer-events-none fixed left-3 z-20 flex max-w-[290px] sm:max-w-[310px] flex-col items-start gap-1.5 ${
+            showTouchControls ? 'bottom-36' : 'bottom-4'
+          }`}
+        >
+          {lootLogs.map((entry) => (
+            <div
+              key={entry.id}
+              className="animate-loot-log flex items-center gap-1.5 rounded-xl border-2 border-[#14100c] bg-[#2a1d14]/92 px-2.5 py-1 text-xs font-extrabold shadow-[0_3px_0_#14100c]"
+            >
+              <span className="text-sm leading-none shrink-0" aria-hidden="true">
+                {entry.icon}
+              </span>
+              <span
+                className="bss-cartoon-stroke-sm"
+                style={{ color: entry.color }}
+              >
+                {entry.text}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Multi-Device Touch Controls (Phones Portrait/Landscape, Tablets & Touch Laptops) */}
+      {showTouchControls && (
+        <>
+          {/* Left 360° Virtual Joystick */}
+          <div
+            ref={joyRef}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              joyPointerIdRef.current = e.pointerId;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              updateJoystick(e.clientX, e.clientY);
+            }}
+            onPointerMove={(e) => {
+              if (joyPointerIdRef.current !== e.pointerId) return;
+              updateJoystick(e.clientX, e.clientY);
+            }}
+            onPointerUp={(e) => {
+              if (joyPointerIdRef.current !== e.pointerId) return;
+              resetJoystick();
+            }}
+            onPointerCancel={(e) => {
+              if (joyPointerIdRef.current !== e.pointerId) return;
+              resetJoystick();
+            }}
+            className="pointer-events-auto fixed bottom-4 left-4 z-20 flex h-28 w-28 sm:h-32 sm:w-32 touch-none items-center justify-center rounded-full border-[3.5px] border-[#14100c] bg-[#2a1d14]/75 shadow-[0_5px_0_#14100c,inset_0_2px_8px_rgba(0,0,0,0.6)]"
+            aria-label="Hareket Kumandası"
+          >
+            <div className="pointer-events-none h-16 w-16 rounded-full border-2 border-dashed border-amber-300/25" />
+            <div
+              className="bss-gloss pointer-events-none absolute h-12 w-12 sm:h-14 sm:w-14 rounded-full border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#d97706] shadow-[0_3px_0_#14100c]"
+              style={{
+                transform: `translate(${joyKnob.x * 36}px, ${joyKnob.y * 36}px)`,
+              }}
+            />
+          </div>
+
+          {/* Right Action Pad: Zoom +/- , Jump & Collect */}
+          <div className="pointer-events-auto fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2 touch-none">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onZoomDelta(-0.15)}
+                aria-label="Uzaklaştır"
+                className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={() => onZoomDelta(0.15)}
+                aria-label="Yakınlaştır"
+                className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
+              >
+                +
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onTouchJump();
+                }}
+                className="bss-gloss h-12 sm:h-13 rounded-2xl border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-sky-400 to-sky-600 px-4 font-display text-xs sm:text-sm font-bold text-white bss-cartoon-stroke-sm shadow-[0_4px_0_#14100c] active:translate-y-0.5 active:border-b-[3px]"
+              >
+                Zıpla
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onSwingNow();
+                }}
+                className="bss-gloss h-12 sm:h-13 rounded-2xl border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-4 sm:px-5 font-display text-xs sm:text-sm font-bold text-[#2b1603] shadow-[0_4px_0_#14100c] active:translate-y-0.5 active:border-b-[3px]"
+              >
+                ⛏️ Topla
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,2300 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GameHUD, MenuModalType } from './components/GameHUD';
+import { GameMenuSystem, LoggedUser } from './components/GameMenuSystem';
+import { db } from './firebase';
+import { doc, setDoc } from 'firebase/firestore';
+import {
+  Modals,
+  RoyalJellyRevealData,
+  RoyalJellyRevealModal,
+} from './components/Modals';
+import { BeeSwarm2DEngine } from './game/BeeSwarm2DEngine';
+import { sound } from './game/sound';
+import {
+  ActiveBuff,
+  AutoJellySettings,
+  BAG_CATALOG,
+  BEE_CATALOG,
+  BerryFeedKind,
+  BerryInventoryKey,
+  BOOTS_CATALOG,
+  BootMaterialKey,
+  BugStatus,
+  COLOR_BEE_QUESTS,
+  computeGlobalBonuses,
+  DEFAULT_AUTO_JELLY_SETTINGS,
+  FieldDef,
+  FloatingPopup,
+  formatAutoJellySummary,
+  getBatchJellyPrice,
+  getBatchTreatPrice,
+  getBerryFeedReward,
+  getEffectiveBagCapacity,
+  addXpToAllBees,
+  getEggPrice,
+  getHiveUpgradePrice,
+  getJellyPrice,
+  getSingleTreatPrice,
+  getQuestAt,
+  getSlotPrice,
+  getXpForNextLevel,
+  HIGHLAND_QUEST_FIELDS,
+  HIGHLAND_QUEST_TARGET,
+  HIVE_COLOR_CATALOG,
+  HIVE_COLOR_CHANGE_TICKETS,
+  HiveColorId,
+  HiveDraggableItem,
+  INITIAL_SAVE_STATE,
+  isAutoJellyActive,
+  LootLogEntry,
+  MASK_CATALOG,
+  matchesAutoJellyCondition,
+  MAX_BEE_LEVEL,
+  MAX_HIVE_UPGRADE_LEVEL,
+  MAX_TOTAL_SLOTS,
+  NearbyInteractable,
+  normalizeSaveState,
+  POTION_CATALOG,
+  PotionDef,
+  QUEST_LINE,
+  rollSpeciesFromEgg,
+  ROYAL_JELLY_BEE_IDS,
+  SaveState,
+  ShopTabId,
+  TOOL_CATALOG,
+} from './game/types';
+
+const SAVE_KEY = 'ari_surusu_sim_save_v3';
+
+function loadInitialSave(): SaveState {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return INITIAL_SAVE_STATE;
+    const parsed = JSON.parse(raw) as Partial<SaveState>;
+    return normalizeSaveState(parsed);
+  } catch {
+    return INITIAL_SAVE_STATE;
+  }
+}
+
+export default function App() {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<BeeSwarm2DEngine | null>(null);
+
+  const [save, setSave] = useState<SaveState>(loadInitialSave);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  const [activeModal, setActiveModal] = useState<MenuModalType | null>(null);
+  const [royalJellyReveal, setRoyalJellyReveal] = useState<RoyalJellyRevealData | null>(null);
+  const royalJellyRevealRef = useRef<RoyalJellyRevealData | null>(null);
+  royalJellyRevealRef.current = royalJellyReveal;
+  const autoRollTimerRef = useRef<number | null>(null);
+  const autoRollMetaRef = useRef<{ beeUid: string; spent: number } | null>(null);
+  const handleUpgradeHiveRef = useRef<() => void>(() => {});
+  const [shopTab, setShopTab] = useState<ShopTabId>('noob');
+  const [autoDig, setAutoDig] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [canvasError, setCanvasError] = useState(false);
+
+  const [currentField, setCurrentField] = useState<FieldDef | null>(null);
+  const [nearby, setNearby] = useState<NearbyInteractable | null>(null);
+  const [converting, setConverting] = useState(false);
+  const [buffs, setBuffs] = useState<ActiveBuff[]>([]);
+  const [bugStatus, setBugStatus] = useState<BugStatus | null>(null);
+  const [playerHp, setPlayerHp] = useState(100);
+  const [playerMaxHp, setPlayerMaxHp] = useState(100);
+  const [popups, setPopups] = useState<FloatingPopup[]>([]);
+  const [lootLogs, setLootLogs] = useState<LootLogEntry[]>([]);
+  const lootLogIdRef = useRef(1);
+
+  const pushLootLog = useCallback((icon: string, text: string, color: string) => {
+    const id = lootLogIdRef.current++;
+    setLootLogs((prev) => [...prev.slice(-6), { id, icon, text, color }]);
+    window.setTimeout(() => {
+      setLootLogs((prev) => prev.filter((item) => item.id !== id));
+    }, 4600);
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  useEffect(() => {
+    if (activeModal === 'bear' && nearby?.type !== 'bear') {
+      setActiveModal(null);
+    } else if (activeModal === 'highland_npc' && nearby?.type !== 'highland_npc') {
+      setActiveModal(null);
+    } else if (activeModal === 'color_bee' && nearby?.type !== 'color_bee') {
+      setActiveModal(null);
+    }
+  }, [activeModal, nearby]);
+
+  const [loggedUser, setLoggedUser] = useState<LoggedUser | null>(() => {
+    try {
+      const raw = localStorage.getItem('bss_logged_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const loggedUserRef = useRef<LoggedUser | null>(loggedUser);
+  loggedUserRef.current = loggedUser;
+
+  const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
+  const activeSlotIdRef = useRef<string | null>(activeSlotId);
+  activeSlotIdRef.current = activeSlotId;
+
+  const [inMenu, setInMenu] = useState(true);
+  const inMenuRef = useRef(inMenu);
+  inMenuRef.current = inMenu;
+
+  const activeModalRef = useRef<MenuModalType | null>(activeModal);
+  activeModalRef.current = activeModal;
+
+  const flushSaveToCloud = useCallback(
+    async (targetSave: SaveState, slotId: string | null, user: LoggedUser | null) => {
+      if (!slotId || !user) return;
+      try {
+        const nowIso = new Date().toISOString();
+        await setDoc(doc(db, 'users', user.userId, 'saves', slotId), {
+          slotId,
+          userId: user.userId,
+          username: user.username,
+          honey: targetSave.honey,
+          totalHoneyEarned: targetSave.totalHoneyEarned,
+          unlockedSlots: targetSave.unlockedSlots,
+          bagId: targetSave.bagId,
+          toolId: targetSave.toolId,
+          save: targetSave,
+          updatedAt: nowIso,
+        });
+        await setDoc(doc(db, 'leaderboard', user.userId), {
+          userId: user.userId,
+          username: user.username,
+          totalHoneyEarned: targetSave.totalHoneyEarned,
+          beesCount: targetSave.bees.length,
+          save: targetSave,
+          updatedAt: nowIso,
+        });
+      } catch (err) {
+        console.error('Cloud sync error:', err);
+      }
+    },
+    [],
+  );
+
+  const handleOpenMenu = useCallback(() => {
+    flushSaveToCloud(saveRef.current, activeSlotIdRef.current, loggedUserRef.current);
+    setInMenu(true);
+  }, [flushSaveToCloud]);
+
+  // Sync to Firestore when save changes & user is logged in
+  useEffect(() => {
+    if (inMenu || !activeSlotId || !loggedUser) return;
+    const timer = window.setTimeout(() => {
+      flushSaveToCloud(save, activeSlotId, loggedUser);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [save, activeSlotId, inMenu, loggedUser, flushSaveToCloud]);
+
+  // Persist save & sync engine
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    } catch {
+      // Ignore storage quota errors
+    }
+    engineRef.current?.syncSaveState(save);
+  }, [save]);
+
+  useEffect(() => {
+    if (inMenu) return;
+    const mount = canvasMountRef.current;
+    if (!mount) return;
+
+    let engine: BeeSwarm2DEngine;
+    try {
+      engine = new BeeSwarm2DEngine(mount, saveRef.current, {
+        onBatchPollen: (gains, fieldCounts, instantGains, instantFieldCounts) => {
+          setSave((prev) => {
+            const cap = getEffectiveBagCapacity(prev);
+            const currentTotal =
+              prev.pollen.white +
+              prev.pollen.red +
+              prev.pollen.blue +
+              (prev.pollen.black ?? 0) +
+              (prev.pollen.green ?? 0);
+            const space = Math.max(0, cap - currentTotal);
+            if (space <= 0) return prev;
+
+            const rawTotal =
+              gains.white + gains.red + gains.blue + gains.black + gains.green;
+            const scale = space <= 0 ? 0 : rawTotal > space ? space / rawTotal : 1;
+            const addW = Math.floor(gains.white * scale);
+            const addR = Math.floor(gains.red * scale);
+            const addB = Math.floor(gains.blue * scale);
+            const addBk = Math.floor(gains.black * scale);
+            const addG = Math.floor(gains.green * scale);
+            const addedBagTotal = addW + addR + addB + addBk + addG;
+
+            const instW = instantGains?.white ?? 0;
+            const instR = instantGains?.red ?? 0;
+            const instB = instantGains?.blue ?? 0;
+            const instBk = instantGains?.black ?? 0;
+            const instG = instantGains?.green ?? 0;
+            const instantTotal = instW + instR + instB + instBk + instG;
+
+            const grandPollenTotal = addedBagTotal + instantTotal;
+            if (grandPollenTotal <= 0) return prev;
+
+            const nextProgress = { ...prev.questProgress };
+            if (prev.questAccepted) {
+              const q = getQuestAt(prev.questIndex);
+              for (const obj of q.objectives) {
+                if (obj.type === 'pollen_total') {
+                  nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + grandPollenTotal;
+                } else if (obj.type === 'pollen_field' && obj.targetKey) {
+                  const bagFieldGain = Math.floor((fieldCounts[obj.targetKey] ?? 0) * scale);
+                  const instFieldGain = instantFieldCounts?.[obj.targetKey] ?? 0;
+                  const totalFieldGain = bagFieldGain + instFieldGain;
+                  if (totalFieldGain > 0) {
+                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + totalFieldGain;
+                  }
+                } else if (obj.type === 'pollen_color') {
+                  const amt =
+                    obj.targetKey === 'red'
+                      ? addR + instR
+                      : obj.targetKey === 'blue'
+                        ? addB + instB
+                        : obj.targetKey === 'black'
+                          ? addBk + instBk
+                          : obj.targetKey === 'green'
+                            ? addG + instG
+                            : addW + instW;
+                  if (amt > 0) {
+                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + amt;
+                  }
+                }
+              }
+            }
+
+            const nextHighlandProgress = { ...(prev.highlandQuestProgress ?? {}) };
+            if (prev.highlandQuestAccepted && !prev.highlandQuestCompleted) {
+              for (const f of HIGHLAND_QUEST_FIELDS) {
+                const bagFieldGain = Math.floor((fieldCounts[f.id] ?? 0) * scale);
+                const instFieldGain = instantFieldCounts?.[f.id] ?? 0;
+                const totalFieldGain = bagFieldGain + instFieldGain;
+                if (totalFieldGain > 0) {
+                  nextHighlandProgress[f.id] = Math.min(
+                    HIGHLAND_QUEST_TARGET,
+                    (nextHighlandProgress[f.id] ?? 0) + totalFieldGain,
+                  );
+                }
+              }
+            }
+
+            let nextColorBeeProgress = prev.colorBeeProgress ?? 0;
+            if (prev.colorBeeChosenColor && !prev.colorBeeCompleted) {
+              const activeColorQuest = COLOR_BEE_QUESTS[prev.colorBeeQuestStep ?? 0];
+              if (activeColorQuest) {
+                const colorGain =
+                  prev.colorBeeChosenColor === 'red'
+                    ? addR + instR
+                    : prev.colorBeeChosenColor === 'blue'
+                      ? addB + instB
+                      : prev.colorBeeChosenColor === 'black'
+                        ? addBk + instBk
+                        : prev.colorBeeChosenColor === 'green'
+                          ? addG + instG
+                          : addW + instW;
+                if (colorGain > 0) {
+                  nextColorBeeProgress = Math.min(
+                    activeColorQuest.targetPollen,
+                    nextColorBeeProgress + colorGain,
+                  );
+                }
+              }
+            }
+
+            return {
+              ...prev,
+              bees: addXpToAllBees(prev.bees, Math.max(1, Math.floor(grandPollenTotal / 15))),
+              pollen: {
+                white: prev.pollen.white + addW,
+                red: prev.pollen.red + addR,
+                blue: prev.pollen.blue + addB,
+                black: (prev.pollen.black ?? 0) + addBk,
+                green: (prev.pollen.green ?? 0) + addG,
+              },
+              questProgress: nextProgress,
+              highlandQuestProgress: nextHighlandProgress,
+              colorBeeProgress: nextColorBeeProgress,
+              stats: {
+                ...prev.stats,
+                totalPollenCollected: prev.stats.totalPollenCollected + grandPollenTotal,
+              },
+            };
+          });
+        },
+        onBatchConvert: (pollenConverted, honeyGained) => {
+          setSave((prev) => {
+            if (pollenConverted <= 0 && honeyGained <= 0) return prev;
+            const total =
+              prev.pollen.white +
+              prev.pollen.red +
+              prev.pollen.blue +
+              (prev.pollen.black ?? 0) +
+              (prev.pollen.green ?? 0);
+            const take = total > 0 ? Math.min(total, pollenConverted) : 0;
+            const ratio = total > 0 ? (total - take) / total : 0;
+
+            const nextProgress = { ...prev.questProgress };
+            if (prev.questAccepted && honeyGained > 0) {
+              const q = getQuestAt(prev.questIndex);
+              for (const obj of q.objectives) {
+                if (obj.type === 'convert_honey') {
+                  nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + honeyGained;
+                }
+              }
+            }
+
+            return {
+              ...prev,
+              honey: prev.honey + honeyGained,
+              totalHoneyEarned: prev.totalHoneyEarned + honeyGained,
+              pollen:
+                total > 0 && take > 0
+                  ? {
+                      white: Math.floor(prev.pollen.white * ratio),
+                      red: Math.floor(prev.pollen.red * ratio),
+                      blue: Math.floor(prev.pollen.blue * ratio),
+                      black: Math.floor((prev.pollen.black ?? 0) * ratio),
+                      green: Math.floor((prev.pollen.green ?? 0) * ratio),
+                    }
+                  : prev.pollen,
+              questProgress: nextProgress,
+            };
+          });
+        },
+        onTokenReward: (kind, amount) => {
+          const fmtAmt = Math.floor(amount).toLocaleString('tr-TR');
+          if (kind === 'honey') {
+            pushLootLog('🍯', `+${fmtAmt} Bal geldi`, '#fde047');
+          } else if (kind === 'treat') {
+            pushLootLog('🍪', `+${fmtAmt} Ödül Bisküvisi geldi`, '#fdba74');
+          } else if (kind === 'star_treat') {
+            pushLootLog('🌟', `+${fmtAmt} Yıldız Bisküvisi geldi`, '#fde047');
+          } else if (kind === 'ticket') {
+            pushLootLog('🎫', `+${fmtAmt} Bilet geldi`, '#fde047');
+          } else if (kind === 'jelly') {
+            pushLootLog('🧪', `+${fmtAmt} Royal Jelly geldi`, '#c084fc');
+          } else if (kind === 'redberry') {
+            pushLootLog('🍓', `+${fmtAmt} Redberry geldi`, '#fb7185');
+          } else if (kind === 'blueberry') {
+            pushLootLog('🫐', `+${fmtAmt} Blueberry geldi`, '#60a5fa');
+          } else if (kind === 'blackberry') {
+            pushLootLog('🍇', `+${fmtAmt} Blackberry geldi`, '#c084fc');
+          } else if (kind === 'whiteberry') {
+            pushLootLog('🤍', `+${fmtAmt} Whiteberry geldi`, '#f8fafc');
+          } else if (kind === 'greenberry') {
+            pushLootLog('🍏', `+${fmtAmt} Greenberry geldi`, '#4ade80');
+          }
+
+          setSave((prev) => {
+            const updatedBees = addXpToAllBees(prev.bees, 3);
+            if (kind === 'stat_only') {
+              const nextProgress = { ...prev.questProgress };
+              if (prev.questAccepted) {
+                const q = getQuestAt(prev.questIndex);
+                for (const obj of q.objectives) {
+                  if (obj.type === 'collect_tokens') {
+                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + 1;
+                  }
+                }
+              }
+              return {
+                ...prev,
+                bees: updatedBees,
+                questProgress: nextProgress,
+                stats: { ...prev.stats, tokensCollected: prev.stats.tokensCollected + 1 },
+              };
+            }
+            if (kind === 'honey') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                honey: prev.honey + amount,
+                totalHoneyEarned: prev.totalHoneyEarned + amount,
+              };
+            }
+            if (kind === 'treat') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, treats: prev.inventory.treats + amount },
+              };
+            }
+            if (kind === 'star_treat') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, starTreats: prev.inventory.starTreats + amount },
+              };
+            }
+            if (kind === 'ticket') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, tickets: prev.inventory.tickets + amount },
+              };
+            }
+            if (kind === 'jelly') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: {
+                  ...prev.inventory,
+                  royalJellies: prev.inventory.royalJellies + amount,
+                },
+              };
+            }
+            if (kind === 'blueberry') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, blueberries: prev.inventory.blueberries + amount },
+              };
+            }
+            if (kind === 'blackberry') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, blackberries: prev.inventory.blackberries + amount },
+              };
+            }
+            if (kind === 'whiteberry') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, whiteberries: prev.inventory.whiteberries + amount },
+              };
+            }
+            if (kind === 'greenberry') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, greenberries: prev.inventory.greenberries + amount },
+              };
+            }
+            if (kind === 'redberry') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, redberries: prev.inventory.redberries + amount },
+              };
+            }
+            return { ...prev, bees: updatedBees };
+          });
+        },
+        onBugDefeated: (bugName) => {
+          if (bugName === 'Forest Dwarf') {
+            pushLootLog('🧝', '+Dwarf Boost (15 dk) geldi', '#4ade80');
+          }
+          setSave((prev) => {
+            const nextProgress = { ...prev.questProgress };
+            if (prev.questAccepted) {
+              const q = getQuestAt(prev.questIndex);
+              for (const obj of q.objectives) {
+                if (obj.type === 'defeat_bug') {
+                  nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + 1;
+                }
+              }
+            }
+            return {
+              ...prev,
+              bees: addXpToAllBees(prev.bees, 50),
+              questProgress: nextProgress,
+              stats: { ...prev.stats, bugsDefeated: prev.stats.bugsDefeated + 1 },
+            };
+          });
+        },
+        onPlayerDefeated: (killerName) => {
+          showToast(`💀 ${killerName} seni yendi! Kovana döndün ve çantan boşaldı.`);
+          pushLootLog('💀', `${killerName} seni yendi! Kovana döndün`, '#f87171');
+          setSave((prev) => ({
+            ...prev,
+            pollen: { white: 0, red: 0, blue: 0, black: 0, green: 0 },
+          }));
+        },
+        onHudTick: (snap) => {
+          setCurrentField(snap.currentField);
+          setNearby(snap.nearby);
+          setConverting(snap.converting);
+          setBuffs(snap.buffs);
+          setBugStatus(snap.bugStatus);
+          setPlayerHp(snap.playerHp);
+          setPlayerMaxHp(snap.playerMaxHp);
+        },
+        onPopup: (popup) => {
+          setPopups((prev) => [...prev.slice(-12), popup]);
+          window.setTimeout(() => {
+            setPopups((prev) => prev.filter((p) => p.id !== popup.id));
+          }, 1050);
+        },
+        onOpenModal: (modal, targetShopTab) => {
+          if (targetShopTab) setShopTab(targetShopTab);
+          setActiveModal(modal);
+        },
+        onUpgradeHive: () => handleUpgradeHive(),
+      });
+    } catch {
+      setCanvasError(true);
+      return;
+    }
+
+    engineRef.current = engine;
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, [inMenu]);
+
+  const stopAutoJellyRoll = useCallback(() => {
+    if (autoRollTimerRef.current !== null) {
+      window.clearInterval(autoRollTimerRef.current);
+      autoRollTimerRef.current = null;
+    }
+    autoRollMetaRef.current = null;
+    setRoyalJellyReveal((prev) =>
+      prev && prev.isAutoRolling ? { ...prev, isAutoRolling: false } : prev,
+    );
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (autoRollTimerRef.current !== null) {
+        window.clearInterval(autoRollTimerRef.current);
+        autoRollTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.key) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isTyping =
+        activeEl?.tagName === 'INPUT' ||
+        activeEl?.tagName === 'TEXTAREA' ||
+        activeEl?.tagName === 'SELECT';
+
+      if (e.key === 'Escape') {
+        if (inMenuRef.current) {
+          if (!isTyping && activeSlotIdRef.current) {
+            setInMenu(false);
+          }
+          return;
+        }
+        if (royalJellyRevealRef.current) {
+          stopAutoJellyRoll();
+          setRoyalJellyReveal(null);
+        } else if (activeModalRef.current) {
+          setActiveModal(null);
+        } else {
+          handleOpenMenu();
+        }
+        return;
+      }
+
+      if (inMenuRef.current || isTyping) return;
+      const k = e.key.toLowerCase();
+      if (k === 'k') setActiveModal((m) => (m === 'hive' ? null : 'hive'));
+      else if (k === 'g') setActiveModal((m) => (m === 'quests' ? null : 'quests'));
+      else if (k === 'u' || k === 'y') handleUpgradeHiveRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stopAutoJellyRoll, handleOpenMenu]);
+
+  const handleToggleAutoDig = () => {
+    setAutoDig((prev) => {
+      const next = !prev;
+      engineRef.current?.setAutoDig(next);
+      return next;
+    });
+  };
+
+  const handleToggleMute = () => {
+    setMuted((prev) => {
+      const next = !prev;
+      sound.muted = next;
+      return next;
+    });
+  };
+
+  const handleInteract = () => {
+    if (!nearby) return;
+    if (nearby.type === 'hive') engineRef.current?.toggleConvert();
+    else if (nearby.type === 'bear') setActiveModal('bear');
+    else if (nearby.type === 'highland_npc') setActiveModal('highland_npc');
+    else if (nearby.type === 'color_bee') setActiveModal('color_bee');
+    else if (nearby.type === 'shop') {
+      if (nearby.shopTab) setShopTab(nearby.shopTab);
+      setActiveModal('shop');
+    }
+  };
+
+  const handleResetCharacter = () => {
+    engineRef.current?.resetCharacterToHive();
+    showToast('Karakter kovanın önüne sıfırlandı.');
+  };
+
+  const handleHatchEgg = useCallback((
+    slotIndex: number,
+    eggType: 'basic' | 'silver' | 'gold' | 'diamond',
+  ) => {
+    const current = saveRef.current;
+    const key =
+      eggType === 'basic'
+        ? 'basicEggs'
+        : eggType === 'silver'
+          ? 'silverEggs'
+          : eggType === 'gold'
+            ? 'goldEggs'
+            : 'diamondEggs';
+    if (current.inventory[key] < 1) return;
+    if (slotIndex >= current.unlockedSlots) return;
+
+    const existingBee = current.bees.find((b) => b.slotIndex === slotIndex);
+    if (existingBee && royalJellyRevealRef.current?.beeUid === existingBee.uid) {
+      stopAutoJellyRoll();
+      setRoyalJellyReveal(null);
+    }
+
+    const bonuses = computeGlobalBonuses(current);
+    const { speciesId, gifted } = rollSpeciesFromEgg(
+      eggType,
+      undefined,
+      bonuses.luckMult,
+      bonuses.starBeeChanceMult,
+    );
+    const sp = BEE_CATALOG[speciesId];
+    const replacedSp = existingBee ? BEE_CATALOG[existingBee.speciesId] : undefined;
+    sound.playFanfare();
+    showToast(
+      existingBee
+        ? `${replacedSp ? replacedSp.name : 'Arı'} yerine yeni arı çıktı: ${gifted ? '★ Yıldızlı ' : ''}${sp.name} (${sp.rarity})!`
+        : `Yeni Arı Çıktı: ${gifted ? '★ Yıldızlı ' : ''}${sp.name} (${sp.rarity})!`,
+    );
+
+    setSave((prev) => {
+      if (prev.inventory[key] < 1) return prev;
+      if (slotIndex >= prev.unlockedSlots) return prev;
+      const keptBees = prev.bees.filter((b) => b.slotIndex !== slotIndex);
+      return {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          [key]: prev.inventory[key] - 1,
+        },
+        bees: [
+          ...keptBees,
+          {
+            uid: `bee_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            slotIndex,
+            speciesId,
+            level: 1,
+            xp: 0,
+            gifted,
+          },
+        ],
+      };
+    });
+  }, [showToast, stopAutoJellyRoll]);
+
+  const handleFeedTreat = (beeUid: string, count: number) => {
+    const requested = Math.max(0, Math.floor(count));
+    if (requested <= 0) return;
+
+    const current = saveRef.current;
+    const available = Math.max(0, Math.floor(Number(current.inventory.treats) || 0));
+    const feedCount = Math.min(requested, available);
+    if (feedCount <= 0) {
+      showToast('Yeterli ödül bisküvin yok!');
+      return;
+    }
+
+    const targetBee = current.bees.find((b) => b.uid === beeUid);
+    if (!targetBee) return;
+
+    const sp = BEE_CATALOG[targetBee.speciesId] ?? BEE_CATALOG.basic;
+    const isBasicBee = targetBee.speciesId === 'basic';
+    const isNotGifted = !targetBee.gifted;
+    if (targetBee.level >= MAX_BEE_LEVEL && !(isBasicBee && isNotGifted)) {
+      showToast(`${sp.name} maksimum seviyede (Sv.${MAX_BEE_LEVEL})!`);
+      return;
+    }
+
+    const bonuses = computeGlobalBonuses(current);
+    const totalTreatXp = Math.max(1, Math.round(feedCount * 10 * bonuses.treatXpMult));
+    const startLevel = Math.min(MAX_BEE_LEVEL, Math.max(1, Number(targetBee.level) || 1));
+    let previewLevel = startLevel;
+    let previewXp = previewLevel >= MAX_BEE_LEVEL ? 0 : Math.max(0, Number(targetBee.xp) || 0) + totalTreatXp;
+    while (previewLevel < MAX_BEE_LEVEL && previewXp >= getXpForNextLevel(previewLevel)) {
+      previewXp -= getXpForNextLevel(previewLevel);
+      previewLevel++;
+    }
+    if (previewLevel >= MAX_BEE_LEVEL) previewXp = 0;
+
+    // Basic Bee %0.016 chance per treat to become Gifted (Star Bee)
+    const singleChance = 0.00016 * bonuses.luckMult * bonuses.starBeeChanceMult;
+    const becameGifted =
+      isBasicBee &&
+      isNotGifted &&
+      Math.random() < 1 - Math.pow(1 - singleChance, feedCount);
+
+    if (becameGifted) {
+      const duplicateGifted = current.bees.some(
+        (b) => b.uid !== targetBee.uid && b.gifted && b.speciesId === targetBee.speciesId,
+      );
+      sound.playFanfare();
+      showToast(
+        duplicateGifted
+          ? `★ EFSANEVİ ŞANS! ${feedCount}x Bisküvi (%0.016 şans) ile Normal Arı (Basic Bee) Yıldızlı Arı (Star Bee) oldu! (Aynı türden zaten ★ arın var, kovan bonusu birleşmez)`
+          : `★ EFSANEVİ ŞANS! ${feedCount}x Bisküvi (%0.016 şans) ile Normal Arı (Basic Bee) Yıldızlı Arı (Star Bee / Gifted) oldu! ${sp.giftedBonusLabel} açıldı!`,
+      );
+      pushLootLog(
+        '🌟',
+        `Normal Arı (Basic Bee) bisküvi ile Yıldızlı Arı (Star Bee) oldu!`,
+        '#fde047'
+      );
+      engineRef.current?.playHiveSlotBurst(targetBee.slotIndex, '#fde047', '★ Yıldızlı!');
+    } else if (previewLevel > startLevel) {
+      sound.playFanfare();
+      showToast(
+        previewLevel >= MAX_BEE_LEVEL
+          ? `${sp.name} Maksimum Seviyeye (Sv.${MAX_BEE_LEVEL}) ulaştı! (+${feedCount} Bisküvi)`
+          : `${sp.name} Sv.${previewLevel} oldu! (+${feedCount} Bisküvi)`,
+      );
+    } else if (startLevel >= MAX_BEE_LEVEL) {
+      sound.playTokenCollect();
+      showToast(`${sp.name} Sv.${MAX_BEE_LEVEL} (★ şansı denendi: +${feedCount} Bisküvi)`);
+    } else {
+      sound.playTokenCollect();
+      showToast(`${sp.name}: +${totalTreatXp} TP (${previewXp}/${getXpForNextLevel(previewLevel)})`);
+    }
+
+    setSave((prev) => {
+      const prevTreats = Math.max(0, Math.floor(Number(prev.inventory.treats) || 0));
+      const actualCount = Math.min(requested, prevTreats);
+      if (actualCount <= 0) return prev;
+      const prevBonuses = computeGlobalBonuses(prev);
+      const actualXpGain = Math.max(1, Math.round(actualCount * 10 * prevBonuses.treatXpMult));
+      return {
+        ...prev,
+        inventory: { ...prev.inventory, treats: prevTreats - actualCount },
+        bees: prev.bees.map((b) => {
+          if (b.uid !== beeUid) return b;
+          let level = Math.min(MAX_BEE_LEVEL, Math.max(1, Number(b.level) || 1));
+          let xp = level >= MAX_BEE_LEVEL ? 0 : Math.max(0, Number(b.xp) || 0) + actualXpGain;
+          while (level < MAX_BEE_LEVEL && xp >= getXpForNextLevel(level)) {
+            xp -= getXpForNextLevel(level);
+            level++;
+          }
+          if (level >= MAX_BEE_LEVEL) xp = 0;
+          return { ...b, level, xp, gifted: b.gifted || becameGifted };
+        }),
+      };
+    });
+  };
+
+  const handleFeedBerry = useCallback(
+    (beeUid: string, berry: BerryFeedKind, count: number) => {
+      const requested = Math.max(0, Math.floor(count));
+      if (requested <= 0) return;
+
+      const metaMap: Record<
+        BerryFeedKind,
+        { invKey: BerryInventoryKey; label: string }
+      > = {
+        redberry: { invKey: 'redberries', label: 'Redberry' },
+        blueberry: { invKey: 'blueberries', label: 'Blueberry' },
+        blackberry: { invKey: 'blackberries', label: 'Blackberry' },
+        whiteberry: { invKey: 'whiteberries', label: 'Whiteberry' },
+        greenberry: { invKey: 'greenberries', label: 'Greenberry' },
+      };
+      const meta = metaMap[berry];
+      const current = saveRef.current;
+      const available = Math.max(0, Math.floor(Number(current.inventory[meta.invKey]) || 0));
+      const feedCount = Math.min(requested, available);
+      if (feedCount <= 0) {
+        showToast(`Yeterli ${meta.label} yok!`);
+        return;
+      }
+
+      const targetBee = current.bees.find((b) => b.uid === beeUid);
+      if (!targetBee) return;
+
+      const sp = BEE_CATALOG[targetBee.speciesId] ?? BEE_CATALOG.basic;
+      if (targetBee.level >= MAX_BEE_LEVEL && targetBee.gifted) {
+        showToast(`${sp.name} maksimum seviyede (Sv.${MAX_BEE_LEVEL}) ve ★ Yıldızlı!`);
+        return;
+      }
+
+      const { xpPerBerry, giftedChance, favorite } = getBerryFeedReward(berry, targetBee.speciesId);
+      const bonuses = computeGlobalBonuses(current);
+      const effectiveGiftedChance = Math.min(
+        1,
+        giftedChance * bonuses.luckMult * bonuses.starBeeChanceMult,
+      );
+
+      const startLevel = Math.min(MAX_BEE_LEVEL, Math.max(1, Number(targetBee.level) || 1));
+      let previewLevel = startLevel;
+      let previewXp = previewLevel >= MAX_BEE_LEVEL ? 0 : Math.max(0, Number(targetBee.xp) || 0) + feedCount * xpPerBerry;
+      while (previewLevel < MAX_BEE_LEVEL && previewXp >= getXpForNextLevel(previewLevel)) {
+        previewXp -= getXpForNextLevel(previewLevel);
+        previewLevel++;
+      }
+      if (previewLevel >= MAX_BEE_LEVEL) previewXp = 0;
+
+      const becameGifted =
+        !targetBee.gifted && Math.random() < 1 - Math.pow(1 - effectiveGiftedChance, feedCount);
+
+      if (becameGifted) {
+        const duplicateGifted = current.bees.some(
+          (b) => b.uid !== targetBee.uid && b.gifted && b.speciesId === targetBee.speciesId,
+        );
+        sound.playFanfare();
+        showToast(
+          duplicateGifted
+            ? `★ İNANILMAZ! ${feedCount}x ${meta.label} ile ${sp.name} Yıldızlı (Gifted) oldu! (Aynı türden zaten ★ arın var, kovan bonusu birleşmez)`
+            : `★ İNANILMAZ! ${feedCount}x ${meta.label} ile ${sp.name} Yıldızlı (Gifted) oldu! ${sp.giftedBonusLabel} açıldı!`,
+        );
+      } else if (previewLevel > startLevel) {
+        sound.playFanfare();
+        showToast(
+          previewLevel >= MAX_BEE_LEVEL
+            ? `${sp.name} Maksimum Seviyeye (Sv.${MAX_BEE_LEVEL}) ulaştı! (+${feedCount} ${meta.label}${favorite ? ' · Favori!' : ''})`
+            : `${sp.name} Sv.${previewLevel} oldu! (+${feedCount} ${meta.label}${favorite ? ' · Favori!' : ''})`,
+        );
+      } else if (startLevel >= MAX_BEE_LEVEL) {
+        sound.playTokenCollect();
+        showToast(`${sp.name} Sv.${MAX_BEE_LEVEL} (★ şansı denendi: +${feedCount} ${meta.label})`);
+      } else {
+        sound.playTokenCollect();
+        showToast(
+          `${sp.name}: +${feedCount * xpPerBerry} TP${favorite ? ' (Favori Meyve!)' : ''} (${previewXp}/${getXpForNextLevel(previewLevel)})`,
+        );
+      }
+
+      setSave((prev) => {
+        const prevCount = Math.max(0, Math.floor(Number(prev.inventory[meta.invKey]) || 0));
+        const actualCount = Math.min(requested, prevCount);
+        if (actualCount <= 0) return prev;
+        return {
+          ...prev,
+          inventory: { ...prev.inventory, [meta.invKey]: prevCount - actualCount },
+          bees: prev.bees.map((b) => {
+            if (b.uid !== beeUid) return b;
+            let level = Math.min(MAX_BEE_LEVEL, Math.max(1, Number(b.level) || 1));
+            let xp = level >= MAX_BEE_LEVEL ? 0 : Math.max(0, Number(b.xp) || 0) + actualCount * xpPerBerry;
+            while (level < MAX_BEE_LEVEL && xp >= getXpForNextLevel(level)) {
+              xp -= getXpForNextLevel(level);
+              level++;
+            }
+            if (level >= MAX_BEE_LEVEL) xp = 0;
+            return { ...b, level, xp, gifted: b.gifted || becameGifted };
+          }),
+        };
+      });
+    },
+    [showToast],
+  );
+
+  const handleUseStarTreat = (beeUid: string) => {
+    const current = saveRef.current;
+    if (current.inventory.starTreats < 1) return;
+    const bee = current.bees.find((b) => b.uid === beeUid);
+    if (!bee || bee.gifted) return;
+    const sp = BEE_CATALOG[bee.speciesId] ?? BEE_CATALOG.basic;
+    const duplicateGifted = current.bees.some(
+      (b) => b.uid !== bee.uid && b.gifted && b.speciesId === bee.speciesId,
+    );
+    sound.playFanfare();
+    showToast(
+      duplicateGifted
+        ? `★ ${sp.name} artık Yıldızlı (Gifted)! (Aynı türden zaten ★ arın var, kovan bonusu birleşmez)`
+        : `★ ${sp.name} artık Yıldızlı (Gifted)! ${sp.giftedBonusLabel} açıldı!`,
+    );
+
+    setSave((prev) => {
+      if (prev.inventory.starTreats < 1) return prev;
+      const target = prev.bees.find((b) => b.uid === beeUid);
+      if (!target || target.gifted) return prev;
+      return {
+        ...prev,
+        inventory: { ...prev.inventory, starTreats: prev.inventory.starTreats - 1 },
+        bees: prev.bees.map((b) => (b.uid === beeUid ? { ...b, gifted: true } : b)),
+      };
+    });
+  };
+
+  const handleUpdateAutoJelly = useCallback((next: AutoJellySettings) => {
+    saveRef.current = { ...saveRef.current, autoJelly: next };
+    setSave((prev) => ({ ...prev, autoJelly: next }));
+  }, []);
+
+  const handleToggleAutoConverter = useCallback(() => {
+    const nextVal = !saveRef.current.autoConverter;
+    saveRef.current = { ...saveRef.current, autoConverter: nextVal };
+    setSave((prev) => ({ ...prev, autoConverter: nextVal }));
+    showToast(
+      nextVal
+        ? '⚡ Auto-Converter Açık: Envanter dolunca Instant Converter otomatik kullanılacak!'
+        : '⚡ Auto-Converter Kapatıldı.',
+    );
+  }, [showToast]);
+
+  const handleUseRoyalJelly = useCallback((beeUid: string) => {
+    if (autoRollTimerRef.current !== null) {
+      window.clearInterval(autoRollTimerRef.current);
+      autoRollTimerRef.current = null;
+    }
+
+    const current = saveRef.current;
+    if (current.inventory.royalJellies < 1) {
+      showToast('Kraliyet Jölesi kalmadı!');
+      return;
+    }
+    const targetBee = current.bees.find((b) => b.uid === beeUid);
+    if (!targetBee) return;
+
+    const aj = current.autoJelly ?? DEFAULT_AUTO_JELLY_SETTINGS;
+    const autoMode = isAutoJellyActive(aj);
+    const bonuses1 = computeGlobalBonuses(current);
+
+    const roll1 = rollSpeciesFromEgg(
+      'jelly',
+      targetBee.speciesId,
+      bonuses1.luckMult,
+      bonuses1.starBeeChanceMult,
+    );
+    const remainingAfter1 = current.inventory.royalJellies - 1;
+    const matched1 = autoMode && matchesAutoJellyCondition(roll1.speciesId, aj);
+
+    // Sync ref immediately for rapid re-rolls & subsequent auto ticks
+    saveRef.current = {
+      ...current,
+      inventory: { ...current.inventory, royalJellies: remainingAfter1 },
+      bees: current.bees.map((b) =>
+        b.uid === beeUid ? { ...b, speciesId: roll1.speciesId, gifted: roll1.gifted } : b,
+      ),
+    };
+
+    setSave((prev) => {
+      if (prev.inventory.royalJellies < 1) return prev;
+      return {
+        ...prev,
+        inventory: { ...prev.inventory, royalJellies: prev.inventory.royalJellies - 1 },
+        bees: prev.bees.map((b) =>
+          b.uid === beeUid ? { ...b, speciesId: roll1.speciesId, gifted: roll1.gifted } : b,
+        ),
+      };
+    });
+
+    if (!autoMode || matched1 || remainingAfter1 <= 0) {
+      const sp = BEE_CATALOG[roll1.speciesId];
+      sound.playFanfare();
+      engineRef.current?.playHiveSlotBurst(
+        targetBee.slotIndex,
+        '#c084fc',
+        `${roll1.gifted ? '★ ' : ''}${sp.name}`,
+      );
+      if (matched1) {
+        showToast(`Oto Jöle (1 Jöle): ${roll1.gifted ? '★ Yıldızlı ' : ''}${sp.name} (${sp.rarity}) bulundu!`);
+      } else if (autoMode && remainingAfter1 <= 0) {
+        showToast('1 Jöle harcandı — hedef gelmeden jöle bitti.');
+      } else {
+        showToast(`Kraliyet Jölesi: ${roll1.gifted ? '★ Yıldızlı ' : ''}${sp.name} (${sp.rarity})!`);
+      }
+      setRoyalJellyReveal((prev) => ({
+        beeUid,
+        slotIndex: targetBee.slotIndex,
+        speciesId: roll1.speciesId,
+        gifted: roll1.gifted,
+        rollCount: prev && prev.beeUid === beeUid ? prev.rollCount + 1 : 1,
+        isAutoRolling: false,
+        autoRollsSpent: 1,
+        stoppedByMatch: matched1,
+        outOfJellies: autoMode && !matched1 && remainingAfter1 <= 0,
+      }));
+      return;
+    }
+
+    // Auto-roll loop until target rarity/species matches or jellies run out
+    let spent = 1;
+    let tickCount = 0;
+    autoRollMetaRef.current = { beeUid, spent: 1 };
+    setRoyalJellyReveal({
+      beeUid,
+      slotIndex: targetBee.slotIndex,
+      speciesId: roll1.speciesId,
+      gifted: roll1.gifted,
+      rollCount: 1,
+      isAutoRolling: true,
+      autoRollsSpent: 1,
+    });
+
+    autoRollTimerRef.current = window.setInterval(() => {
+      const snap = saveRef.current;
+      const bee = snap.bees.find((b) => b.uid === beeUid);
+      if (!bee || snap.inventory.royalJellies < 1) {
+        if (autoRollTimerRef.current !== null) {
+          window.clearInterval(autoRollTimerRef.current);
+          autoRollTimerRef.current = null;
+        }
+        autoRollMetaRef.current = null;
+        setRoyalJellyReveal((prev) =>
+          prev ? { ...prev, isAutoRolling: false } : prev,
+        );
+        return;
+      }
+
+      const activeAj = snap.autoJelly ?? DEFAULT_AUTO_JELLY_SETTINGS;
+      const batch = spent < 8 ? 1 : 5;
+      let jelliesLeft = snap.inventory.royalJellies;
+      let curSpeciesId = bee.speciesId;
+      let curGifted = Boolean(bee.gifted);
+      let rollsInBatch = 0;
+      let matched = false;
+
+      const batchBonuses = computeGlobalBonuses(snap);
+      for (let i = 0; i < batch && jelliesLeft > 0; i++) {
+        const nextRoll = rollSpeciesFromEgg(
+          'jelly',
+          curSpeciesId,
+          batchBonuses.luckMult,
+          batchBonuses.starBeeChanceMult,
+        );
+        curSpeciesId = nextRoll.speciesId;
+        curGifted = nextRoll.gifted;
+        jelliesLeft -= 1;
+        rollsInBatch += 1;
+        spent += 1;
+        if (matchesAutoJellyCondition(curSpeciesId, activeAj)) {
+          matched = true;
+          break;
+        }
+      }
+      autoRollMetaRef.current = { beeUid, spent };
+
+      saveRef.current = {
+        ...snap,
+        inventory: { ...snap.inventory, royalJellies: jelliesLeft },
+        bees: snap.bees.map((b) =>
+          b.uid === beeUid ? { ...b, speciesId: curSpeciesId, gifted: curGifted } : b,
+        ),
+      };
+
+      setSave((prev) => ({
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          royalJellies: Math.max(0, prev.inventory.royalJellies - rollsInBatch),
+        },
+        bees: prev.bees.map((b) =>
+          b.uid === beeUid ? { ...b, speciesId: curSpeciesId, gifted: curGifted } : b,
+        ),
+      }));
+
+      if (matched || jelliesLeft <= 0) {
+        if (autoRollTimerRef.current !== null) {
+          window.clearInterval(autoRollTimerRef.current);
+          autoRollTimerRef.current = null;
+        }
+        autoRollMetaRef.current = null;
+        const sp = BEE_CATALOG[curSpeciesId];
+        if (matched) {
+          sound.playFanfare();
+          engineRef.current?.playHiveSlotBurst(
+            bee.slotIndex,
+            '#c084fc',
+            `${curGifted ? '★ ' : ''}${sp.name}`,
+          );
+          showToast(
+            `Oto Jöle (${spent} Jöle): ${curGifted ? '★ Yıldızlı ' : ''}${sp.name} (${sp.rarity}) bulundu!`,
+          );
+        } else {
+          showToast(`${spent} Jöle harcandı — hedef gelmeden jöle bitti.`);
+        }
+        setRoyalJellyReveal({
+          beeUid,
+          slotIndex: bee.slotIndex,
+          speciesId: curSpeciesId,
+          gifted: curGifted,
+          rollCount: spent,
+          isAutoRolling: false,
+          autoRollsSpent: spent,
+          stoppedByMatch: matched,
+          outOfJellies: !matched,
+        });
+      } else {
+        tickCount += 1;
+        if (tickCount % 3 === 1) sound.playTokenCollect();
+        setRoyalJellyReveal({
+          beeUid,
+          slotIndex: bee.slotIndex,
+          speciesId: curSpeciesId,
+          gifted: curGifted,
+          rollCount: spent,
+          isAutoRolling: true,
+          autoRollsSpent: spent,
+        });
+      }
+    }, 45);
+  }, [showToast]);
+
+  const skipAutoJellyRoll = useCallback(() => {
+    if (autoRollTimerRef.current !== null) {
+      window.clearInterval(autoRollTimerRef.current);
+      autoRollTimerRef.current = null;
+    }
+    const meta = autoRollMetaRef.current;
+    const revealSnap = royalJellyRevealRef.current;
+    const beeUid = meta?.beeUid ?? revealSnap?.beeUid;
+    let spent = meta?.spent ?? revealSnap?.autoRollsSpent ?? 0;
+    autoRollMetaRef.current = null;
+
+    if (!beeUid) return;
+    const snap = saveRef.current;
+    const bee = snap.bees.find((b) => b.uid === beeUid);
+    if (!bee) return;
+
+    const activeAj = snap.autoJelly ?? DEFAULT_AUTO_JELLY_SETTINGS;
+    let jelliesLeft = snap.inventory.royalJellies;
+    let curSpeciesId = bee.speciesId;
+    let curGifted = Boolean(bee.gifted);
+    let matched = isAutoJellyActive(activeAj) && matchesAutoJellyCondition(curSpeciesId, activeAj);
+
+    if (!matched && jelliesLeft > 0 && isAutoJellyActive(activeAj)) {
+      const bonuses = computeGlobalBonuses(snap);
+      const maxIterations = Math.min(jelliesLeft, 250_000);
+      for (let i = 0; i < maxIterations; i++) {
+        const nextRoll = rollSpeciesFromEgg(
+          'jelly',
+          curSpeciesId,
+          bonuses.luckMult,
+          bonuses.starBeeChanceMult,
+        );
+        curSpeciesId = nextRoll.speciesId;
+        curGifted = nextRoll.gifted;
+        jelliesLeft -= 1;
+        spent += 1;
+        if (matchesAutoJellyCondition(curSpeciesId, activeAj)) {
+          matched = true;
+          break;
+        }
+      }
+    }
+
+    saveRef.current = {
+      ...snap,
+      inventory: { ...snap.inventory, royalJellies: jelliesLeft },
+      bees: snap.bees.map((b) =>
+        b.uid === beeUid ? { ...b, speciesId: curSpeciesId, gifted: curGifted } : b,
+      ),
+    };
+
+    setSave((prev) => ({
+      ...prev,
+      inventory: { ...prev.inventory, royalJellies: jelliesLeft },
+      bees: prev.bees.map((b) =>
+        b.uid === beeUid ? { ...b, speciesId: curSpeciesId, gifted: curGifted } : b,
+      ),
+    }));
+
+    const sp = BEE_CATALOG[curSpeciesId];
+    if (matched) {
+      sound.playFanfare();
+      engineRef.current?.playHiveSlotBurst(
+        bee.slotIndex,
+        '#c084fc',
+        `${curGifted ? '★ ' : ''}${sp.name}`,
+      );
+      showToast(
+        `Oto Jöle Atlandı (${spent.toLocaleString('tr-TR')} Jöle): ${curGifted ? '★ Yıldızlı ' : ''}${sp.name} (${sp.rarity}) bulundu!`,
+      );
+    } else if (jelliesLeft <= 0) {
+      showToast(`${spent.toLocaleString('tr-TR')} Jöle harcandı — hedef gelmeden jöle bitti.`);
+    } else {
+      showToast(`Oto Jöle atlandı (${spent.toLocaleString('tr-TR')} Jöle harcandı).`);
+    }
+
+    setRoyalJellyReveal({
+      beeUid,
+      slotIndex: bee.slotIndex,
+      speciesId: curSpeciesId,
+      gifted: curGifted,
+      rollCount: spent,
+      isAutoRolling: false,
+      autoRollsSpent: spent,
+      stoppedByMatch: matched,
+      outOfJellies: !matched && jelliesLeft <= 0,
+    });
+  }, [showToast]);
+
+  const handleDragHoverHive = useCallback(
+    (item: HiveDraggableItem | null, clientX: number, clientY: number) => {
+      engineRef.current?.setHiveDragPreview(item, clientX, clientY);
+    },
+    [],
+  );
+
+  const handleDropItemOnHive = useCallback(
+    (
+      item: HiveDraggableItem,
+      clientX: number,
+      clientY: number,
+      treatBatch: number | 'level',
+    ) => {
+      const res = engineRef.current?.resolveHiveDrop(item, clientX, clientY);
+      if (!res || !res.valid || res.slotIndex === null) {
+        showToast(res?.reason || 'Kovanın yanına gidip peteğin üstüne bırak!');
+        return;
+      }
+
+      if (
+        item === 'basicEgg' ||
+        item === 'silverEgg' ||
+        item === 'goldEgg' ||
+        item === 'diamondEgg'
+      ) {
+        const eggType =
+          item === 'basicEgg'
+            ? 'basic'
+            : item === 'silverEgg'
+              ? 'silver'
+              : item === 'goldEgg'
+                ? 'gold'
+                : 'diamond';
+        handleHatchEgg(res.slotIndex, eggType);
+        engineRef.current?.playHiveSlotBurst(res.slotIndex, '#facc15', 'Yeni Arı!');
+        return;
+      }
+
+      if (item === 'royalJelly' && res.beeUid) {
+        handleUseRoyalJelly(res.beeUid);
+        return;
+      }
+
+      if (item === 'starTreat' && res.beeUid) {
+        handleUseStarTreat(res.beeUid);
+        engineRef.current?.playHiveSlotBurst(res.slotIndex, '#fde047', '★ Yıldızlı!');
+        return;
+      }
+
+      if (item === 'treat' && res.beeUid) {
+        const bee = saveRef.current.bees.find((b) => b.uid === res.beeUid);
+        if (!bee) return;
+        const treatBonuses = computeGlobalBonuses(saveRef.current);
+        const xpPerTreat = 10 * treatBonuses.treatXpMult;
+        const count =
+          treatBatch === 'level'
+            ? bee.level >= MAX_BEE_LEVEL
+              ? 1
+              : Math.max(1, Math.ceil((getXpForNextLevel(bee.level) - bee.xp) / xpPerTreat))
+            : treatBatch;
+        handleFeedTreat(res.beeUid, count);
+        engineRef.current?.playHiveSlotBurst(res.slotIndex, '#fb923c', '+TP');
+        return;
+      }
+
+      if (
+        (item === 'redberry' ||
+          item === 'blueberry' ||
+          item === 'blackberry' ||
+          item === 'whiteberry' ||
+          item === 'greenberry') &&
+        res.beeUid
+      ) {
+        const bee = saveRef.current.bees.find((b) => b.uid === res.beeUid);
+        if (!bee) return;
+        const { xpPerBerry } = getBerryFeedReward(item, bee.speciesId);
+        const count =
+          treatBatch === 'level'
+            ? bee.level >= MAX_BEE_LEVEL
+              ? 1
+              : Math.max(1, Math.ceil((getXpForNextLevel(bee.level) - bee.xp) / xpPerBerry))
+            : treatBatch;
+        handleFeedBerry(res.beeUid, item, count);
+        const burstColor =
+          item === 'redberry'
+            ? '#fb7185'
+            : item === 'blueberry'
+              ? '#60a5fa'
+              : item === 'blackberry'
+                ? '#c084fc'
+                : item === 'whiteberry'
+                  ? '#f8fafc'
+                  : '#4ade80';
+        engineRef.current?.playHiveSlotBurst(res.slotIndex, burstColor, `+${xpPerBerry} TP`);
+      }
+    },
+    [handleFeedBerry, handleHatchEgg, handleUseRoyalJelly, showToast],
+  );
+
+  const handleBuyTool = (toolId: string) => {
+    const tool = TOOL_CATALOG.find((t) => t.id === toolId);
+    if (!tool || save.ownedTools.includes(toolId) || save.honey < tool.price) return;
+    const matEntries = Object.entries(tool.materials ?? {}) as Array<
+      [BootMaterialKey, number]
+    >;
+    for (const [k, req] of matEntries) {
+      if ((save.inventory[k] ?? 0) < req) return;
+    }
+    sound.playFanfare();
+    showToast(`${tool.name} satın alındı ve kuşanıldı!`);
+    setSave((prev) => {
+      if (prev.ownedTools.includes(toolId) || prev.honey < tool.price) return prev;
+      const nextInv = { ...prev.inventory };
+      for (const [k, req] of matEntries) {
+        if ((nextInv[k] ?? 0) < req) return prev;
+        nextInv[k] = Math.max(0, (nextInv[k] ?? 0) - req);
+      }
+      return {
+        ...prev,
+        honey: prev.honey - tool.price,
+        inventory: nextInv,
+        toolId,
+        ownedTools: [...prev.ownedTools, toolId],
+      };
+    });
+  };
+
+  const handleEquipTool = (toolId: string) => {
+    if (!save.ownedTools.includes(toolId)) return;
+    sound.playTokenCollect();
+    setSave((prev) => ({ ...prev, toolId }));
+  };
+
+  const handleBuyBag = (bagId: string) => {
+    const bag = BAG_CATALOG.find((b) => b.id === bagId);
+    if (!bag || save.ownedBags.includes(bagId) || save.honey < bag.price) return;
+    const matEntries = Object.entries(bag.materials ?? {}) as Array<
+      [BootMaterialKey, number]
+    >;
+    for (const [k, req] of matEntries) {
+      if ((save.inventory[k] ?? 0) < req) return;
+    }
+    sound.playFanfare();
+    showToast(`${bag.name} satın alındı ve kuşanıldı!`);
+    setSave((prev) => {
+      if (prev.ownedBags.includes(bagId) || prev.honey < bag.price) return prev;
+      const nextInv = { ...prev.inventory };
+      for (const [k, req] of matEntries) {
+        if ((nextInv[k] ?? 0) < req) return prev;
+        nextInv[k] = Math.max(0, (nextInv[k] ?? 0) - req);
+      }
+      return {
+        ...prev,
+        honey: prev.honey - bag.price,
+        inventory: nextInv,
+        bagId,
+        ownedBags: [...prev.ownedBags, bagId],
+      };
+    });
+  };
+
+  const handleEquipBag = (bagId: string) => {
+    if (!save.ownedBags.includes(bagId)) return;
+    sound.playTokenCollect();
+    setSave((prev) => ({ ...prev, bagId }));
+  };
+
+  const handleBuyBoots = (bootsId: string) => {
+    const boot = BOOTS_CATALOG.find((b) => b.id === bootsId);
+    if (!boot || save.ownedBoots.includes(bootsId) || save.honey < boot.price) return;
+    const matEntries = Object.entries(boot.materials ?? {}) as Array<
+      [keyof NonNullable<typeof boot.materials>, number]
+    >;
+    for (const [k, req] of matEntries) {
+      if ((save.inventory[k] ?? 0) < req) return;
+    }
+    sound.playFanfare();
+    showToast(`${boot.name} satın alındı ve giyildi!`);
+    setSave((prev) => {
+      if (prev.ownedBoots.includes(bootsId) || prev.honey < boot.price) return prev;
+      const nextInv = { ...prev.inventory };
+      for (const [k, req] of matEntries) {
+        if ((nextInv[k] ?? 0) < req) return prev;
+        nextInv[k] = Math.max(0, (nextInv[k] ?? 0) - req);
+      }
+      return {
+        ...prev,
+        honey: prev.honey - boot.price,
+        inventory: nextInv,
+        bootsId,
+        ownedBoots: [...prev.ownedBoots, bootsId],
+      };
+    });
+  };
+
+  const handleEquipBoots = (bootsId: string) => {
+    if (!save.ownedBoots.includes(bootsId)) return;
+    sound.playTokenCollect();
+    setSave((prev) => ({ ...prev, bootsId }));
+  };
+
+  const handleBuyMask = (maskId: string) => {
+    const mask = MASK_CATALOG.find((m) => m.id === maskId);
+    if (!mask || save.ownedMasks.includes(maskId)) return;
+    if (save.honey < mask.priceHoney) return;
+    for (const [k, req] of Object.entries(mask.berries)) {
+      const key = k as keyof typeof mask.berries;
+      if ((save.inventory[key] ?? 0) < (req ?? 0)) return;
+    }
+    sound.playFanfare();
+    showToast(`${mask.name} satın alındı ve takıldı!`);
+    setSave((prev) => {
+      const nextInv = { ...prev.inventory };
+      for (const [k, req] of Object.entries(mask.berries)) {
+        const key = k as keyof typeof mask.berries;
+        nextInv[key] = Math.max(0, (nextInv[key] ?? 0) - (req ?? 0));
+      }
+      return {
+        ...prev,
+        honey: prev.honey - mask.priceHoney,
+        inventory: nextInv,
+        maskId,
+        ownedMasks: [...prev.ownedMasks, maskId],
+      };
+    });
+  };
+
+  const handleEquipMask = (maskId: string) => {
+    if (!save.ownedMasks.includes(maskId)) return;
+    sound.playTokenCollect();
+    setSave((prev) => ({ ...prev, maskId }));
+  };
+
+  const handleCraftPotion = (potionId: PotionDef['id'], qty = 1) => {
+    const safeQty = Math.max(1, Math.min(10_000, Math.floor(qty)));
+    const potion = POTION_CATALOG.find((p) => p.id === potionId);
+    if (!potion) return;
+    if (save.bees.length < 15) {
+      showToast('Potion Crafter Machine için en az 15 arı gerekli!');
+      return;
+    }
+
+    if (potion.isSuper) {
+      const needJelly = potion.royalJellyCount * safeQty;
+      const needBerry = potion.berryCount * safeQty;
+      if (
+        save.inventory.royalJellies < needJelly ||
+        save.inventory.redberries < needBerry ||
+        save.inventory.blueberries < needBerry ||
+        save.inventory.blackberries < needBerry ||
+        save.inventory.whiteberries < needBerry ||
+        save.inventory.greenberries < needBerry
+      ) {
+        return;
+      }
+      sound.playFanfare();
+      showToast(`⚗️ ${safeQty}x ${potion.name} üretildi ve envantere eklendi!`);
+      pushLootLog('⚗️', `+${safeQty} ${potion.name} üretildi`, potion.accentColor);
+      setSave((prev) => {
+        if (
+          prev.bees.length < 15 ||
+          prev.inventory.royalJellies < needJelly ||
+          prev.inventory.redberries < needBerry ||
+          prev.inventory.blueberries < needBerry ||
+          prev.inventory.blackberries < needBerry ||
+          prev.inventory.whiteberries < needBerry ||
+          prev.inventory.greenberries < needBerry
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            royalJellies: prev.inventory.royalJellies - needJelly,
+            redberries: prev.inventory.redberries - needBerry,
+            blueberries: prev.inventory.blueberries - needBerry,
+            blackberries: prev.inventory.blackberries - needBerry,
+            whiteberries: prev.inventory.whiteberries - needBerry,
+            greenberries: prev.inventory.greenberries - needBerry,
+            superPotions: (prev.inventory.superPotions ?? 0) + safeQty,
+          },
+        };
+      });
+      return;
+    }
+
+    const needJelly = potion.royalJellyCount * safeQty;
+    const needBerry = potion.berryCount * safeQty;
+    if (
+      !potion.berryKey ||
+      save.inventory.royalJellies < needJelly ||
+      (save.inventory[potion.berryKey] ?? 0) < needBerry
+    ) {
+      return;
+    }
+    sound.playFanfare();
+    showToast(`🧪 ${safeQty}x ${potion.name} üretildi ve envantere eklendi!`);
+    pushLootLog('🧪', `+${safeQty} ${potion.name} üretildi`, potion.accentColor);
+    const bKey = potion.berryKey;
+    setSave((prev) => {
+      if (
+        prev.bees.length < 15 ||
+        prev.inventory.royalJellies < needJelly ||
+        (prev.inventory[bKey] ?? 0) < needBerry
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          royalJellies: prev.inventory.royalJellies - needJelly,
+          [bKey]: (prev.inventory[bKey] ?? 0) - needBerry,
+          [potion.invKey]: (prev.inventory[potion.invKey] ?? 0) + safeQty,
+        },
+      };
+    });
+  };
+
+  const handleSelectHiveColor = (colorId: HiveColorId) => {
+    const def = HIVE_COLOR_CATALOG.find((c) => c.id === colorId);
+    if (!def) return;
+    if (save.bees.length < 20) {
+      showToast('Hive Selecter için en az 20 arı gerekli!');
+      return;
+    }
+    if (save.hiveColor === colorId) return;
+    const cost = save.hiveColor ? HIVE_COLOR_CHANGE_TICKETS : 0;
+    if (cost > 0 && save.inventory.tickets < cost) {
+      showToast(`Kovan rengini değiştirmek için ${HIVE_COLOR_CHANGE_TICKETS} Ticket gerekli!`);
+      return;
+    }
+    sound.playFanfare();
+    showToast(
+      cost === 0
+        ? `🎨 Ücretsiz hakkınla kovanın ${def.name} oldu! (${def.bonusLabel})`
+        : `🎨 Kovan rengin ${def.name} olarak değiştirildi! (-${cost} Ticket · ${def.bonusLabel})`,
+    );
+    pushLootLog('🐝', `Kovan Rengi: ${def.name} (${def.bonusLabel})`, def.secondaryColor);
+    setSave((prev) => {
+      if (prev.bees.length < 20 || prev.hiveColor === colorId) return prev;
+      const needed = prev.hiveColor ? HIVE_COLOR_CHANGE_TICKETS : 0;
+      if (prev.inventory.tickets < needed) return prev;
+      return {
+        ...prev,
+        hiveColor: colorId,
+        inventory: {
+          ...prev.inventory,
+          tickets: prev.inventory.tickets - needed,
+        },
+      };
+    });
+  };
+
+  const handleUsePotion = (potionId: PotionDef['id']) => {
+    const potion = POTION_CATALOG.find((p) => p.id === potionId);
+    if (!potion) return;
+    if ((save.inventory[potion.invKey] ?? 0) < 1) return;
+    sound.playFanfare();
+    engineRef.current?.activatePotionBuff(potion);
+    showToast(
+      potion.isSuper
+        ? `⚗️ ${potion.name} kullanıldı! 20 dk boyunca 2x Polen & 2x Depolama!`
+        : `🧪 ${potion.name} kullanıldı! 10 dk boyunca 1.25x ${potion.colorLabel}!`,
+    );
+    setSave((prev) => {
+      const cur = prev.inventory[potion.invKey] ?? 0;
+      if (cur < 1) return prev;
+      return {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          [potion.invKey]: cur - 1,
+        },
+      };
+    });
+  };
+
+  const handleCraftInstantConverter = (qty = 1) => {
+    const safeQty = Math.max(1, Math.min(10_000, Math.floor(qty)));
+    if (save.bees.length < 25) {
+      showToast('Instant Converter Crafter için en az 25 arı gerekli!');
+      return;
+    }
+    const needJelly = 500 * safeQty;
+    const needTreats = 10_000 * safeQty;
+    if (save.inventory.royalJellies < needJelly || save.inventory.treats < needTreats) return;
+    sound.playFanfare();
+    showToast(`⚡ ${safeQty}x Instant Converter üretildi!`);
+    pushLootLog('⚡', `+${safeQty} Instant Converter üretildi`, '#22d3ee');
+    setSave((prev) => {
+      if (
+        prev.bees.length < 25 ||
+        prev.inventory.royalJellies < needJelly ||
+        prev.inventory.treats < needTreats
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          royalJellies: prev.inventory.royalJellies - needJelly,
+          treats: prev.inventory.treats - needTreats,
+          instantConverters: (prev.inventory.instantConverters ?? 0) + safeQty,
+        },
+      };
+    });
+  };
+
+  const handleUseInstantConverter = (autoTriggered = false) => {
+    const current = saveRef.current;
+    if ((current.inventory.instantConverters ?? 0) < 1) return;
+    const bagPollen =
+      current.pollen.white +
+      current.pollen.red +
+      current.pollen.blue +
+      (current.pollen.black ?? 0) +
+      (current.pollen.green ?? 0);
+    const pendingRes = engineRef.current?.consumePendingPollenForInstantConvert() ?? {
+      pendingTotal: 0,
+      pendingFieldCounts: {},
+    };
+    const totalConverted = Math.round(bagPollen + pendingRes.pendingTotal);
+    if (totalConverted <= 0) {
+      if (!autoTriggered) {
+        showToast('Çantanda dönüştürülecek polen yok!');
+      }
+      return;
+    }
+    sound.playFanfare();
+    showToast(
+      autoTriggered
+        ? `⚡ Auto-Converter: +${totalConverted.toLocaleString('tr-TR')} Bal!`
+        : `⚡ Instant Converter kullanıldı! +${totalConverted.toLocaleString('tr-TR')} Bal!`,
+    );
+    pushLootLog(
+      '⚡',
+      `${autoTriggered ? 'Auto-Converter' : 'Instant Converter'}: +${totalConverted.toLocaleString('tr-TR')} Bal`,
+      '#22d3ee',
+    );
+    setSave((prev) => {
+      const curCount = prev.inventory.instantConverters ?? 0;
+      if (curCount < 1) return prev;
+      const curBag =
+        prev.pollen.white +
+        prev.pollen.red +
+        prev.pollen.blue +
+        (prev.pollen.black ?? 0) +
+        (prev.pollen.green ?? 0);
+      const gain = Math.round(curBag + pendingRes.pendingTotal);
+      if (gain <= 0) return prev;
+      const nextProgress = { ...prev.questProgress };
+      if (prev.questAccepted && gain > 0) {
+        const q = getQuestAt(prev.questIndex);
+        for (const obj of q.objectives) {
+          if (obj.type === 'convert_honey') {
+            nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + gain;
+          }
+        }
+      }
+      return {
+        ...prev,
+        honey: prev.honey + gain,
+        totalHoneyEarned: prev.totalHoneyEarned + gain,
+        pollen: { white: 0, red: 0, blue: 0, black: 0, green: 0 },
+        questProgress: nextProgress,
+        inventory: {
+          ...prev.inventory,
+          instantConverters: curCount - 1,
+        },
+      };
+    });
+  };
+
+  useEffect(() => {
+    if (!save.autoConverter) return;
+    if ((save.inventory.instantConverters ?? 0) < 1) return;
+    const bagTotal =
+      save.pollen.white +
+      save.pollen.red +
+      save.pollen.blue +
+      (save.pollen.black ?? 0) +
+      (save.pollen.green ?? 0);
+    const cap = getEffectiveBagCapacity(save);
+    if (cap > 0 && bagTotal >= cap) {
+      handleUseInstantConverter(true);
+    }
+  }, [save]);
+
+  const handleDeleteBee = (beeUid: string) => {
+    const current = saveRef.current;
+    if (current.bees.length <= 1) {
+      showToast('Kovanda en az 1 arı kalmalı!');
+      return;
+    }
+    const target = current.bees.find((b) => b.uid === beeUid);
+    if (!target) return;
+    if (royalJellyRevealRef.current?.beeUid === beeUid) {
+      stopAutoJellyRoll();
+      setRoyalJellyReveal(null);
+    }
+    const sp = BEE_CATALOG[target.speciesId];
+    sound.playSwing();
+    showToast(`🗑️ ${sp ? sp.name : 'Arı'} (#${target.slotIndex + 1}) kovandan silindi.`);
+    setSave((prev) => {
+      if (prev.bees.length <= 1) return prev;
+      return {
+        ...prev,
+        bees: prev.bees.filter((b) => b.uid !== beeUid),
+      };
+    });
+  };
+
+  const handleBuyItem = (
+    item:
+      | 'basicEgg'
+      | 'silverEgg'
+      | 'goldEgg'
+      | 'diamondEgg'
+      | 'royalJelly'
+      | 'royalJelly5'
+      | 'royalJelly10'
+      | 'royalJelly100'
+      | 'royalJellyCustom'
+      | 'treats10'
+      | 'treats100'
+      | 'treats1000'
+      | 'treatsCustom'
+      | 'starTreat'
+      | 'slot',
+    currency: 'honey' | 'tickets' = 'honey',
+    customQty = 1,
+  ) => {
+    const qtyArg = Math.max(1, Math.min(1_000_000, Math.floor(customQty)));
+    if (item === 'basicEgg') {
+      const price = getEggPrice(save.eggsBoughtCount);
+      if (save.honey < price) return;
+      sound.playTokenCollect();
+      setSave((prev) => ({
+        ...prev,
+        honey: prev.honey - price,
+        eggsBoughtCount: prev.eggsBoughtCount + 1,
+        inventory: { ...prev.inventory, basicEggs: prev.inventory.basicEggs + 1 },
+      }));
+    } else if (item === 'silverEgg' && currency === 'tickets') {
+      const cost = 50 * qtyArg;
+      if (save.inventory.tickets < cost) return;
+      sound.playTokenCollect();
+      setSave((prev) => {
+        if (prev.inventory.tickets < cost) return prev;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            tickets: prev.inventory.tickets - cost,
+            silverEggs: prev.inventory.silverEggs + qtyArg,
+          },
+        };
+      });
+    } else if (item === 'goldEgg' && currency === 'tickets') {
+      const cost = 100 * qtyArg;
+      if (save.inventory.tickets < cost) return;
+      sound.playTokenCollect();
+      setSave((prev) => {
+        if (prev.inventory.tickets < cost) return prev;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            tickets: prev.inventory.tickets - cost,
+            goldEggs: prev.inventory.goldEggs + qtyArg,
+          },
+        };
+      });
+    } else if (item === 'diamondEgg' && currency === 'tickets') {
+      const cost = 250 * qtyArg;
+      if (save.inventory.tickets < cost) return;
+      sound.playTokenCollect();
+      setSave((prev) => {
+        if (prev.inventory.tickets < cost) return prev;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            tickets: prev.inventory.tickets - cost,
+            diamondEggs: prev.inventory.diamondEggs + qtyArg,
+          },
+        };
+      });
+    } else if (item === 'starTreat' && currency === 'tickets') {
+      const cost = 500 * qtyArg;
+      if (save.inventory.tickets < cost) return;
+      sound.playFanfare();
+      setSave((prev) => {
+        if (prev.inventory.tickets < cost) return prev;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            tickets: prev.inventory.tickets - cost,
+            starTreats: prev.inventory.starTreats + qtyArg,
+          },
+        };
+      });
+    } else if (
+      item === 'royalJelly' ||
+      item === 'royalJelly5' ||
+      item === 'royalJelly10' ||
+      item === 'royalJelly100' ||
+      item === 'royalJellyCustom'
+    ) {
+      const qty =
+        item === 'royalJelly'
+          ? 1
+          : item === 'royalJelly5'
+            ? 5
+            : item === 'royalJelly10'
+              ? 10
+              : item === 'royalJelly100'
+                ? 100
+                : qtyArg;
+      const bought = save.jelliesBoughtCount ?? 0;
+      const totalCost = getBatchJellyPrice(bought, qty);
+      if (save.honey < totalCost) return;
+      sound.playTokenCollect();
+      showToast(`+${qty.toLocaleString('tr-TR')} Royal Jelly satın alındı!`);
+      setSave((prev) => {
+        const b = prev.jelliesBoughtCount ?? 0;
+        const cost = getBatchJellyPrice(b, qty);
+        if (prev.honey < cost) return prev;
+        return {
+          ...prev,
+          honey: prev.honey - cost,
+          jelliesBoughtCount: b + qty,
+          inventory: { ...prev.inventory, royalJellies: prev.inventory.royalJellies + qty },
+        };
+      });
+    } else if (
+      item === 'treats10' ||
+      item === 'treats100' ||
+      item === 'treats1000' ||
+      item === 'treatsCustom'
+    ) {
+      const qty =
+        item === 'treats10'
+          ? 10
+          : item === 'treats100'
+            ? 100
+            : item === 'treats1000'
+              ? 1000
+              : qtyArg;
+      const bought = save.treatsBoughtCount ?? 0;
+      const totalCost = getBatchTreatPrice(bought, qty);
+      if (save.honey < totalCost) return;
+      sound.playTokenCollect();
+      showToast(`+${qty.toLocaleString('tr-TR')} Ödül Bisküvisi satın alındı!`);
+      setSave((prev) => {
+        const b = prev.treatsBoughtCount ?? 0;
+        const cost = getBatchTreatPrice(b, qty);
+        if (prev.honey < cost) return prev;
+        return {
+          ...prev,
+          honey: prev.honey - cost,
+          treatsBoughtCount: b + qty,
+          inventory: { ...prev.inventory, treats: prev.inventory.treats + qty },
+        };
+      });
+    } else if (item === 'slot') {
+      if (save.unlockedSlots >= MAX_TOTAL_SLOTS) return;
+      if (save.unlockedSlots >= 25 && save.bees.length < 15) {
+        showToast('Ekstra kovan yuvası için 15 Arı Bölgesine ulaşmalısın!');
+        return;
+      }
+      const price = getSlotPrice(save.unlockedSlots);
+      if (save.honey < price) return;
+      sound.playFanfare();
+      showToast(`Yeni kovan yuvası açıldı (${save.unlockedSlots + 1}/${MAX_TOTAL_SLOTS})!`);
+      setSave((prev) => {
+        if (prev.unlockedSlots >= MAX_TOTAL_SLOTS) return prev;
+        const p = getSlotPrice(prev.unlockedSlots);
+        if (prev.honey < p) return prev;
+        return {
+          ...prev,
+          honey: prev.honey - p,
+          unlockedSlots: prev.unlockedSlots + 1,
+        };
+      });
+    }
+  };
+
+  const handleAcceptQuest = () => {
+    const q = getQuestAt(save.questIndex);
+    if (save.questAccepted) return;
+    sound.playFanfare();
+    showToast(`Görev Kabul Edildi: ${q.title}!`);
+    setSave((prev) => ({
+      ...prev,
+      questAccepted: true,
+      questProgress: {},
+    }));
+  };
+
+  const handleClaimQuest = () => {
+    if (!save.questAccepted) return;
+    const q = getQuestAt(save.questIndex);
+    const ready = q.objectives.every((obj) => {
+      const cur =
+        obj.type === 'own_bees' ? save.bees.length : Math.floor(save.questProgress[obj.id] ?? 0);
+      return cur >= obj.required;
+    });
+    if (!ready) return;
+
+    sound.playFanfare();
+    showToast(`Görev Teslim Edildi: ${q.title}! Yeni görev için Siyah Ayı ile konuş.`);
+
+    if (q.rewards.honey) pushLootLog('🍯', `+${q.rewards.honey.toLocaleString('tr-TR')} Bal geldi`, '#fde047');
+    if (q.rewards.basicEggs) pushLootLog('🥚', `+${q.rewards.basicEggs} Basic Egg geldi`, '#fef3c7');
+    if (q.rewards.silverEggs) pushLootLog('🥈', `+${q.rewards.silverEggs} Silver Egg geldi`, '#e2e8f0');
+    if (q.rewards.goldEggs) pushLootLog('🥇', `+${q.rewards.goldEggs} Gold Egg geldi`, '#fde047');
+    if (q.rewards.diamondEggs) pushLootLog('💎', `+${q.rewards.diamondEggs} Diamond Egg geldi`, '#7dd3fc');
+    if (q.rewards.royalJellies) pushLootLog('🧪', `+${q.rewards.royalJellies} Royal Jelly geldi`, '#c084fc');
+    if (q.rewards.treats) pushLootLog('🍪', `+${q.rewards.treats.toLocaleString('tr-TR')} Ödül Bisküvisi geldi`, '#fdba74');
+    if (q.rewards.starTreats) pushLootLog('🌟', `+${q.rewards.starTreats} Yıldız Bisküvisi geldi`, '#fde047');
+    if (q.rewards.tickets) pushLootLog('🎫', `+${q.rewards.tickets} Bilet geldi`, '#fde047');
+
+    setSave((prev) => ({
+      ...prev,
+      honey: prev.honey + (q.rewards.honey ?? 0),
+      totalHoneyEarned: prev.totalHoneyEarned + (q.rewards.honey ?? 0),
+      inventory: {
+        ...prev.inventory,
+        basicEggs: prev.inventory.basicEggs + (q.rewards.basicEggs ?? 0),
+        silverEggs: prev.inventory.silverEggs + (q.rewards.silverEggs ?? 0),
+        goldEggs: prev.inventory.goldEggs + (q.rewards.goldEggs ?? 0),
+        diamondEggs: prev.inventory.diamondEggs + (q.rewards.diamondEggs ?? 0),
+        royalJellies: prev.inventory.royalJellies + (q.rewards.royalJellies ?? 0),
+        treats: prev.inventory.treats + (q.rewards.treats ?? 0),
+        starTreats: prev.inventory.starTreats + (q.rewards.starTreats ?? 0),
+        tickets: prev.inventory.tickets + (q.rewards.tickets ?? 0),
+      },
+      questIndex: prev.questIndex + 1,
+      questAccepted: false,
+      questProgress: {},
+      completedQuestIds: prev.completedQuestIds?.includes(q.id)
+        ? prev.completedQuestIds
+        : [...(prev.completedQuestIds ?? []), q.id],
+    }));
+  };
+
+  const handleUpgradeHive = () => {
+    const curLevel = Math.max(0, Math.floor(saveRef.current.hiveUpgradeLevel ?? 0));
+    if (curLevel >= MAX_HIVE_UPGRADE_LEVEL) {
+      showToast(`Kovan maksimum seviyede (Sv.${MAX_HIVE_UPGRADE_LEVEL})!`);
+      return;
+    }
+    const cost = getHiveUpgradePrice(curLevel);
+    if (saveRef.current.honey < cost) {
+      showToast(`Yetersiz Bal! Gerekli: ${cost.toLocaleString('tr-TR')} Bal.`);
+      return;
+    }
+    const nextLevel = curLevel + 1;
+    sound.playFanfare();
+    setSave((prev) => {
+      const lvl = Math.max(0, Math.floor(prev.hiveUpgradeLevel ?? 0));
+      if (lvl >= MAX_HIVE_UPGRADE_LEVEL) return prev;
+      const c = getHiveUpgradePrice(lvl);
+      if (prev.honey < c) return prev;
+      return {
+        ...prev,
+        honey: prev.honey - c,
+        hiveUpgradeLevel: lvl + 1,
+      };
+    });
+    engineRef.current?.playHiveSlotBurst(12, '#4ade80', `⬆ KOVAN SV.${nextLevel}`);
+    showToast(`Kovan yükseltildi! Sv.${nextLevel}/${MAX_HIVE_UPGRADE_LEVEL} (+%${nextLevel * 10} Dönüşüm)`);
+  };
+  handleUpgradeHiveRef.current = handleUpgradeHive;
+
+  const handleAcceptHighlandQuest = () => {
+    if (saveRef.current.highlandQuestAccepted || saveRef.current.highlandQuestCompleted) return;
+    sound.playFanfare();
+    showToast('15 Arı Bölgesi Görevi Kabul Edildi! Her tarladan 1M polen topla.');
+    setSave((prev) => ({
+      ...prev,
+      highlandQuestAccepted: true,
+      highlandQuestProgress: {},
+    }));
+  };
+
+  const handleClaimHighlandQuest = () => {
+    const cur = saveRef.current;
+    if (!cur.highlandQuestAccepted || cur.highlandQuestCompleted) return;
+    const prog = cur.highlandQuestProgress ?? {};
+    const ready = HIGHLAND_QUEST_FIELDS.every(
+      (f) => Math.floor(prog[f.id] ?? 0) >= HIGHLAND_QUEST_TARGET,
+    );
+    if (!ready) return;
+
+    sound.playFanfare();
+    pushLootLog('🎒', 'Öne Takılan Çanta kazanıldı! (+1.5x Envanter Kapasitesi)', '#38bdf8');
+    showToast('Öne Takılan Çanta alındı! Envanter kapasiten artık 1.5x!');
+    setSave((prev) => ({
+      ...prev,
+      highlandQuestCompleted: true,
+      hasFrontPouch: true,
+    }));
+  };
+
+  const handleChooseColorBee = (colorId: HiveColorId) => {
+    const cur = saveRef.current;
+    if (cur.bees.length < 25) {
+      showToast('Color Bee için en az 25 arı gerekli!');
+      return;
+    }
+    if (cur.questIndex < QUEST_LINE.length) {
+      showToast(
+        `Color Bee için önce Siyah Ayı’nın tüm (${QUEST_LINE.length}) görevini bitirmelisin! (${cur.questIndex}/${QUEST_LINE.length})`,
+      );
+      return;
+    }
+    if (cur.colorBeeChosenColor) {
+      showToast('Color Bee rengi kalıcıdır ve bir daha değiştirilemez!');
+      return;
+    }
+    const def = HIVE_COLOR_CATALOG.find((c) => c.id === colorId);
+    sound.playFanfare();
+    showToast(`🌈 ${def?.name ?? colorId} yolu seçildi! 10 bölümlük büyük renk görevi başladı!`);
+    setSave((prev) => {
+      if (prev.colorBeeChosenColor) return prev;
+      return {
+        ...prev,
+        colorBeeChosenColor: colorId,
+        colorBeeQuestStep: 0,
+        colorBeeProgress: 0,
+        colorBeeCompleted: false,
+      };
+    });
+  };
+
+  const handleClaimColorBeeQuest = () => {
+    const cur = saveRef.current;
+    const chosen = cur.colorBeeChosenColor;
+    if (!chosen || cur.colorBeeCompleted) return;
+    const stepIdx = Math.max(0, Math.floor(cur.colorBeeQuestStep ?? 0));
+    const quest = COLOR_BEE_QUESTS[stepIdx];
+    if (!quest) return;
+    if ((cur.colorBeeProgress ?? 0) < quest.targetPollen) return;
+
+    const berryKeyMap: Record<HiveColorId, BerryInventoryKey> = {
+      red: 'redberries',
+      blue: 'blueberries',
+      black: 'blackberries',
+      green: 'greenberries',
+      white: 'whiteberries',
+    };
+    const bKey = berryKeyMap[chosen];
+    const nextStep = stepIdx + 1;
+    const finishedAll = nextStep >= COLOR_BEE_QUESTS.length;
+
+    sound.playFanfare();
+    if (finishedAll) {
+      showToast('🛡️ EFSANEVİ! Color Bee’nin 10 görevini de bitirdin! Renk Kalkanı & Kovan Boostu açıldı!');
+      pushLootLog('🛡️', 'Color Bee Ustası: Renk Kalkanı ve kalıcı Kovan Boost aktif!', '#fde047');
+    } else {
+      showToast(`🌈 Color Bee Görev ${quest.step}/10 Tamamlandı! Sıradaki görev açıldı.`);
+    }
+    if (quest.rewardStarTreat) {
+      pushLootLog('🌟', `+${quest.rewardStarTreat} Yıldız Bisküvisi geldi`, '#fde047');
+    }
+
+    setSave((prev) => ({
+      ...prev,
+      honey: prev.honey + quest.rewardHoney,
+      totalHoneyEarned: prev.totalHoneyEarned + quest.rewardHoney,
+      colorBeeQuestStep: finishedAll ? COLOR_BEE_QUESTS.length : nextStep,
+      colorBeeProgress: 0,
+      colorBeeCompleted: finishedAll,
+      inventory: {
+        ...prev.inventory,
+        royalJellies: prev.inventory.royalJellies + quest.rewardRoyalJelly,
+        tickets: prev.inventory.tickets + quest.rewardTickets,
+        starTreats: prev.inventory.starTreats + (quest.rewardStarTreat ?? 0),
+        [bKey]: (prev.inventory[bKey] ?? 0) + quest.rewardBerries,
+      },
+    }));
+  };
+
+  const handleResetSave = () => {
+    stopAutoJellyRoll();
+    localStorage.removeItem(SAVE_KEY);
+    setSave(INITIAL_SAVE_STATE);
+    setActiveModal(null);
+    setRoyalJellyReveal(null);
+    showToast('Oyun sıfırlandı.');
+  };
+
+  const activeQuest = getQuestAt(save.questIndex);
+  const questReadyToClaim =
+    Boolean(save.questAccepted) &&
+    activeQuest.objectives.every((obj) => {
+      const cur =
+        obj.type === 'own_bees' ? save.bees.length : Math.floor(save.questProgress[obj.id] ?? 0);
+      return cur >= obj.required;
+    });
+
+  return (
+    <main className="relative h-screen w-screen overflow-hidden bg-[#0e131b]">
+      <GameMenuSystem
+        inMenu={inMenu}
+        activeSlotId={activeSlotId}
+        currentSave={activeSlotId ? save : null}
+        onSelectSave={(slotId, loadedSave) => {
+          const normalized = normalizeSaveState(loadedSave);
+          setActiveSlotId(slotId);
+          setSave(normalized);
+          setInMenu(false);
+          showToast(`Kayıt Yüklendi (${slotId.toUpperCase()})`);
+        }}
+        onResumeGame={() => setInMenu(false)}
+        onAuthChange={(user) => {
+          setLoggedUser(user);
+          if (!user) {
+            setActiveSlotId(null);
+            setInMenu(true);
+          }
+        }}
+        showToast={showToast}
+      />
+
+      {toast && (
+        <div
+          className={`pointer-events-none fixed left-1/2 z-[70] w-fit max-w-[min(90vw,320px)] -translate-x-1/2 bss-gloss rounded-xl border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3.5 py-1.5 text-center font-display text-xs font-bold leading-snug text-[#2b1603] shadow-[0_4px_0_#14100c,0_10px_22px_rgba(0,0,0,0.45)] ${
+            inMenu ? 'bottom-5' : 'bottom-40 md:bottom-24'
+          }`}
+        >
+          {toast}
+        </div>
+      )}
+
+      {!inMenu && (
+        <>
+          <div ref={canvasMountRef} className="fixed inset-0 h-full w-full" />
+
+          {canvasError && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bss-honeycomb-bg p-6 text-center">
+              <div className="max-w-md rounded-3xl border-[4px] border-[#14100c] bss-wood-frame p-6">
+                <h1 className="font-display text-xl font-bold text-[#ffe259] bss-cartoon-stroke-sm">
+                  Oyun Alanı Başlatılamadı
+                </h1>
+                <p className="mt-2 text-sm font-bold text-amber-100/90">
+                  Tarayıcınız HTML5 Canvas başlatamadı. Sayfayı yenileyerek tekrar deneyebilirsiniz.
+                </p>
+              </div>
+            </div>
+          )}
+
+      <GameHUD
+        save={save}
+        currentField={currentField}
+        nearby={nearby}
+        converting={converting}
+        buffs={buffs}
+        bugStatus={bugStatus}
+        playerHp={playerHp}
+        playerMaxHp={playerMaxHp}
+        popups={popups}
+        lootLogs={lootLogs}
+        autoDig={autoDig}
+        muted={muted}
+        questReadyToClaim={questReadyToClaim}
+        activeModal={activeModal}
+        onToggleAutoDig={handleToggleAutoDig}
+        onSwingNow={() => engineRef.current?.triggerSwing()}
+        onResetCharacter={handleResetCharacter}
+        onResetSave={handleResetSave}
+        onInteract={handleInteract}
+        onOpenModal={(m) => setActiveModal(m)}
+        onToggleMute={handleToggleMute}
+        onTouchMove={(x, z) => engineRef.current?.setTouchControls(x, z)}
+        onTouchJump={() => engineRef.current?.triggerJump()}
+        onZoomDelta={(delta) => engineRef.current?.adjustZoom(delta)}
+        onUpgradeHive={handleUpgradeHive}
+        onOpenMenu={handleOpenMenu}
+      />
+
+      <Modals
+        activeModal={activeModal}
+        initialShopTab={shopTab}
+        nearBear={nearby?.type === 'bear'}
+        nearHive={nearby?.type === 'hive'}
+        save={save}
+        onClose={() => setActiveModal(null)}
+        onSwitchModal={(m) => setActiveModal(m)}
+        onDragHoverHive={handleDragHoverHive}
+        onDropItemOnHive={handleDropItemOnHive}
+        onBuyTool={handleBuyTool}
+        onEquipTool={handleEquipTool}
+        onBuyBag={handleBuyBag}
+        onEquipBag={handleEquipBag}
+        onBuyBoots={handleBuyBoots}
+        onEquipBoots={handleEquipBoots}
+        onBuyMask={handleBuyMask}
+        onEquipMask={handleEquipMask}
+        onCraftPotion={handleCraftPotion}
+        onUsePotion={handleUsePotion}
+        onCraftInstantConverter={handleCraftInstantConverter}
+        onUseInstantConverter={() => handleUseInstantConverter(false)}
+        onSelectHiveColor={handleSelectHiveColor}
+        onDeleteBee={handleDeleteBee}
+        onBuyItem={handleBuyItem}
+        onAcceptQuest={handleAcceptQuest}
+        onClaimQuest={handleClaimQuest}
+        onUpgradeHive={handleUpgradeHive}
+        onAcceptHighlandQuest={handleAcceptHighlandQuest}
+        onClaimHighlandQuest={handleClaimHighlandQuest}
+        onChooseColorBee={handleChooseColorBee}
+        onClaimColorBeeQuest={handleClaimColorBeeQuest}
+        onUpdateAutoJelly={handleUpdateAutoJelly}
+        onToggleAutoConverter={handleToggleAutoConverter}
+      />
+
+      <RoyalJellyRevealModal
+        reveal={royalJellyReveal}
+        royalJellies={save.inventory.royalJellies}
+        autoJellySummary={formatAutoJellySummary(save.autoJelly)}
+        onReroll={handleUseRoyalJelly}
+        onStopAutoRoll={stopAutoJellyRoll}
+        onSkipAutoRoll={skipAutoJellyRoll}
+        onOpenSettings={() => {
+          stopAutoJellyRoll();
+          setRoyalJellyReveal(null);
+          setActiveModal('settings');
+        }}
+        onClose={() => {
+          stopAutoJellyRoll();
+          setRoyalJellyReveal(null);
+        }}
+      />
+        </>
+      )}
+    </main>
+  );
+}

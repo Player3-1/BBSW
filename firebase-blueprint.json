@@ -1,0 +1,75 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Account",
+      "description": "Player account credentials and userId mapping",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 50 },
+        "password": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "username", "password"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player profile metadata",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["username"]
+    },
+    "UserSave": {
+      "title": "UserSave",
+      "description": "Player game save slot data",
+      "type": "object",
+      "properties": {
+        "slotId": { "type": "string", "maxLength": 10 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 50 },
+        "honey": { "type": "number" },
+        "totalHoneyEarned": { "type": "number" },
+        "unlockedSlots": { "type": "number" },
+        "bagId": { "type": "string", "maxLength": 50 },
+        "toolId": { "type": "string", "maxLength": 50 },
+        "save": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["slotId", "userId", "username", "honey"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Global leaderboard entry with public hive inspect data",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 50 },
+        "totalHoneyEarned": { "type": "number" },
+        "beesCount": { "type": "number" },
+        "save": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "username", "totalHoneyEarned"]
+    }
+  },
+  "firestore": {
+    "/accounts/{cleanUsername}": {
+      "schema": "Account",
+      "description": "Username lookup and authentication records"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile document"
+    },
+    "/users/{userId}/saves/{slotId}": {
+      "schema": "UserSave",
+      "description": "Individual save slots (slot1, slot2, slot3) for users"
+    },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Global leaderboard and hive inspect collection"
+    }
+  }
+}

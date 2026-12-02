@@ -1,0 +1,4383 @@
+export type PollenColor = 'white' | 'red' | 'blue' | 'black' | 'green';
+
+export type PollenCounts = Record<PollenColor, number>;
+
+export type BeeRarity = 'Basic' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic';
+
+export type ShopTier = 'noob' | 'pro' | 'advanced' | 'master' | 'wand';
+
+export type TokenType =
+  | 'red_boost'
+  | 'blue_boost'
+  | 'white_boost'
+  | 'black_boost'
+  | 'green_boost'
+  | 'attack_boost'
+  | 'focus'
+  | 'melody'
+  | 'zap'
+  | 'eye'
+  | 'dash'
+  | 'bomb'
+  | 'dino_love'
+  | 'ice_token'
+  | 'dark_token';
+
+export const TOKEN_DETAILS: Record<
+  TokenType,
+  { name: string; symbol: string; bg: string; fg?: string; effect: string }
+> = {
+  red_boost: {
+    name: 'Red Boost',
+    symbol: '▲',
+    bg: '#e11d48',
+    effect: '+%20 Kırmızı Polen (10 sn, maks. 10x stack)',
+  },
+  blue_boost: {
+    name: 'Blue Boost',
+    symbol: '▲',
+    bg: '#0284c7',
+    effect: '+%20 Mavi Polen (10 sn, maks. 10x stack)',
+  },
+  white_boost: {
+    name: 'White Boost',
+    symbol: '▲',
+    bg: '#e2e8f0',
+    fg: '#0f172a',
+    effect: '+%20 Beyaz Polen (10 sn, maks. 10x stack)',
+  },
+  black_boost: {
+    name: 'Black Boost',
+    symbol: '▲',
+    bg: '#18181b',
+    fg: '#c084fc',
+    effect: '+%20 Siyah Polen (10 sn, maks. 10x stack)',
+  },
+  green_boost: {
+    name: 'Green Boost',
+    symbol: '▲',
+    bg: '#16a34a',
+    effect: '+%20 Yeşil Polen (10 sn, maks. 10x stack)',
+  },
+  attack_boost: {
+    name: 'Attack Boost',
+    symbol: '⚔',
+    bg: '#dc2626',
+    effect: '+1 Arı Saldırısı (20 sn, maks. 5x stack)',
+  },
+  focus: {
+    name: 'Focus',
+    symbol: '◎',
+    bg: '#10b981',
+    effect: '+%5 Kritik Şans (25 sn, maks. 20x stack)',
+  },
+  melody: {
+    name: 'Melody',
+    symbol: '♫',
+    bg: '#9333ea',
+    effect: '+%100 Kritik Hasar (30 sn)',
+  },
+  zap: {
+    name: 'Zap',
+    symbol: '⚡',
+    bg: '#eab308',
+    fg: '#0f172a',
+    effect: 'Alandaki tüm aktif tokenleri anında toplar',
+  },
+  eye: {
+    name: 'Eye Token',
+    symbol: '◉',
+    bg: '#0ea5e9',
+    effect: 'Tüm polenleri x1.5 katlar (15 sn, maks. 4x stack)',
+  },
+  dash: {
+    name: 'Dash Token',
+    symbol: '»',
+    bg: '#06b6d4',
+    fg: '#ffffff',
+    effect: 'Arı tarlada ileri atılıp hat üzerindeki çiçeklerden %50 polen toplar',
+  },
+  bomb: {
+    name: 'Bomb Token',
+    symbol: '💣',
+    bg: '#f97316',
+    fg: '#0f172a',
+    effect: '4×4 çiçek alanında patlama oluşturur, polenlerin %35’ini (seviye başı +%3) toplar',
+  },
+  dino_love: {
+    name: 'Dino Love',
+    symbol: '🦖',
+    bg: '#16a34a',
+    fg: '#fef08a',
+    effect: 'Stacklenemez. 30 sn boyunca +%25 Yeşil Polen ve +%10 Tüm Polen verir',
+  },
+  ice_token: {
+    name: 'Ice Token',
+    symbol: '❄️',
+    bg: '#0ea5e9',
+    fg: '#f8fafc',
+    effect: '15 sn boyunca +%33 Mavi & Beyaz Polen verir; yakındaki mob hasarını ve hızını %30 düşürür',
+  },
+  dark_token: {
+    name: 'Dark Token',
+    symbol: '🌑',
+    bg: '#18181b',
+    fg: '#d8b4fe',
+    effect: '12 sn boyunca +%50 Siyah Polen ve +%12 Anında Dönüşüm verir',
+  },
+};
+
+export type HiveDraggableItem =
+  | 'basicEgg'
+  | 'silverEgg'
+  | 'goldEgg'
+  | 'diamondEgg'
+  | 'royalJelly'
+  | 'treat'
+  | 'starTreat'
+  | 'redberry'
+  | 'blueberry'
+  | 'blackberry'
+  | 'whiteberry'
+  | 'greenberry';
+
+export type BerryFeedKind = 'redberry' | 'blueberry' | 'blackberry' | 'whiteberry' | 'greenberry';
+
+const FAVORITE_BERRY_SPECIES: Record<BerryFeedKind, string[]> = {
+  redberry: ['red', 'spicey'],
+  blueberry: ['blue', 'ice'],
+  blackberry: ['dash', 'blax', 'vordoculus', 'darkness'],
+  whiteberry: ['white', 'music', 'eye', 'wooo', 'bomber'],
+  greenberry: ['green', 'greenbutch', 'dino'],
+};
+
+const CUSTOM_BERRY_GIFTED_ODDS: Record<string, { berry: BerryFeedKind; chance: number } | 'star_treat_only'> = {
+  basic: 'star_treat_only',
+  red: { berry: 'redberry', chance: 0.0097 },
+  blue: { berry: 'blueberry', chance: 0.01 },
+  green: { berry: 'greenberry', chance: 0.0093 },
+  white: { berry: 'whiteberry', chance: 0.0113 },
+  greenbutch: { berry: 'greenberry', chance: 0.0053 },
+  dash: { berry: 'blackberry', chance: 0.0073 },
+  blax: { berry: 'blackberry', chance: 0.0033 },
+  music: { berry: 'whiteberry', chance: 0.013 },
+  attacker: 'star_treat_only',
+  vordoculus: { berry: 'blackberry', chance: 0.0041 },
+  spicey: { berry: 'redberry', chance: 0.0006 },
+  eye: { berry: 'whiteberry', chance: 0.0006 },
+  wooo: { berry: 'whiteberry', chance: 0.0006 },
+  honey: 'star_treat_only',
+  bomber: { berry: 'whiteberry', chance: 0.006 },
+  dino: { berry: 'greenberry', chance: 0.0009 },
+  ice: { berry: 'blueberry', chance: 0.00023 },
+  darkness: { berry: 'blackberry', chance: 0.00008 },
+};
+
+export function getBerryFeedReward(
+  berry: BerryFeedKind,
+  speciesId: string,
+): { xpPerBerry: number; giftedChance: number; favorite: boolean } {
+  const favorite = FAVORITE_BERRY_SPECIES[berry]?.includes(speciesId) ?? false;
+  const custom = CUSTOM_BERRY_GIFTED_ODDS[speciesId];
+  if (custom === 'star_treat_only') {
+    return { xpPerBerry: 20, giftedChance: 0, favorite: false };
+  }
+  if (custom) {
+    return {
+      xpPerBerry: custom.berry === berry ? 35 : 20,
+      giftedChance: custom.berry === berry ? custom.chance : 0,
+      favorite: custom.berry === berry,
+    };
+  }
+  return {
+    xpPerBerry: favorite ? 35 : 20,
+    giftedChance: favorite ? 0.015 : 0.005,
+    favorite,
+  };
+}
+
+export type GiftedBonusEffect = {
+  type:
+    | 'white_pollen'
+    | 'red_pollen'
+    | 'blue_pollen'
+    | 'black_pollen'
+    | 'green_pollen'
+    | 'all_pollen'
+    | 'instant_convert'
+    | 'red_instant_convert'
+    | 'blue_instant_convert'
+    | 'green_instant_convert'
+    | 'white_instant_convert'
+    | 'black_instant_convert'
+    | 'convert_rate'
+    | 'convert_rate_mult'
+    | 'bee_speed'
+    | 'attack'
+    | 'attack_mult'
+    | 'crit_chance'
+    | 'crit_damage'
+    | 'treat_xp'
+    | 'bomb_power'
+    | 'dino_love_cd'
+    | 'capacity'
+    | 'black_boost_upgrade';
+  value: number;
+};
+
+export interface BeeSpecies {
+  id: string;
+  name: string;
+  rarity: BeeRarity;
+  bodyColor: string;
+  stripeColor: string;
+  wingTint: string;
+  colorless?: boolean;
+  starTreatRequired?: boolean;
+  gatherAmount: number;
+  convertAmount: number; // Lv.1 Bal / saniye
+  speed: number;
+  attack: number; // Lv.1 Saldırı
+  maxEnergy: number;
+  tokens: TokenType[];
+  abilityLabel: string;
+  giftedBonusLabel: string;
+  giftedBonus: GiftedBonusEffect;
+  secondaryGiftedBonus?: GiftedBonusEffect;
+  description: string;
+}
+
+export interface OwnedBee {
+  uid: string;
+  slotIndex: number;
+  speciesId: string;
+  level: number;
+  xp: number;
+  gifted?: boolean;
+}
+
+export type BerryInventoryKey =
+  | 'redberries'
+  | 'blueberries'
+  | 'blackberries'
+  | 'whiteberries'
+  | 'greenberries';
+
+export type BootMaterialKey = 'treats' | BerryInventoryKey;
+
+export interface ToolDef {
+  id: string;
+  name: string;
+  shopTier: ShopTier;
+  price: number;
+  materials?: Partial<Record<BootMaterialKey, number>>;
+  materialLabel?: string;
+  maxFlowers: number;
+  pollenPerFlower: number;
+  radius: number;
+  cooldown: number;
+  specialStrikeEvery?: number;
+  bonuses?: {
+    allPollen?: number;
+    redPollen?: number;
+    bluePollen?: number;
+    greenPollen?: number;
+    whitePollen?: number;
+    blackPollen?: number;
+  };
+  primaryColor: string;
+  accentColor: string;
+  description: string;
+}
+
+export interface BagDef {
+  id: string;
+  name: string;
+  shopTier: ShopTier;
+  price: number;
+  materials?: Partial<Record<BootMaterialKey, number>>;
+  materialLabel?: string;
+  capacity: number;
+  instantConvert?: number;
+  bonuses?: {
+    allPollen?: number;
+  };
+  primaryColor: string;
+  accentColor: string;
+  description: string;
+}
+
+export interface BootsDef {
+  id: string;
+  name: string;
+  shopTier: ShopTier;
+  price: number;
+  materials?: Partial<Record<BootMaterialKey, number>>;
+  materialLabel?: string;
+  speedBonus: number;
+  bonuses: {
+    allPollen?: number;
+    redPollen?: number;
+    bluePollen?: number;
+    greenPollen?: number;
+    whitePollen?: number;
+    blackPollen?: number;
+    backpack?: number;
+  };
+  color: string;
+  description: string;
+}
+
+export interface MaskDef {
+  id: string;
+  name: string;
+  priceHoney: number;
+  berries: Partial<Record<BerryInventoryKey, number>>;
+  berryLabel: string;
+  primaryColor: string;
+  accentColor: string;
+  bonuses: {
+    allPollen?: number;
+    redPollen?: number;
+    bluePollen?: number;
+    blackPollen?: number;
+    whitePollen?: number;
+    greenPollen?: number;
+    capacityMult?: number;
+    damageMult?: number;
+    walkSpeedMult?: number;
+  };
+  description: string;
+}
+
+export type MobType =
+  | 'ladybug'
+  | 'spider'
+  | 'larva'
+  | 'bird'
+  | 'forest_dwarf'
+  | 'fish_beetle'
+  | 'cloud_monster';
+
+export interface DensityWeight {
+  level: number;
+  weight: number;
+}
+
+export interface FieldMobDef {
+  type: MobType;
+  name: string;
+  count: number;
+  level: number;
+  hp: number;
+  respawnSeconds: number;
+  drops: {
+    berryKind?: 'redberry' | 'whiteberry' | 'greenberry' | 'blueberry' | 'blackberry';
+    berryMin: number;
+    berryMax: number;
+    extraBerryKind?: 'redberry' | 'whiteberry' | 'greenberry' | 'blueberry' | 'blackberry';
+    extraBerryMin?: number;
+    extraBerryMax?: number;
+    treatMin: number;
+    treatMax: number;
+    starTreatChance?: number;
+    dwarfBoostMs?: number;
+  };
+}
+
+export interface FieldDef {
+  id: string;
+  name: string;
+  subtitle: string;
+  centerX: number;
+  centerZ: number;
+  width: number;
+  depth: number;
+  weights: PollenCounts;
+  densityWeights: DensityWeight[];
+  pollenMultiplier: number;
+  requiredBees: number;
+  accentColor: string;
+  mob?: FieldMobDef;
+}
+
+export interface QuestObjective {
+  id: string;
+  label: string;
+  type:
+    | 'pollen_total'
+    | 'pollen_field'
+    | 'pollen_color'
+    | 'convert_honey'
+    | 'defeat_bug'
+    | 'own_bees'
+    | 'collect_tokens';
+  targetKey?: string;
+  required: number;
+}
+
+export interface QuestDef {
+  id: string;
+  title: string;
+  giver: string;
+  dialogue: string;
+  introLines: string[];
+  completionText: string;
+  completionLines: string[];
+  objectives: QuestObjective[];
+  rewards: {
+    honey?: number;
+    basicEggs?: number;
+    silverEggs?: number;
+    goldEggs?: number;
+    diamondEggs?: number;
+    royalJellies?: number;
+    treats?: number;
+    starTreats?: number;
+    tickets?: number;
+  };
+}
+
+export interface BadgeDef {
+  id: string;
+  name: string;
+  statKey: 'totalPollenCollected' | 'totalHoneyEarned' | 'bugsDefeated' | 'tokensCollected';
+  tiers: number[];
+  tierNames: string[];
+  bonusType: 'pollen' | 'capacity' | 'convert' | 'attack';
+  bonusPerTier: number;
+  bonusLabel: string;
+}
+
+export interface ActiveBuff {
+  id: string;
+  label: string;
+  color: string;
+  stacks: number;
+  maxStacks: number;
+  expiresAt: number;
+}
+
+export interface FloatingPopup {
+  id: number;
+  text: string;
+  color: string;
+  x: number;
+  y: number;
+}
+
+export interface LootLogEntry {
+  id: number;
+  icon: string;
+  text: string;
+  color: string;
+}
+
+export type ShopTabId =
+  | ShopTier
+  | 'dispenser'
+  | 'boots'
+  | 'masks'
+  | 'potions'
+  | 'hive_selecter'
+  | 'tickets'
+  | 'slot_machine'
+  | 'instant_converter';
+
+export type HiveColorId = 'blue' | 'red' | 'green' | 'white' | 'black';
+
+export const HIVE_COLOR_CHANGE_TICKETS = 250;
+
+export interface HiveColorDef {
+  id: HiveColorId;
+  name: string;
+  label: string;
+  bonusLabel: string;
+  primaryColor: string;
+  secondaryColor: string;
+  deckOuter: string;
+  deckInner: string;
+  chassisOuter: string;
+  chassisInner: string;
+  roofCap: string;
+  roofHighlight: string;
+  emptyCell: string;
+  unlockedBorder: string;
+}
+
+export const HIVE_COLOR_CATALOG: HiveColorDef[] = [
+  {
+    id: 'blue',
+    name: 'Blue Hive',
+    label: 'Blue (Mavi)',
+    bonusLabel: '+%50 Blue Polen · +%20 Depolama',
+    primaryColor: '#2563eb',
+    secondaryColor: '#38bdf8',
+    deckOuter: '#1e3a8a',
+    deckInner: '#1d4ed8',
+    chassisOuter: '#0f172a',
+    chassisInner: '#1e40af',
+    roofCap: '#38bdf8',
+    roofHighlight: '#e0f2fe',
+    emptyCell: '#172554',
+    unlockedBorder: '#60a5fa',
+  },
+  {
+    id: 'red',
+    name: 'Red Hive',
+    label: 'Red (Kırmızı)',
+    bonusLabel: '+%50 Red Polen · +%30 Hasar',
+    primaryColor: '#dc2626',
+    secondaryColor: '#fb7185',
+    deckOuter: '#7f1d1d',
+    deckInner: '#991b1b',
+    chassisOuter: '#450a0a',
+    chassisInner: '#b91c1c',
+    roofCap: '#fb7185',
+    roofHighlight: '#ffe4e6',
+    emptyCell: '#7f1d1d',
+    unlockedBorder: '#f87171',
+  },
+  {
+    id: 'green',
+    name: 'Green Hive',
+    label: 'Green (Yeşil)',
+    bonusLabel: '+%50 Green Polen · +%15 Şans (Luck)',
+    primaryColor: '#16a34a',
+    secondaryColor: '#4ade80',
+    deckOuter: '#14532d',
+    deckInner: '#166534',
+    chassisOuter: '#052e16',
+    chassisInner: '#15803d',
+    roofCap: '#4ade80',
+    roofHighlight: '#dcfce7',
+    emptyCell: '#14532d',
+    unlockedBorder: '#4ade80',
+  },
+  {
+    id: 'white',
+    name: 'White Hive',
+    label: 'White (Beyaz)',
+    bonusLabel: '+%50 White Polen · +%10 Anında Dönüşüm',
+    primaryColor: '#e2e8f0',
+    secondaryColor: '#ffffff',
+    deckOuter: '#64748b',
+    deckInner: '#94a3b8',
+    chassisOuter: '#334155',
+    chassisInner: '#cbd5e1',
+    roofCap: '#f8fafc',
+    roofHighlight: '#ffffff',
+    emptyCell: '#94a3b8',
+    unlockedBorder: '#ffffff',
+  },
+  {
+    id: 'black',
+    name: 'Black Hive',
+    label: 'Black (Siyah)',
+    bonusLabel: '+%50 Black Polen · +%20 Eşya Poleni',
+    primaryColor: '#18181b',
+    secondaryColor: '#a855f7',
+    deckOuter: '#09090b',
+    deckInner: '#27272a',
+    chassisOuter: '#09090b',
+    chassisInner: '#18181b',
+    roofCap: '#7e22ce',
+    roofHighlight: '#e9d5ff',
+    emptyCell: '#27272a',
+    unlockedBorder: '#c084fc',
+  },
+];
+
+export type PotionInventoryKey =
+  | 'redPotions'
+  | 'bluePotions'
+  | 'blackPotions'
+  | 'whitePotions'
+  | 'greenPotions'
+  | 'superPotions';
+
+export interface PotionDef {
+  id: 'red_potion' | 'blue_potion' | 'black_potion' | 'white_potion' | 'green_potion' | 'super_potion';
+  invKey: PotionInventoryKey;
+  buffId: string;
+  color: PollenColor | 'rainbow';
+  name: string;
+  colorLabel: string;
+  berryKey?: BerryInventoryKey;
+  berryLabel?: string;
+  berryCount: number;
+  royalJellyCount: number;
+  durationMs: number;
+  pollenMult: number;
+  capacityMult?: number;
+  primaryColor: string;
+  accentColor: string;
+  description: string;
+  isSuper?: boolean;
+}
+
+export interface WorldShopDef {
+  id:
+    | 'noob'
+    | 'pro'
+    | 'advanced'
+    | 'master'
+    | 'dispenser'
+    | 'masks'
+    | 'boots'
+    | 'wand'
+    | 'potions'
+    | 'hive_selecter'
+    | 'slot_machine'
+    | 'instant_converter';
+  tab: ShopTabId;
+  name: string;
+  subtitle: string;
+  x: number;
+  z: number;
+  requiredBees: number;
+  primaryColor: string;
+  accentColor: string;
+}
+
+export interface NearbyInteractable {
+  type: 'hive' | 'bear' | 'highland_npc' | 'color_bee' | 'slot_machine' | 'instant_converter' | 'shop' | 'gate';
+  label: string;
+  sublabel?: string;
+  shopTab?: ShopTabId;
+}
+
+export interface BugStatus {
+  id: string;
+  name: string;
+  level: number;
+  damage: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  aliveCount: number;
+  totalCount: number;
+  respawnIn: number;
+}
+
+export interface AutoJellySettings {
+  untilMythic: boolean;
+  untilLegendary: boolean;
+  untilEpic: boolean;
+  untilBeeType: boolean;
+  targetBeeSpeciesId: string;
+}
+
+export const DEFAULT_AUTO_JELLY_SETTINGS: AutoJellySettings = {
+  untilMythic: false,
+  untilLegendary: false,
+  untilEpic: false,
+  untilBeeType: false,
+  targetBeeSpeciesId: 'red',
+};
+
+export interface SaveState {
+  honey: number;
+  totalHoneyEarned: number;
+  pollen: PollenCounts;
+  toolId: string;
+  bagId: string;
+  bootsId: string | null;
+  maskId: string | null;
+  ownedTools: string[];
+  ownedBags: string[];
+  ownedBoots: string[];
+  ownedMasks: string[];
+  unlockedSlots: number;
+  bees: OwnedBee[];
+  inventory: {
+    basicEggs: number;
+    silverEggs: number;
+    goldEggs: number;
+    diamondEggs: number;
+    royalJellies: number;
+    treats: number;
+    starTreats: number;
+    tickets: number;
+    redberries: number;
+    blueberries: number;
+    blackberries: number;
+    whiteberries: number;
+    greenberries: number;
+    redPotions: number;
+    bluePotions: number;
+    blackPotions: number;
+    whitePotions: number;
+    greenPotions: number;
+    superPotions: number;
+    instantConverters: number;
+  };
+  eggsBoughtCount: number;
+  jelliesBoughtCount: number;
+  treatsBoughtCount: number;
+  questIndex: number;
+  questAccepted: boolean;
+  questProgress: Record<string, number>;
+  completedQuestIds: string[];
+  hiveUpgradeLevel?: number;
+  highlandQuestAccepted?: boolean;
+  highlandQuestCompleted?: boolean;
+  highlandQuestProgress?: Record<string, number>;
+  hasFrontPouch?: boolean;
+  autoJelly?: AutoJellySettings;
+  autoConverter?: boolean;
+  hiveColor?: HiveColorId | null;
+  colorBeeChosenColor?: HiveColorId | null;
+  colorBeeQuestStep?: number;
+  colorBeeProgress?: number;
+  colorBeeCompleted?: boolean;
+  stats: {
+    totalPollenCollected: number;
+    bugsDefeated: number;
+    tokensCollected: number;
+  };
+}
+
+export const BEE_CATALOG: Record<string, BeeSpecies> = {
+  basic: {
+    id: 'basic',
+    name: 'Basic Bee',
+    rarity: 'Basic',
+    bodyColor: '#facc15',
+    stripeColor: '#1c1917',
+    wingTint: '#e2f3ff',
+    gatherAmount: 8,
+    convertAmount: 10,
+    speed: 12.5,
+    attack: 1,
+    maxEnergy: 22,
+    tokens: [],
+    abilityLabel: 'Token Yok',
+    giftedBonusLabel: '+%25 Tüm Polen',
+    giftedBonus: { type: 'all_pollen', value: 0.25 },
+    description: 'Başlangıç arısı. 10 bal/sn, 1 Saldırı. Token üretmez.',
+  },
+  red: {
+    id: 'red',
+    name: 'Red Bee',
+    rarity: 'Rare',
+    bodyColor: '#ef4444',
+    stripeColor: '#450a0a',
+    wingTint: '#fee2e2',
+    gatherAmount: 13,
+    convertAmount: 18,
+    speed: 14,
+    attack: 3,
+    maxEnergy: 26,
+    tokens: ['red_boost'],
+    abilityLabel: 'Red Boost',
+    giftedBonusLabel: '+%15 Kırmızı Polen',
+    giftedBonus: { type: 'red_pollen', value: 0.15 },
+    description: 'Kırmızı arı. 18 bal/sn, 3 Saldırı. Red Boost Token çıkartır. (Redberry ile %0.97 ★ şansı)',
+  },
+  blue: {
+    id: 'blue',
+    name: 'Blue Bee',
+    rarity: 'Rare',
+    bodyColor: '#3b82f6',
+    stripeColor: '#172554',
+    wingTint: '#dbeafe',
+    gatherAmount: 14,
+    convertAmount: 25,
+    speed: 14,
+    attack: 1,
+    maxEnergy: 26,
+    tokens: ['blue_boost'],
+    abilityLabel: 'Blue Boost',
+    giftedBonusLabel: '+%20 Mavi Polen',
+    giftedBonus: { type: 'blue_pollen', value: 0.2 },
+    description: 'Mavi arı. 25 bal/sn, 1 Saldırı. Blue Boost Token çıkartır. (Blueberry ile %1 ★ şansı)',
+  },
+  green: {
+    id: 'green',
+    name: 'Green Bee',
+    rarity: 'Rare',
+    bodyColor: '#22c55e',
+    stripeColor: '#052e16',
+    wingTint: '#dcfce7',
+    gatherAmount: 15,
+    convertAmount: 30,
+    speed: 14.5,
+    attack: 2,
+    maxEnergy: 28,
+    tokens: ['green_boost'],
+    abilityLabel: 'Green Boost',
+    giftedBonusLabel: '+%15 Yeşil Polen',
+    giftedBonus: { type: 'green_pollen', value: 0.15 },
+    description: 'Yeşil arı. 30 bal/sn, 2 Saldırı. Green Boost Token çıkartır. (Greenberry ile %0.93 ★ şansı)',
+  },
+  white: {
+    id: 'white',
+    name: 'White Bee',
+    rarity: 'Rare',
+    bodyColor: '#f8fafc',
+    stripeColor: '#475569',
+    wingTint: '#ffffff',
+    gatherAmount: 18,
+    convertAmount: 70,
+    speed: 15,
+    attack: 1,
+    maxEnergy: 30,
+    tokens: ['white_boost'],
+    abilityLabel: 'White Boost',
+    giftedBonusLabel: '+%10 Beyaz Polen',
+    giftedBonus: { type: 'white_pollen', value: 0.1 },
+    description: 'Beyaz arı. 70 bal/sn, 1 Saldırı. White Boost Token çıkartır. (Whiteberry ile %1.13 ★ şansı)',
+  },
+  greenbutch: {
+    id: 'greenbutch',
+    name: 'Greenbutch Bee',
+    rarity: 'Epic',
+    bodyColor: '#16a34a',
+    stripeColor: '#052e16',
+    wingTint: '#bbf7d0',
+    gatherAmount: 20,
+    convertAmount: 88,
+    speed: 15.5,
+    attack: 1,
+    maxEnergy: 32,
+    tokens: ['green_boost', 'focus'],
+    abilityLabel: 'Green Boost + Focus',
+    giftedBonusLabel: '+%10 Yeşil Anında Bal',
+    giftedBonus: { type: 'green_instant_convert', value: 0.1 },
+    description: 'Yeşil Epik arı. 88 bal/sn, 1 Saldırı. Green Boost ve Focus tokeni çıkartır. (Greenberry ile %0.53 ★ şansı)',
+  },
+  dash: {
+    id: 'dash',
+    name: 'Dash Bee',
+    rarity: 'Epic',
+    bodyColor: '#cbd5e1',
+    stripeColor: '#0891b2',
+    wingTint: '#ecfeff',
+    colorless: true,
+    gatherAmount: 22,
+    convertAmount: 67,
+    speed: 18,
+    attack: 4,
+    maxEnergy: 36,
+    tokens: ['dash'],
+    abilityLabel: 'Dash Token',
+    giftedBonusLabel: '+%5 Anında Bal',
+    giftedBonus: { type: 'instant_convert', value: 0.05 },
+    description: 'Renksiz Epik arı. 67 bal/sn, 4 Saldırı. Dash Token çıkartır. (Blackberry ile %0.73 ★ şansı)',
+  },
+  blax: {
+    id: 'blax',
+    name: 'Blax Bee',
+    rarity: 'Epic',
+    bodyColor: '#09090b',
+    stripeColor: '#e2e8f0',
+    wingTint: '#cbd5e1',
+    gatherAmount: 21,
+    convertAmount: 104,
+    speed: 15.5,
+    attack: 1,
+    maxEnergy: 34,
+    tokens: ['black_boost', 'white_boost'],
+    abilityLabel: 'Black + White Boost',
+    giftedBonusLabel: '+%15 Siyah Anında Bal',
+    giftedBonus: { type: 'black_instant_convert', value: 0.15 },
+    description: 'Siyah Epik arı. 104 bal/sn, 1 Saldırı. Black Boost ve White Boost tokenleri çıkartır. (Blackberry ile %0.33 ★ şansı)',
+  },
+  music: {
+    id: 'music',
+    name: 'Music Bee',
+    rarity: 'Legendary',
+    bodyColor: '#cbd5e1',
+    stripeColor: '#475569',
+    wingTint: '#f8fafc',
+    colorless: true,
+    gatherAmount: 24,
+    convertAmount: 27,
+    speed: 16.5,
+    attack: 4,
+    maxEnergy: 40,
+    tokens: ['focus', 'melody'],
+    abilityLabel: 'Focus + Melody',
+    giftedBonusLabel: '+%25 Kritik Hasar',
+    giftedBonus: { type: 'crit_damage', value: 0.25 },
+    description: 'Renksiz efsanevi arı. 27 bal/sn, 4 Saldırı. Focus ve Melody tokenleri çıkartır. (Whiteberry ile %1.3 ★ şansı)',
+  },
+  attacker: {
+    id: 'attacker',
+    name: 'Attacker Bee',
+    rarity: 'Legendary',
+    bodyColor: '#dc2626',
+    stripeColor: '#18181b',
+    wingTint: '#fecaca',
+    starTreatRequired: true,
+    gatherAmount: 18,
+    convertAmount: 11,
+    speed: 17,
+    attack: 15,
+    maxEnergy: 45,
+    tokens: ['attack_boost'],
+    abilityLabel: 'Attack Boost',
+    giftedBonusLabel: '+%15 Hasar (Star Treat Zorunlu)',
+    giftedBonus: { type: 'attack_mult', value: 0.15 },
+    description: 'Kırmızı savaşçı arı. 11 bal/sn, 15 Saldırı! Attack Boost tokeni çıkartır. (Sadece Star Treat ile ★ olur)',
+  },
+  vordoculus: {
+    id: 'vordoculus',
+    name: 'Vordoculus Bee',
+    rarity: 'Legendary',
+    bodyColor: '#18181b',
+    stripeColor: '#7e22ce',
+    wingTint: '#d8b4fe',
+    gatherAmount: 32,
+    convertAmount: 90,
+    speed: 17.5,
+    attack: 2,
+    maxEnergy: 45,
+    tokens: ['black_boost', 'zap'],
+    abilityLabel: 'Black Boost + Zap',
+    giftedBonusLabel: '+%20 Siyah Polen',
+    giftedBonus: { type: 'black_pollen', value: 0.2 },
+    description: 'Siyah efsanevi arı. 90 bal/sn, 2 Saldırı. Black Boost ve Zap tokeni çıkartır. (Blackberry ile %0.41 ★ şansı)',
+  },
+  spicey: {
+    id: 'spicey',
+    name: 'Spicey Bee',
+    rarity: 'Mythic',
+    bodyColor: '#ea580c',
+    stripeColor: '#450a0a',
+    wingTint: '#fed7aa',
+    gatherAmount: 42,
+    convertAmount: 96,
+    speed: 18.5,
+    attack: 7,
+    maxEnergy: 60,
+    tokens: ['attack_boost', 'red_boost', 'focus'],
+    abilityLabel: 'Attack + Red + Focus',
+    giftedBonusLabel: '+%10 Kırmızı Anında Bal',
+    giftedBonus: { type: 'red_instant_convert', value: 0.1 },
+    description: 'Kırmızı Mitik arı. 96 bal/sn, 7 Saldırı. Attack Boost, Red Boost ve Focus çıkartır. (Redberry ile %0.06 ★ şansı)',
+  },
+  eye: {
+    id: 'eye',
+    name: 'Eye Bee',
+    rarity: 'Mythic',
+    bodyColor: '#e2e8f0',
+    stripeColor: '#0f172a',
+    wingTint: '#ffffff',
+    colorless: true,
+    gatherAmount: 55,
+    convertAmount: 70,
+    speed: 20,
+    attack: 4,
+    maxEnergy: 75,
+    tokens: ['eye'],
+    abilityLabel: 'Eye Token (1.5x)',
+    giftedBonusLabel: '+%15 Treat XP',
+    giftedBonus: { type: 'treat_xp', value: 0.15 },
+    description: 'Renksiz Mitik arı. 70 bal/sn, 4 Saldırı. Tüm polenleri 1.5x yapan Eye Token çıkartır. (Whiteberry ile %0.06 ★ şansı)',
+  },
+  wooo: {
+    id: 'wooo',
+    name: 'Wooo Bee',
+    rarity: 'Mythic',
+    bodyColor: '#f1f5f9',
+    stripeColor: '#64748b',
+    wingTint: '#ffffff',
+    colorless: true,
+    gatherAmount: 65,
+    convertAmount: 110,
+    speed: 22,
+    attack: 3,
+    maxEnergy: 999,
+    tokens: ['white_boost', 'zap', 'focus'],
+    abilityLabel: 'White + Zap + Focus',
+    giftedBonusLabel: '+%11 Beyaz Anında Bal',
+    giftedBonus: { type: 'white_instant_convert', value: 0.11 },
+    description: 'Renksiz Mitik arı. 110 bal/sn, 3 Saldırı! White Boost, Zap ve Focus çıkartır. (Whiteberry ile %0.06 ★ şansı)',
+  },
+  bomber: {
+    id: 'bomber',
+    name: 'Bomber Bee',
+    rarity: 'Rare',
+    bodyColor: '#475569',
+    stripeColor: '#f97316',
+    wingTint: '#e2e8f0',
+    colorless: true,
+    gatherAmount: 14,
+    convertAmount: 16,
+    speed: 14.5,
+    attack: 3,
+    maxEnergy: 28,
+    tokens: ['bomb'],
+    abilityLabel: 'Bomb Token',
+    giftedBonusLabel: '+%30 Bomb Token Gücü',
+    giftedBonus: { type: 'bomb_power', value: 0.3 },
+    description: 'Renksiz nadir arı. 16 bal/sn, 3 Saldırı. 4×4 alanda patlayan Bomb Token çıkartır. (Whiteberry ile %0.6 ★ şansı)',
+  },
+  honey: {
+    id: 'honey',
+    name: 'Honey Bee',
+    rarity: 'Legendary',
+    bodyColor: '#f59e0b',
+    stripeColor: '#78350f',
+    wingTint: '#fef3c7',
+    colorless: true,
+    starTreatRequired: true,
+    gatherAmount: 20,
+    convertAmount: 500,
+    speed: 16,
+    attack: 1,
+    maxEnergy: 42,
+    tokens: [],
+    abilityLabel: 'Token Yok',
+    giftedBonusLabel: 'Kendi Bal/sn 2x · Tüm Kovan 1.25x Bal/sn (Star Treat Zorunlu)',
+    giftedBonus: { type: 'convert_rate_mult', value: 1.25 },
+    description: 'Renksiz efsanevi bal ustası. 500 bal/sn, 1 Saldırı. Token çıkartmaz; ★ olunca kendi dönüşümü 2x ve kovandaki tüm arıların dönüşümü 1.25x olur.',
+  },
+  dino: {
+    id: 'dino',
+    name: 'Dino Bee',
+    rarity: 'Mythic',
+    bodyColor: '#15803d',
+    stripeColor: '#84cc16',
+    wingTint: '#bbf7d0',
+    gatherAmount: 45,
+    convertAmount: 130,
+    speed: 18.5,
+    attack: 6,
+    maxEnergy: 65,
+    tokens: ['green_boost', 'focus', 'dino_love'],
+    abilityLabel: 'Green + Focus + Dino Love',
+    giftedBonusLabel: 'Dino Love Süresi 40-60sn',
+    giftedBonus: { type: 'dino_love_cd', value: 20 },
+    description: 'Yeşil Mitik arı. 130 bal/sn, 6 Saldırı! Green Boost, Focus ve 60-80sn aralığında Dino Love çıkartır. (Greenberry ile %0.09 ★ şansı)',
+  },
+  ice: {
+    id: 'ice',
+    name: 'Ice Bee',
+    rarity: 'Mythic',
+    bodyColor: '#0ea5e9',
+    stripeColor: '#e0f2fe',
+    wingTint: '#f0f9ff',
+    gatherAmount: 48,
+    convertAmount: 150,
+    speed: 19.5,
+    attack: 2,
+    maxEnergy: 70,
+    tokens: ['blue_boost', 'ice_token'],
+    abilityLabel: 'Blue Boost + Ice Token',
+    giftedBonusLabel: '+%20 Mavi Polen & +%10 Depolama',
+    giftedBonus: { type: 'blue_pollen', value: 0.2 },
+    secondaryGiftedBonus: { type: 'capacity', value: 0.1 },
+    description: 'Mavi Mitik arı. 150 bal/sn, 2 Saldırı. Blue Boost ve mobları zayıflatıp yavaşlatan Ice Token çıkartır. (Blueberry ile %0.023 ★ şansı)',
+  },
+  darkness: {
+    id: 'darkness',
+    name: 'Darkness Bee',
+    rarity: 'Mythic',
+    bodyColor: '#09090b',
+    stripeColor: '#6d28d9',
+    wingTint: '#c4b5fd',
+    gatherAmount: 46,
+    convertAmount: 100,
+    speed: 19,
+    attack: 3,
+    maxEnergy: 68,
+    tokens: ['black_boost', 'dark_token'],
+    abilityLabel: 'Black Boost + Dark Token',
+    giftedBonusLabel: 'Black Boost 1.5x & +%10 Siyah Polen',
+    giftedBonus: { type: 'black_pollen', value: 0.1 },
+    secondaryGiftedBonus: { type: 'black_boost_upgrade', value: 0.5 },
+    description: 'Siyah Mitik arı. 100 bal/sn, 3 Saldırı. Black Boost ve Dark Token çıkartır. (Blackberry ile %0.008 ★ şansı)',
+  },
+};
+
+export const SHOP_TIERS: Array<{ id: ShopTier; name: string; subtitle: string; requiredBees: number }> = [
+  { id: 'noob', name: '1. Noob Shop', subtitle: '0 Arı Bölgesi · Başlangıç Ekipmanları', requiredBees: 0 },
+  { id: 'pro', name: '2. Pro Shop', subtitle: '5 Arı Bölgesi · Orta Seviye Ekipmanlar', requiredBees: 5 },
+  { id: 'advanced', name: '3. Advanced Shop', subtitle: '10 Arı Bölgesi · İleri Seviye Ekipmanlar', requiredBees: 10 },
+  { id: 'master', name: '4. Master Shop', subtitle: '20 Arı Zirvesi · Endgame Celestial Ekipmanları', requiredBees: 20 },
+  { id: 'wand', name: '5. Wand & Bag Shop', subtitle: '25 Arı Bölgesi · Asalar, Özel Vuruşlar & Çantalar', requiredBees: 25 },
+];
+
+export const WORLD_SHOPS: WorldShopDef[] = [
+  {
+    id: 'noob',
+    tab: 'noob',
+    name: '1. Noob Shop',
+    subtitle: 'Başlangıç kürekleri ve çantaları',
+    x: 16.5,
+    z: 2.2,
+    requiredBees: 0,
+    primaryColor: '#dc2626',
+    accentColor: '#fef3c7',
+  },
+  {
+    id: 'boots',
+    tab: 'boots',
+    name: 'Ayakkabı Dükkanı',
+    subtitle: 'Hız, renkli polen ve kapasite artıran tüm botlar',
+    x: 0,
+    z: 18.5,
+    requiredBees: 0,
+    primaryColor: '#ea580c',
+    accentColor: '#fef08a',
+  },
+  {
+    id: 'dispenser',
+    tab: 'dispenser',
+    name: 'Jöle & Bilet Çadırı',
+    subtitle: 'Royal Jelly, yumurtalar, bisküviler ve Bilet Çadırı',
+    x: 19.5,
+    z: -16.5,
+    requiredBees: 0,
+    primaryColor: '#7e22ce',
+    accentColor: '#fde047',
+  },
+  {
+    id: 'masks',
+    tab: 'masks',
+    name: 'Maske Dükkanı',
+    subtitle: 'Blue, Red, Black, Green & White Mask üretimi',
+    x: -19.5,
+    z: -16.5,
+    requiredBees: 0,
+    primaryColor: '#0284c7',
+    accentColor: '#fde047',
+  },
+  {
+    id: 'pro',
+    tab: 'pro',
+    name: '2. Pro Shop',
+    subtitle: 'Strong, Reinforced & Golden kürek ve çantalar',
+    x: -64.5,
+    z: -8,
+    requiredBees: 5,
+    primaryColor: '#2563eb',
+    accentColor: '#fde047',
+  },
+  {
+    id: 'advanced',
+    tab: 'advanced',
+    name: '3. Advanced Shop',
+    subtitle: 'Elite & Royal Shovel / Bag',
+    x: 64.5,
+    z: -8,
+    requiredBees: 10,
+    primaryColor: '#9333ea',
+    accentColor: '#fda4af',
+  },
+  {
+    id: 'potions',
+    tab: 'potions',
+    name: 'Potion Crafter Machine',
+    subtitle: '15 Arı Bölgesi · 10 Royal Jelly + 20 Meyve ile 1.25x İksir Üret',
+    x: 15.5,
+    z: -28.5,
+    requiredBees: 15,
+    primaryColor: '#059669',
+    accentColor: '#a7f3d0',
+  },
+  {
+    id: 'slot_machine',
+    tab: 'slot_machine',
+    name: 'Slot Yükseltme Makinesi',
+    subtitle: '15 Arı Bölgesi · 25\'den 40\'a Ekstra Kovan Yuvası Aç',
+    x: 23.5,
+    z: -58.5,
+    requiredBees: 15,
+    primaryColor: '#eab308',
+    accentColor: '#fef08a',
+  },
+  {
+    id: 'master',
+    tab: 'master',
+    name: '4. Master Shop',
+    subtitle: 'Celestial kürek ve çanta (Endgame)',
+    x: -13.5,
+    z: -86.5,
+    requiredBees: 20,
+    primaryColor: '#0284c7',
+    accentColor: '#f8fafc',
+  },
+  {
+    id: 'hive_selecter',
+    tab: 'hive_selecter',
+    name: 'Hive Selecter',
+    subtitle: '20 Arı Bölgesi · Kovan Rengini Seç (+%50 Renk Poleni)',
+    x: 13.5,
+    z: -86.5,
+    requiredBees: 20,
+    primaryColor: '#db2777',
+    accentColor: '#fde047',
+  },
+  {
+    id: 'wand',
+    tab: 'wand',
+    name: '5. Wand & Bag Shop',
+    subtitle: '25 Arı Bölgesi · Asalar, Özel Vuruşlar & Instant Convert Çantaları',
+    x: 13.5,
+    z: -103.5,
+    requiredBees: 25,
+    primaryColor: '#7c3aed',
+    accentColor: '#fde047',
+  },
+  {
+    id: 'instant_converter',
+    tab: 'instant_converter',
+    name: 'Instant Converter Crafter',
+    subtitle: '25 Arı Bölgesi · 500 Royal Jelly + 10.000 Treat ile Anında Dönüştürücü',
+    x: 24.5,
+    z: -119.5,
+    requiredBees: 25,
+    primaryColor: '#06b6d4',
+    accentColor: '#67e8f9',
+  },
+];
+
+export const POTION_CATALOG: PotionDef[] = [
+  {
+    id: 'red_potion',
+    invKey: 'redPotions',
+    buffId: 'red_potion',
+    color: 'red',
+    name: 'Red Potion',
+    colorLabel: 'Kırmızı Polen',
+    berryKey: 'redberries',
+    berryLabel: 'Redberry',
+    berryCount: 20,
+    royalJellyCount: 10,
+    durationMs: 10 * 60 * 1000,
+    pollenMult: 1.25,
+    primaryColor: '#e11d48',
+    accentColor: '#fda4af',
+    description: '10 dakika boyunca tüm Kırmızı Polen kazancını 1.25x artırır.',
+  },
+  {
+    id: 'blue_potion',
+    invKey: 'bluePotions',
+    buffId: 'blue_potion',
+    color: 'blue',
+    name: 'Blue Potion',
+    colorLabel: 'Mavi Polen',
+    berryKey: 'blueberries',
+    berryLabel: 'Blueberry',
+    berryCount: 20,
+    royalJellyCount: 10,
+    durationMs: 10 * 60 * 1000,
+    pollenMult: 1.25,
+    primaryColor: '#2563eb',
+    accentColor: '#93c5fd',
+    description: '10 dakika boyunca tüm Mavi Polen kazancını 1.25x artırır.',
+  },
+  {
+    id: 'black_potion',
+    invKey: 'blackPotions',
+    buffId: 'black_potion',
+    color: 'black',
+    name: 'Black Potion',
+    colorLabel: 'Siyah Polen',
+    berryKey: 'blackberries',
+    berryLabel: 'Blackberry',
+    berryCount: 20,
+    royalJellyCount: 10,
+    durationMs: 10 * 60 * 1000,
+    pollenMult: 1.25,
+    primaryColor: '#6d28d9',
+    accentColor: '#d8b4fe',
+    description: '10 dakika boyunca tüm Siyah Polen kazancını 1.25x artırır.',
+  },
+  {
+    id: 'white_potion',
+    invKey: 'whitePotions',
+    buffId: 'white_potion',
+    color: 'white',
+    name: 'White Potion',
+    colorLabel: 'Beyaz Polen',
+    berryKey: 'whiteberries',
+    berryLabel: 'Whiteberry',
+    berryCount: 20,
+    royalJellyCount: 10,
+    durationMs: 10 * 60 * 1000,
+    pollenMult: 1.25,
+    primaryColor: '#e2e8f0',
+    accentColor: '#ffffff',
+    description: '10 dakika boyunca tüm Beyaz Polen kazancını 1.25x artırır.',
+  },
+  {
+    id: 'green_potion',
+    invKey: 'greenPotions',
+    buffId: 'green_potion',
+    color: 'green',
+    name: 'Green Potion',
+    colorLabel: 'Yeşil Polen',
+    berryKey: 'greenberries',
+    berryLabel: 'Greenberry',
+    berryCount: 20,
+    royalJellyCount: 10,
+    durationMs: 10 * 60 * 1000,
+    pollenMult: 1.25,
+    primaryColor: '#16a34a',
+    accentColor: '#86efac',
+    description: '10 dakika boyunca tüm Yeşil Polen kazancını 1.25x artırır.',
+  },
+  {
+    id: 'super_potion',
+    invKey: 'superPotions',
+    buffId: 'super_potion',
+    color: 'rainbow',
+    name: 'Super Potion',
+    colorLabel: '2x Polen & 2x Depolama',
+    berryCount: 100,
+    royalJellyCount: 1000,
+    durationMs: 20 * 60 * 1000,
+    pollenMult: 2.0,
+    capacityMult: 2.0,
+    primaryColor: '#ec4899',
+    accentColor: '#f472b6',
+    description: '20 dakika boyunca TÜM polen kazancını 2x ve Çanta Depolama Kapasitesini 2x artırır!',
+    isSuper: true,
+  },
+];
+
+export const TOOL_CATALOG: ToolDef[] = [
+  {
+    id: 'starter_shovel',
+    name: 'Starter Shovel',
+    shopTier: 'noob',
+    price: 0,
+    maxFlowers: 1,
+    pollenPerFlower: 1,
+    radius: 1.75,
+    cooldown: 0.7,
+    primaryColor: '#a16207',
+    accentColor: '#fef3c7',
+    description: '1 × 1 (1 çiçekten 1 polen). Başlangıç küreği.',
+  },
+  {
+    id: 'old_shovel',
+    name: 'Old Shovel',
+    shopTier: 'noob',
+    price: 500,
+    maxFlowers: 2,
+    pollenPerFlower: 2,
+    radius: 2.0,
+    cooldown: 0.7,
+    primaryColor: '#78716c',
+    accentColor: '#fde68a',
+    description: '2 × 2 (2 çiçekten 2’şer polen = 4/vuruş).',
+  },
+  {
+    id: 'basic_shovel',
+    name: 'Basic Shovel',
+    shopTier: 'noob',
+    price: 1600,
+    maxFlowers: 3,
+    pollenPerFlower: 3,
+    radius: 2.25,
+    cooldown: 0.7,
+    primaryColor: '#16a34a',
+    accentColor: '#bbf7d0',
+    description: '3 × 3 (3 çiçekten 3’er polen = 9/vuruş).',
+  },
+  {
+    id: 'super_shovel',
+    name: 'Super Shovel',
+    shopTier: 'noob',
+    price: 10000,
+    maxFlowers: 6,
+    pollenPerFlower: 7,
+    radius: 2.65,
+    cooldown: 0.7,
+    primaryColor: '#2563eb',
+    accentColor: '#bfdbfe',
+    description: '6 × 7 (6 çiçekten 7’şer polen = 42/vuruş).',
+  },
+  {
+    id: 'strong_shovel',
+    name: 'Strong Shovel',
+    shopTier: 'pro',
+    price: 25000,
+    maxFlowers: 8,
+    pollenPerFlower: 9,
+    radius: 2.95,
+    cooldown: 0.7,
+    primaryColor: '#dc2626',
+    accentColor: '#fecaca',
+    description: '8 × 9 (8 çiçekten 9’ar polen = 72/vuruş).',
+  },
+  {
+    id: 'reinforced_shovel',
+    name: 'Reinforced Shovel',
+    shopTier: 'pro',
+    price: 65000,
+    maxFlowers: 9,
+    pollenPerFlower: 12,
+    radius: 3.15,
+    cooldown: 0.7,
+    primaryColor: '#475569',
+    accentColor: '#cbd5e1',
+    description: '9 × 12 (9 çiçekten 12’şer polen = 108/vuruş).',
+  },
+  {
+    id: 'golden_shovel',
+    name: 'Golden Shovel',
+    shopTier: 'pro',
+    price: 150000,
+    maxFlowers: 10,
+    pollenPerFlower: 15,
+    radius: 3.35,
+    cooldown: 0.7,
+    primaryColor: '#eab308',
+    accentColor: '#fef08a',
+    description: '10 × 15 (10 çiçekten 15’er polen = 150/vuruş).',
+  },
+  {
+    id: 'elite_shovel',
+    name: 'Elite Shovel',
+    shopTier: 'advanced',
+    price: 400000,
+    maxFlowers: 12,
+    pollenPerFlower: 20,
+    radius: 3.65,
+    cooldown: 0.7,
+    primaryColor: '#9333ea',
+    accentColor: '#e9d5ff',
+    description: '12 × 20 (12 çiçekten 20’şer polen = 240/vuruş).',
+  },
+  {
+    id: 'royal_shovel',
+    name: 'Royal Shovel',
+    shopTier: 'advanced',
+    price: 1200000,
+    maxFlowers: 14,
+    pollenPerFlower: 25,
+    radius: 3.95,
+    cooldown: 0.7,
+    primaryColor: '#be123c',
+    accentColor: '#fde047',
+    description: '14 × 25 (14 çiçekten 25’er polen = 350/vuruş).',
+  },
+  {
+    id: 'celestial_shovel',
+    name: 'Celestial Shovel',
+    shopTier: 'master',
+    price: 12000000,
+    maxFlowers: 16,
+    pollenPerFlower: 40,
+    radius: 4.4,
+    cooldown: 0.7,
+    primaryColor: '#f8fafc',
+    accentColor: '#38bdf8',
+    description: '16 çiçekten 40’ar polen = 640 polen / kullanım! Endgame ekipmanı.',
+  },
+  {
+    id: 'squize_wand',
+    name: 'Squize Wand',
+    shopTier: 'wand',
+    price: 40_000_000,
+    materials: { treats: 33_333 },
+    materialLabel: '33,333 Treat',
+    maxFlowers: 16,
+    pollenPerFlower: 48,
+    radius: 4.5,
+    cooldown: 0.7,
+    specialStrikeEvery: 8,
+    bonuses: { allPollen: 0.10 },
+    primaryColor: '#ea580c',
+    accentColor: '#fed7aa',
+    description: '16 çiçekten 48 polen toplar. Her 8. vuruşta devasa Özel Vuruş yapar! +%10 Polen.',
+  },
+  {
+    id: 'super_wand',
+    name: 'Super Wand',
+    shopTier: 'wand',
+    price: 100_000_000,
+    materials: { treats: 77_777 },
+    materialLabel: '77,777 Treat',
+    maxFlowers: 20,
+    pollenPerFlower: 52,
+    radius: 4.7,
+    cooldown: 0.7,
+    specialStrikeEvery: 6,
+    bonuses: { allPollen: 0.25 },
+    primaryColor: '#0284c7',
+    accentColor: '#bae6fd',
+    description: '20 çiçekten 52 polen toplar. Her 6. vuruşta devasa Özel Vuruş yapar! +%25 Polen.',
+  },
+  {
+    id: 'spirit_wand',
+    name: 'Spirit Wand',
+    shopTier: 'wand',
+    price: 400_000_000,
+    materials: { treats: 144_444 },
+    materialLabel: '144,444 Treat',
+    maxFlowers: 26,
+    pollenPerFlower: 65,
+    radius: 5.0,
+    cooldown: 0.7,
+    specialStrikeEvery: 3,
+    bonuses: { allPollen: 0.70 },
+    primaryColor: '#ec4899',
+    accentColor: '#fbcfe8',
+    description: '26 çiçekten 65 polen toplar. Her 3. vuruşta efsanevi Özel Vuruş yapar! +%70 Polen.',
+  },
+  {
+    id: 'red_wand',
+    name: 'Red Wand',
+    shopTier: 'wand',
+    price: 270_000_000,
+    materials: { redberries: 300 },
+    materialLabel: '300 Redberry',
+    maxFlowers: 22,
+    pollenPerFlower: 48,
+    radius: 4.7,
+    cooldown: 0.7,
+    specialStrikeEvery: 6,
+    bonuses: { redPollen: 0.90, allPollen: 0.10 },
+    primaryColor: '#dc2626',
+    accentColor: '#fca5a5',
+    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%90 Kırmızı Polen, +%10 Polen.',
+  },
+  {
+    id: 'blue_wand',
+    name: 'Blue Wand',
+    shopTier: 'wand',
+    price: 340_000_000,
+    materials: { blueberries: 650 },
+    materialLabel: '650 Blueberry',
+    maxFlowers: 26,
+    pollenPerFlower: 44,
+    radius: 4.8,
+    cooldown: 0.7,
+    specialStrikeEvery: 6,
+    bonuses: { bluePollen: 1.40, allPollen: 0.15 },
+    primaryColor: '#2563eb',
+    accentColor: '#93c5fd',
+    description: '26 çiçekten 44 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%140 Mavi Polen, +%15 Polen.',
+  },
+  {
+    id: 'green_wand',
+    name: 'Green Wand',
+    shopTier: 'wand',
+    price: 250_000_000,
+    materials: { greenberries: 300 },
+    materialLabel: '300 Greenberry',
+    maxFlowers: 22,
+    pollenPerFlower: 48,
+    radius: 4.7,
+    cooldown: 0.7,
+    specialStrikeEvery: 6,
+    bonuses: { greenPollen: 0.90, allPollen: 0.15 },
+    primaryColor: '#16a34a',
+    accentColor: '#86efac',
+    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%90 Yeşil Polen, +%15 Polen.',
+  },
+  {
+    id: 'white_wand',
+    name: 'White Wand',
+    shopTier: 'wand',
+    price: 456_000_000,
+    materials: { whiteberries: 310 },
+    materialLabel: '310 Whiteberry',
+    maxFlowers: 20,
+    pollenPerFlower: 58,
+    radius: 4.6,
+    cooldown: 0.7,
+    specialStrikeEvery: 4,
+    bonuses: { whitePollen: 1.50 },
+    primaryColor: '#f8fafc',
+    accentColor: '#cbd5e1',
+    description: '20 çiçekten 58 polen toplar. Her 4. vuruşta Özel Vuruş yapar! +%150 Beyaz Polen.',
+  },
+  {
+    id: 'black_wand',
+    name: 'Black Wand',
+    shopTier: 'wand',
+    price: 380_000_000,
+    materials: { blackberries: 370 },
+    materialLabel: '370 Blackberry',
+    maxFlowers: 22,
+    pollenPerFlower: 48,
+    radius: 4.7,
+    cooldown: 0.7,
+    specialStrikeEvery: 6,
+    bonuses: { blackPollen: 0.95 },
+    primaryColor: '#09090b',
+    accentColor: '#a855f7',
+    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%95 Siyah Polen.',
+  },
+];
+
+export const BAG_CATALOG: BagDef[] = [
+  {
+    id: 'starter_bag',
+    name: 'Starter Bag',
+    shopTier: 'noob',
+    price: 0,
+    capacity: 200,
+    primaryColor: '#a16207',
+    accentColor: '#fde68a',
+    description: '200 kapasiteli başlangıç çantası.',
+  },
+  {
+    id: 'old_bag',
+    name: 'Old Bag',
+    shopTier: 'noob',
+    price: 250,
+    capacity: 400,
+    primaryColor: '#78716c',
+    accentColor: '#e7e5e4',
+    description: '400 polen alabilen eski çanta.',
+  },
+  {
+    id: 'basic_bag',
+    name: 'Basic Bag',
+    shopTier: 'noob',
+    price: 750,
+    capacity: 2000,
+    primaryColor: '#16a34a',
+    accentColor: '#bbf7d0',
+    description: '2.000 polen kapasiteli temel çanta.',
+  },
+  {
+    id: 'super_bag',
+    name: 'Super Bag',
+    shopTier: 'noob',
+    price: 5000,
+    capacity: 10000,
+    primaryColor: '#2563eb',
+    accentColor: '#bfdbfe',
+    description: '10.000 polen kapasiteli süper çanta.',
+  },
+  {
+    id: 'strong_bag',
+    name: 'Strong Bag',
+    shopTier: 'pro',
+    price: 20000,
+    capacity: 30000,
+    primaryColor: '#dc2626',
+    accentColor: '#fecaca',
+    description: '30.000 kapasiteli sağlam Pro Shop çantası.',
+  },
+  {
+    id: 'reinforced_bag',
+    name: 'Reinforced Bag',
+    shopTier: 'pro',
+    price: 65000,
+    capacity: 65000,
+    primaryColor: '#475569',
+    accentColor: '#cbd5e1',
+    description: '65.000 kapasiteli güçlendirilmiş çanta.',
+  },
+  {
+    id: 'golden_bag',
+    name: 'Golden Bag',
+    shopTier: 'pro',
+    price: 150000,
+    capacity: 125000,
+    primaryColor: '#eab308',
+    accentColor: '#fef08a',
+    description: '125.000 kapasiteli altın kaplama çanta.',
+  },
+  {
+    id: 'elite_bag',
+    name: 'Elite Bag',
+    shopTier: 'advanced',
+    price: 350000,
+    capacity: 400000,
+    primaryColor: '#9333ea',
+    accentColor: '#e9d5ff',
+    description: '400.000 kapasiteli Elite çanta.',
+  },
+  {
+    id: 'royal_bag',
+    name: 'Royal Bag',
+    shopTier: 'advanced',
+    price: 900000,
+    capacity: 1000000,
+    primaryColor: '#be123c',
+    accentColor: '#fde047',
+    description: '1.000.000 kapasiteli kraliyet çantası.',
+  },
+  {
+    id: 'celestial_bag',
+    name: 'Celestial Bag',
+    shopTier: 'master',
+    price: 8000000,
+    capacity: 2500000,
+    primaryColor: '#f8fafc',
+    accentColor: '#38bdf8',
+    description: '2.500.000 kapasiteli endgame Celestial çantası.',
+  },
+  {
+    id: 'squize_bag',
+    name: 'Squize Bag',
+    shopTier: 'wand',
+    price: 20_000_000,
+    materials: { treats: 1_000 },
+    materialLabel: '1,000 Treat',
+    capacity: 7_000_000,
+    instantConvert: 0.05,
+    primaryColor: '#ea580c',
+    accentColor: '#fed7aa',
+    description: '7.000.000 Kapasite. %5 Instant Convert (Gelen polenin %5’ini anında bala çevirir).',
+  },
+  {
+    id: 'super_bag_25',
+    name: 'Super Bag',
+    shopTier: 'wand',
+    price: 50_000_000,
+    materials: { treats: 4_222 },
+    materialLabel: '4,222 Treat',
+    capacity: 12_000_000,
+    instantConvert: 0.10,
+    primaryColor: '#0284c7',
+    accentColor: '#bae6fd',
+    description: '12.000.000 Kapasite. %10 Instant Convert (Gelen polenin %10’unu anında bala çevirir).',
+  },
+  {
+    id: 'spirit_bag',
+    name: 'Spirit Bag',
+    shopTier: 'wand',
+    price: 140_000_000,
+    materials: { treats: 14_444 },
+    materialLabel: '14,444 Treat',
+    capacity: 27_000_000,
+    instantConvert: 0.15,
+    primaryColor: '#ec4899',
+    accentColor: '#fbcfe8',
+    description: '27.000.000 Kapasite. %15 Instant Convert (Gelen polenin %15’ini anında bala çevirir).',
+  },
+  {
+    id: 'cloud_bag',
+    name: 'Cloudbag',
+    shopTier: 'wand',
+    price: 170_000_000,
+    materials: {
+      redberries: 300,
+      blueberries: 300,
+      blackberries: 300,
+      whiteberries: 300,
+      greenberries: 300,
+    },
+    materialLabel: '300 Redberry, 300 Blueberry, 300 Blackberry, 300 Whiteberry, 300 Greenberry',
+    capacity: 30_000_000,
+    instantConvert: 0.22,
+    bonuses: { allPollen: 0.22 },
+    primaryColor: '#bae6fd',
+    accentColor: '#ffffff',
+    description: '30.000.000 Kapasite. %22 Instant Convert & +%22 Polen (300 Redberry, 300 Blueberry, 300 Blackberry, 300 Whiteberry, 300 Greenberry).',
+  },
+  {
+    id: 'mythic_bag',
+    name: 'Mythic Bag',
+    shopTier: 'wand',
+    price: 400_000_000,
+    materials: {
+      treats: 99_999,
+      redberries: 500,
+      blueberries: 500,
+      blackberries: 500,
+      whiteberries: 500,
+      greenberries: 500,
+    },
+    materialLabel: '99.999 Treat, 500 Redberry, 500 Blueberry, 500 Blackberry, 500 Whiteberry, 500 Greenberry',
+    capacity: 96_000_000,
+    instantConvert: 0.20,
+    bonuses: { allPollen: 0.50 },
+    primaryColor: '#8b5cf6',
+    accentColor: '#fde047',
+    description: '96.000.000 Devasa Kapasite. %20 Instant Convert & +%50 Polen (99.999 Treat, 500 Redberry, 500 Blueberry, 500 Blackberry, 500 Whiteberry, 500 Greenberry).',
+  },
+];
+
+export const BOOTS_CATALOG: BootsDef[] = [
+  {
+    id: 'old_boots',
+    name: 'Old Boots',
+    shopTier: 'noob',
+    price: 100,
+    speedBonus: 1,
+    bonuses: {},
+    color: '#78350f',
+    description: '+1 Hız. Başlangıç ayakkabısı.',
+  },
+  {
+    id: 'beekeeper_boots',
+    name: 'Beekeeper Boots',
+    shopTier: 'noob',
+    price: 10_000,
+    materials: { treats: 50 },
+    materialLabel: '50 Treat',
+    speedBonus: 3,
+    bonuses: { allPollen: 0.05 },
+    color: '#d97706',
+    description: '+3 Hız, +%5 Polen.',
+  },
+  {
+    id: 'pollen_boots',
+    name: 'Pollen Boots',
+    shopTier: 'pro',
+    price: 100_000,
+    materials: { treats: 250 },
+    materialLabel: '250 Treat',
+    speedBonus: 3,
+    bonuses: { allPollen: 0.30 },
+    color: '#eab308',
+    description: '+3 Hız, +%30 Polen.',
+  },
+  {
+    id: 'red_boots',
+    name: 'Red Boots',
+    shopTier: 'master',
+    price: 10_000_000,
+    materials: { redberries: 100 },
+    materialLabel: '100 Redberry',
+    speedBonus: 4,
+    bonuses: { redPollen: 0.75, allPollen: 0.10 },
+    color: '#dc2626',
+    description: '+4 Hız, +%75 Red Polen, +%10 Polen.',
+  },
+  {
+    id: 'blue_boots',
+    name: 'Blue Boots',
+    shopTier: 'master',
+    price: 15_000_000,
+    materials: { blueberries: 150 },
+    materialLabel: '150 Blueberry',
+    speedBonus: 5,
+    bonuses: { bluePollen: 1.25, allPollen: 0.45 },
+    color: '#2563eb',
+    description: '+5 Hız, +%125 Blue Polen, +%45 Polen.',
+  },
+  {
+    id: 'green_boots',
+    name: 'Green Boots',
+    shopTier: 'master',
+    price: 10_000_000,
+    materials: { greenberries: 100 },
+    materialLabel: '100 Greenberry',
+    speedBonus: 4,
+    bonuses: { greenPollen: 0.70, allPollen: 0.15 },
+    color: '#16a34a',
+    description: '+4 Hız, +%70 Green Polen, +%15 Polen.',
+  },
+  {
+    id: 'white_boots',
+    name: 'White Boots',
+    shopTier: 'master',
+    price: 11_000_000,
+    materials: { whiteberries: 110 },
+    materialLabel: '110 Whiteberry',
+    speedBonus: 2,
+    bonuses: { whitePollen: 1.50 },
+    color: '#e2e8f0',
+    description: '+2 Hız, +%150 White Polen.',
+  },
+  {
+    id: 'black_boots',
+    name: 'Black Boots',
+    shopTier: 'master',
+    price: 10_000_000,
+    materials: { blackberries: 100 },
+    materialLabel: '100 Blackberry',
+    speedBonus: 4,
+    bonuses: { blackPollen: 0.75, allPollen: 0.10 },
+    color: '#18181b',
+    description: '+4 Hız, +%75 Black Polen, +%10 Polen.',
+  },
+  {
+    id: 'shiny_boots',
+    name: 'Shiny Boots',
+    shopTier: 'wand',
+    price: 1_000_000_000,
+    speedBonus: 6,
+    bonuses: {
+      bluePollen: 1.0,
+      whitePollen: 1.0,
+      redPollen: 1.0,
+      blackPollen: 1.0,
+      greenPollen: 1.0,
+      backpack: 0.20,
+    },
+    color: '#fde047',
+    description: '+6 Hız, +%100 Blue/White/Red/Black/Green Polen, +%20 Çanta Kapasitesi.',
+  },
+];
+
+export const MASK_CATALOG: MaskDef[] = [
+  {
+    id: 'blue_mask',
+    name: 'Blue Mask',
+    priceHoney: 100_000_000,
+    berries: { blueberries: 500 },
+    berryLabel: '500 Blueberry',
+    primaryColor: '#2563eb',
+    accentColor: '#7dd3fc',
+    bonuses: {
+      bluePollen: 1.5,
+      allPollen: 1.2,
+      capacityMult: 1.25,
+      damageMult: 1.1,
+      walkSpeedMult: 1.1,
+    },
+    description: '1.5x Blue Polen · 1.2x Tüm Polen · 1.25x Çanta · 1.1x Hasar · 1.1x Yürüme Hızı',
+  },
+  {
+    id: 'red_mask',
+    name: 'Red Mask',
+    priceHoney: 100_000_000,
+    berries: { blueberries: 500 },
+    berryLabel: '500 Blueberry',
+    primaryColor: '#dc2626',
+    accentColor: '#fda4af',
+    bonuses: {
+      redPollen: 1.75,
+      allPollen: 1.2,
+      capacityMult: 1.25,
+      walkSpeedMult: 1.1,
+    },
+    description: '1.75x Red Polen · 1.2x Tüm Polen · 1.25x Çanta · 1.1x Yürüme Hızı',
+  },
+  {
+    id: 'black_mask',
+    name: 'Black Mask',
+    priceHoney: 200_000_000,
+    berries: { blackberries: 100 },
+    berryLabel: '100 Blackberry',
+    primaryColor: '#18181b',
+    accentColor: '#c084fc',
+    bonuses: {
+      blackPollen: 1.5,
+      allPollen: 1.1,
+      capacityMult: 1.5,
+      damageMult: 1.1,
+      walkSpeedMult: 1.1,
+    },
+    description: '1.5x Black Polen · 1.1x Tüm Polen · 1.5x Çanta · 1.1x Hasar · 1.1x Yürüme Hızı',
+  },
+  {
+    id: 'green_mask',
+    name: 'Green Mask',
+    priceHoney: 400_000_000,
+    berries: { greenberries: 500 },
+    berryLabel: '500 Greenberry',
+    primaryColor: '#16a34a',
+    accentColor: '#86efac',
+    bonuses: {
+      greenPollen: 1.5,
+      allPollen: 1.5,
+      capacityMult: 1.5,
+      damageMult: 1.1,
+      walkSpeedMult: 1.1,
+    },
+    description: '1.5x Green Polen · 1.5x Tüm Polen · 1.5x Çanta · 1.1x Hasar · 1.1x Yürüme Hızı',
+  },
+  {
+    id: 'white_mask',
+    name: 'White Mask',
+    priceHoney: 500_000_000,
+    berries: { whiteberries: 500 },
+    berryLabel: '500 Whiteberry',
+    primaryColor: '#f1f5f9',
+    accentColor: '#fde047',
+    bonuses: {
+      whitePollen: 2.0,
+      allPollen: 1.5,
+      capacityMult: 1.5,
+    },
+    description: '2x White Polen · 1.5x Tüm Polen · 1.5x Çanta',
+  },
+];
+
+export const FIELD_DEFINITIONS: FieldDef[] = [
+  // 0 Bee Zone (Central-South Meadow)
+  {
+    id: 'daisy',
+    name: 'Daisy Field',
+    subtitle: '0 Arı · %90 Beyaz · Yoğunluk 1-2 · Mob Yok',
+    centerX: -24,
+    centerZ: 15,
+    width: 20,
+    depth: 18,
+    weights: { white: 0.9, red: 0.0, blue: 0.05, black: 0.0, green: 0.05 },
+    densityWeights: [
+      { level: 1, weight: 0.95 },
+      { level: 2, weight: 0.05 },
+    ],
+    pollenMultiplier: 1.0,
+    requiredBees: 0,
+    accentColor: '#f8fafc',
+  },
+  {
+    id: 'daisy_red',
+    name: 'Red Flower Field',
+    subtitle: '0 Arı · %90 Kırmızı · Yoğunluk 1-2 · 1x Ladybug (Lv.1)',
+    centerX: 24,
+    centerZ: 15,
+    width: 20,
+    depth: 18,
+    weights: { white: 0.05, red: 0.9, blue: 0.0, black: 0.05, green: 0.0 },
+    densityWeights: [
+      { level: 1, weight: 0.9 },
+      { level: 2, weight: 0.1 },
+    ],
+    pollenMultiplier: 1.15,
+    requiredBees: 0,
+    accentColor: '#fb7185',
+    mob: {
+      type: 'ladybug',
+      name: 'Ladybug',
+      count: 1,
+      level: 1,
+      hp: 20,
+      respawnSeconds: 45,
+      drops: { berryKind: 'redberry', berryMin: 1, berryMax: 5, treatMin: 1, treatMax: 5 },
+    },
+  },
+  // 5 Bee Zone (West Canyon)
+  {
+    id: 'strawberry',
+    name: 'Strawberry Field',
+    subtitle: '5 Arı · %85 Kırmızı · Yoğunluk 2-3 · 2x Ladybug (Lv.2)',
+    centerX: -57,
+    centerZ: 15,
+    width: 22,
+    depth: 20,
+    weights: { white: 0.01, red: 0.85, blue: 0.0, black: 0.14, green: 0.0 },
+    densityWeights: [
+      { level: 2, weight: 0.9 },
+      { level: 3, weight: 0.1 },
+    ],
+    pollenMultiplier: 1.6,
+    requiredBees: 5,
+    accentColor: '#f43f5e',
+    mob: {
+      type: 'ladybug',
+      name: 'Ladybug',
+      count: 2,
+      level: 2,
+      hp: 25,
+      respawnSeconds: 60,
+      drops: { berryKind: 'redberry', berryMin: 1, berryMax: 7, treatMin: 2, treatMax: 5 },
+    },
+  },
+  {
+    id: 'spider',
+    name: 'Spider Field',
+    subtitle: '5 Arı · %100 Siyah · Yoğunluk 2-3 · 1x Spider (Lv.3)',
+    centerX: -57,
+    centerZ: -36,
+    width: 22,
+    depth: 20,
+    weights: { white: 0.0, red: 0.0, blue: 0.0, black: 1.0, green: 0.0 },
+    densityWeights: [
+      { level: 3, weight: 0.9 },
+      { level: 2, weight: 0.1 },
+    ],
+    pollenMultiplier: 2.1,
+    requiredBees: 5,
+    accentColor: '#a855f7',
+    mob: {
+      type: 'spider',
+      name: 'Spider',
+      count: 1,
+      level: 3,
+      hp: 100,
+      respawnSeconds: 90,
+      drops: { berryKind: 'whiteberry', berryMin: 10, berryMax: 20, treatMin: 10, treatMax: 70 },
+    },
+  },
+  // 10 Bee Zone (East Valley)
+  {
+    id: 'leaf',
+    name: 'Leaf Field',
+    subtitle: '10 Arı · %95 Yeşil · Yoğunluk 4-5 · 1x Larva (Lv.5)',
+    centerX: 57,
+    centerZ: 15,
+    width: 22,
+    depth: 20,
+    weights: { white: 0.05, red: 0.0, blue: 0.0, black: 0.0, green: 0.95 },
+    densityWeights: [
+      { level: 4, weight: 0.95 },
+      { level: 5, weight: 0.05 },
+    ],
+    pollenMultiplier: 2.8,
+    requiredBees: 10,
+    accentColor: '#4ade80',
+    mob: {
+      type: 'larva',
+      name: 'Larva',
+      count: 1,
+      level: 5,
+      hp: 300,
+      respawnSeconds: 120,
+      drops: { berryKind: 'greenberry', berryMin: 25, berryMax: 25, treatMin: 50, treatMax: 150 },
+    },
+  },
+  {
+    id: 'pine',
+    name: 'Pine Field',
+    subtitle: '10 Arı · %90 Mavi · Yoğunluk 4-5 · 1x Bird (Lv.5)',
+    centerX: 57,
+    centerZ: -36,
+    width: 22,
+    depth: 20,
+    weights: { white: 0.05, red: 0.0, blue: 0.9, black: 0.05, green: 0.0 },
+    densityWeights: [
+      { level: 5, weight: 0.8 },
+      { level: 4, weight: 0.2 },
+    ],
+    pollenMultiplier: 3.2,
+    requiredBees: 10,
+    accentColor: '#38bdf8',
+    mob: {
+      type: 'bird',
+      name: 'Bird',
+      count: 1,
+      level: 5,
+      hp: 500,
+      respawnSeconds: 120,
+      drops: { berryKind: 'blueberry', berryMin: 30, berryMax: 30, treatMin: 100, treatMax: 100 },
+    },
+  },
+  // 15 Bee Zone (North Highland)
+  {
+    id: 'lavender',
+    name: 'Lavender Field',
+    subtitle: '15 Arı · %90 Siyah · Yoğunluk 6-8 · 2x Bird (Lv.7)',
+    centerX: -21,
+    centerZ: -44,
+    width: 22,
+    depth: 20,
+    weights: { white: 0.05, red: 0.0, blue: 0.05, black: 0.9, green: 0.0 },
+    densityWeights: [
+      { level: 8, weight: 0.8 },
+      { level: 7, weight: 0.15 },
+      { level: 6, weight: 0.05 },
+    ],
+    pollenMultiplier: 4.4,
+    requiredBees: 15,
+    accentColor: '#c084fc',
+    mob: {
+      type: 'bird',
+      name: 'Bird',
+      count: 2,
+      level: 7,
+      hp: 750,
+      respawnSeconds: 150,
+      drops: { berryKind: 'blackberry', berryMin: 30, berryMax: 30, treatMin: 100, treatMax: 200 },
+    },
+  },
+  {
+    id: 'mushroom',
+    name: 'Mushroom Field',
+    subtitle: '15 Arı · %90 Kırmızı · Yoğunluk 7-8 · 3x Ladybug (Lv.7)',
+    centerX: 21,
+    centerZ: -44,
+    width: 22,
+    depth: 20,
+    weights: { white: 0.1, red: 0.9, blue: 0.0, black: 0.0, green: 0.0 },
+    densityWeights: [
+      { level: 7, weight: 0.9 },
+      { level: 8, weight: 0.1 },
+    ],
+    pollenMultiplier: 4.8,
+    requiredBees: 15,
+    accentColor: '#ef4444',
+    mob: {
+      type: 'ladybug',
+      name: 'Ladybug',
+      count: 3,
+      level: 7,
+      hp: 1000,
+      respawnSeconds: 150,
+      drops: { berryKind: 'redberry', berryMin: 25, berryMax: 40, treatMin: 25, treatMax: 250 },
+    },
+  },
+  // 20 Bee Zone (Alpine & Coastal Summit)
+  {
+    id: 'tree',
+    name: 'Tree Field',
+    subtitle: '20 Arı · %100 Yeşil · Yoğunluk 8 · Forest Dwarf (Lv.10)',
+    centerX: -38,
+    centerZ: -81,
+    width: 24,
+    depth: 20,
+    weights: { white: 0.0, red: 0.0, blue: 0.0, black: 0.0, green: 1.0 },
+    densityWeights: [{ level: 8, weight: 1.0 }],
+    pollenMultiplier: 6.5,
+    requiredBees: 20,
+    accentColor: '#22c55e',
+    mob: {
+      type: 'forest_dwarf',
+      name: 'Forest Dwarf',
+      count: 1,
+      level: 10,
+      hp: 25000,
+      respawnSeconds: 900,
+      drops: {
+        berryKind: 'greenberry',
+        berryMin: 10,
+        berryMax: 100,
+        treatMin: 100,
+        treatMax: 500,
+        dwarfBoostMs: 15 * 60 * 1000,
+      },
+    },
+  },
+  {
+    id: 'ocean',
+    name: 'Ocean Field',
+    subtitle: '20 Arı · %93 Mavi, %7 Beyaz · Yoğunluk 6-8 · Fish Beetle (Lv.8)',
+    centerX: 38,
+    centerZ: -81,
+    width: 24,
+    depth: 20,
+    weights: { white: 0.07, red: 0.0, blue: 0.93, black: 0.0, green: 0.0 },
+    densityWeights: [
+      { level: 8, weight: 0.92 },
+      { level: 7, weight: 0.07 },
+      { level: 6, weight: 0.01 },
+    ],
+    pollenMultiplier: 6.8,
+    requiredBees: 20,
+    accentColor: '#0ea5e9',
+    mob: {
+      type: 'fish_beetle',
+      name: 'Fish Beetle',
+      count: 1,
+      level: 8,
+      hp: 2000,
+      respawnSeconds: 150,
+      drops: {
+        berryKind: 'blueberry',
+        berryMin: 16,
+        berryMax: 42,
+        extraBerryKind: 'whiteberry',
+        extraBerryMin: 10,
+        extraBerryMax: 20,
+        treatMin: 0,
+        treatMax: 0,
+      },
+    },
+  },
+  // 25 Bee Zone (Sky Cloud Citadel)
+  {
+    id: 'cloud',
+    name: 'Cloud Field',
+    subtitle: '25 Arı · %100 Beyaz · Yoğunluk 8-9 · Cloud Monster (Lv.11)',
+    centerX: 0,
+    centerZ: -119,
+    width: 30,
+    depth: 18,
+    weights: { white: 1.0, red: 0.0, blue: 0.0, black: 0.0, green: 0.0 },
+    densityWeights: [
+      { level: 8, weight: 0.8 },
+      { level: 9, weight: 0.2 },
+    ],
+    pollenMultiplier: 9.0,
+    requiredBees: 25,
+    accentColor: '#e0f2fe',
+    mob: {
+      type: 'cloud_monster',
+      name: 'Cloud Monster',
+      count: 1,
+      level: 11,
+      hp: 50000,
+      respawnSeconds: 900,
+      drops: {
+        berryKind: 'whiteberry',
+        berryMin: 100,
+        berryMax: 200,
+        treatMin: 1000,
+        treatMax: 6000,
+        starTreatChance: 0.01,
+      },
+    },
+  },
+];
+
+export const BADGES: BadgeDef[] = [
+  {
+    id: 'pollen_badge',
+    name: 'Polen Koleksiyoncusu',
+    statKey: 'totalPollenCollected',
+    tiers: [2500, 25000, 250000, 2500000, 25000000],
+    tierNames: ['Bronz', 'Gümüş', 'Altın', 'Elmas', 'Usta'],
+    bonusType: 'pollen',
+    bonusPerTier: 0.08,
+    bonusLabel: 'Tüm Polen',
+  },
+  {
+    id: 'honey_badge',
+    name: 'Bal İmparatoru',
+    statKey: 'totalHoneyEarned',
+    tiers: [3000, 35000, 350000, 3500000, 35000000],
+    tierNames: ['Bronz', 'Gümüş', 'Altın', 'Elmas', 'Usta'],
+    bonusType: 'convert',
+    bonusPerTier: 0.1,
+    bonusLabel: 'Bal Dönüşüm Hızı',
+  },
+  {
+    id: 'capacity_badge',
+    name: 'Jeton Avcısı',
+    statKey: 'tokensCollected',
+    tiers: [25, 120, 450, 1500, 5000],
+    tierNames: ['Bronz', 'Gümüş', 'Altın', 'Elmas', 'Usta'],
+    bonusType: 'capacity',
+    bonusPerTier: 0.12,
+    bonusLabel: 'Çanta Kapasitesi',
+  },
+  {
+    id: 'battle_badge',
+    name: 'Savaşçı Arıcı',
+    statKey: 'bugsDefeated',
+    tiers: [3, 15, 50, 150, 400],
+    tierNames: ['Bronz', 'Gümüş', 'Altın', 'Elmas', 'Usta'],
+    bonusType: 'attack',
+    bonusPerTier: 0.12,
+    bonusLabel: 'Arı Saldırısı',
+  },
+];
+
+export const HIGHLAND_QUEST_TARGET = 1_000_000;
+export const HIGHLAND_QUEST_FIELDS: FieldDef[] = FIELD_DEFINITIONS.filter(
+  (f) => f.requiredBees <= 15,
+);
+
+export const QUEST_LINE: QuestDef[] = [
+  // 0 Arı Bölgesi (Q1 - Q8): Hızlı başlangıç, 1 -> 5 arı
+  {
+    id: 'q1',
+    title: 'İlk Damla Bal',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Çayıra hoş geldin arıcı! Solundaki Daisy Field’dan 80 polen topla ve kovanında 60 bal üret.',
+    introLines: [
+      'Selam genç arıcı! Ben Siyah Ayı. Çayırın tüm tatlı bal sırları benden sorulur.',
+      'Önce başlangıç küreğini dene: Daisy Field’dan 80 polen toplayıp kovanında 60 bal üret. Döndüğünde ilk ödülün hazır!',
+    ],
+    completionText: 'Harika başlangıç! İlk balını ürettin.',
+    completionLines: [
+      'Vay canına, ilk balın mis gibi kokuyor!',
+      'Bu 300 Bal, 5 Ödül Bisküvisi ve 1 Bilet senin. 1. Noob Shop’tan ilk çanta veya küreğini alabilirsin!',
+    ],
+    objectives: [
+      { id: 'q1_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 80 },
+      { id: 'q1_h', label: 'Bal Üret', type: 'convert_honey', required: 60 },
+    ],
+    rewards: { honey: 300, treats: 5, tickets: 1 },
+  },
+  {
+    id: 'q2',
+    title: 'Kırmızı Çiçekler & İlk Böcek',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Sağdaki Red Flower Field (0 Arı)’da 220 polen topla, Lv.1 Ladybug’ı yen ve 180 bal üret.',
+    introLines: [
+      'Şimdi biraz renk katalım! Sağ taraftaki Red Flower Field (0 Arı)’da tatlı kırmızı çiçekler açtı.',
+      'Oradan 220 polen topla, tarladaki Lv.1 Ladybug’ı yen ve kovanında 180 bal üret.',
+    ],
+    completionText: 'Süper iş! İlk böceğini alt ettin.',
+    completionLines: [
+      'Lv.1 Ladybug’ı alt ettin ve taze kırmızı polen getirdin!',
+      'İşte sana 650 Bal, 6 Bisküvi ve 1 Bilet. Artık yeni bir arı yumurtasına çok yakınsın!',
+    ],
+    objectives: [
+      { id: 'q2_r', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 220 },
+      { id: 'q2_bug', label: 'Ladybug Yen', type: 'defeat_bug', required: 1 },
+      { id: 'q2_h', label: 'Bal Üret', type: 'convert_honey', required: 180 },
+    ],
+    rewards: { honey: 650, treats: 6, tickets: 1 },
+  },
+  {
+    id: 'q3',
+    title: 'İki Tarlanın Dengesi',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Daisy Field ve Red Flower Field (0 Arı)’dan 450’şer polen topla, tarladan düşen 4 tokeni yakala.',
+    introLines: [
+      'Arıların çalışırken yere düşen parlayan tokenleri mutlaka topla; sana güçlendirme veya eşya verirler!',
+      'İki 0 Arı tarlasından da 450’şer polen toplayıp 4 token yakala.',
+    ],
+    completionText: 'Harika! Tokenleri toplama alışkanlığını kaptın.',
+    completionLines: [
+      '1.200 Bal, 8 Bisküvi ve 2 Bilet senin!',
+      'Jöle & Bilet Çadırından 1.000 Bal ile ilk Basic Egg yumurtanı alıp kovanına yeni bir arı ekleyebilirsin.',
+    ],
+    objectives: [
+      { id: 'q3_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 450 },
+      { id: 'q3_r', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 450 },
+      { id: 'q3_tok', label: 'Token Topla', type: 'collect_tokens', required: 4 },
+    ],
+    rewards: { honey: 1200, treats: 8, tickets: 2 },
+  },
+  {
+    id: 'q4',
+    title: 'Renkli Polen Tadımı',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '800 Beyaz ve 800 Kırmızı polen toplayıp 900 bal üret, ayrıca 1 mob alt et.',
+    introLines: [
+      'Çanta kapasiteni ve küreğini 1. Noob Shop’tan yükseltmeyi unutma!',
+      'Şimdi 800 Beyaz, 800 Kırmızı polen topla, 1 mob yen ve 900 bal üret.',
+    ],
+    completionText: 'Kırmızı ve beyaz polenin uyumu bir harika!',
+    completionLines: [
+      '2.200 Bal, 10 Bisküvi ve 2 Bilet kazandın!',
+      'Bisküvileri kovandaki arılarına sürükleyip seviye atlatabilirsin.',
+    ],
+    objectives: [
+      { id: 'q4_w', label: 'Beyaz Polen Topla', type: 'pollen_color', targetKey: 'white', required: 800 },
+      { id: 'q4_r', label: 'Kırmızı Polen Topla', type: 'pollen_color', targetKey: 'red', required: 800 },
+      { id: 'q4_bug', label: 'Mob Yen', type: 'defeat_bug', required: 1 },
+      { id: 'q4_h', label: 'Bal Üret', type: 'convert_honey', required: 900 },
+    ],
+    rewards: { honey: 2200, treats: 10, tickets: 2 },
+  },
+  {
+    id: 'q5',
+    title: 'Üçlü Sürü & Çayır Mesaisi',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '3 arıya ulaş! Daisy Field ve Red Flower Field (0 Arı)’dan 1.400’er polen toplayıp 1.800 bal üret.',
+    introLines: [
+      'Sürünü büyütme zamanı! Jöle & Bilet Çadırından Basic Egg alıp kovanındaki boş peteklere bırak.',
+      '3 arıya ulaş, başlangıç tarlalarından 1.400’er polen topla ve 1.800 bal üret.',
+    ],
+    completionText: 'Sürün büyüdükçe işler hızlanıyor!',
+    completionLines: [
+      '3.800 Bal, 12 Bisküvi ve 2 Bilet senin!',
+      '1. Noob Shop’ta Super Shovel & Super Bag seni bekliyor.',
+    ],
+    objectives: [
+      { id: 'q5_bees', label: '3 Arı Sahibi Ol', type: 'own_bees', required: 3 },
+      { id: 'q5_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 1400 },
+      { id: 'q5_r', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 1400 },
+      { id: 'q5_h', label: 'Bal Üret', type: 'convert_honey', required: 1800 },
+    ],
+    rewards: { honey: 3800, treats: 12, tickets: 2 },
+  },
+  {
+    id: 'q6',
+    title: 'Çayırda Tempo Artıyor',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '2.200 Beyaz ve 2.200 Kırmızı polen topla, 8 token yakala ve 2 mob yen.',
+    introLines: [
+      'Yeni arıların ve yükseltilmiş küreğinle artık polenler çok daha hızlı doluyor!',
+      '2.200 Beyaz, 2.200 Kırmızı polen topla, 8 token yakala ve 2 mob yen.',
+    ],
+    completionText: 'Harika tempo! 5 Arı Kapısı’na çok az kaldı.',
+    completionLines: [
+      '6.000 Bal, 15 Bisküvi ve 3 Bilet kazandın!',
+      'Bir sonraki görevde ilk Kraliyet Jöleni alacaksın.',
+    ],
+    objectives: [
+      { id: 'q6_w', label: 'Beyaz Polen Topla', type: 'pollen_color', targetKey: 'white', required: 2200 },
+      { id: 'q6_r', label: 'Kırmızı Polen Topla', type: 'pollen_color', targetKey: 'red', required: 2200 },
+      { id: 'q6_tok', label: 'Token Topla', type: 'collect_tokens', required: 8 },
+      { id: 'q6_bug', label: 'Mob Yen', type: 'defeat_bug', required: 2 },
+    ],
+    rewards: { honey: 6000, treats: 15, tickets: 3 },
+  },
+  {
+    id: 'q7',
+    title: 'İlk Kraliyet Jölesi Yolunda',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '4 arıya ulaş! Daisy ve Red Flower Field (0 Arı)’dan 3.200’er polen topla, 4.500 bal üret.',
+    introLines: [
+      'Royal Jelly ile Basic Bee arılarını nadir türlere dönüştürebilirsin!',
+      '4 arıya sahip ol, iki tarladan 3.200’er polen topla ve 4.500 bal üret!',
+    ],
+    completionText: 'İlk Kraliyet Jölen hayırlı olsun!',
+    completionLines: [
+      '9.000 Bal, 1 Kraliyet Jölesi, 18 Bisküvi ve 3 Bilet senin!',
+      'Jöleyi kovandaki bir arının üzerine sürükleyerek türünü değiştirebilirsin.',
+    ],
+    objectives: [
+      { id: 'q7_bees', label: '4 Arı Sahibi Ol', type: 'own_bees', required: 4 },
+      { id: 'q7_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 3200 },
+      { id: 'q7_r', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 3200 },
+      { id: 'q7_h', label: 'Bal Üret', type: 'convert_honey', required: 4500 },
+    ],
+    rewards: { honey: 9000, royalJellies: 1, treats: 18, tickets: 3 },
+  },
+  {
+    id: 'q8',
+    title: '5 Arı Kapısı Açılıyor!',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '5 arıya ulaş! 5.500 toplam polen topla, 5.000 bal üret ve 2 mob yen.',
+    introLines: [
+      'Batıdaki 5 Arı Kapısı’nın kilidini açma vakti geldi!',
+      '5 arıya sahip ol, 5.500 polen toplayıp 5.000 bal üret ve 2 mob alt et.',
+    ],
+    completionText: '5 Arı Kapısı artık açık! Batı Kanyonu seni bekliyor.',
+    completionLines: [
+      'Tebrikler! Strawberry Field (5 Arı), Spider Field ve 2. Pro Shop artık erişilebilir!',
+      '12.000 Bal, 1 Kraliyet Jölesi, 22 Bisküvi ve 4 Bilet senin.',
+    ],
+    objectives: [
+      { id: 'q8_bees', label: '5 Arı Sahibi Ol', type: 'own_bees', required: 5 },
+      { id: 'q8_p', label: 'Toplam Polen Topla', type: 'pollen_total', required: 5500 },
+      { id: 'q8_h', label: 'Bal Üret', type: 'convert_honey', required: 5000 },
+      { id: 'q8_bug', label: 'Mob Yen', type: 'defeat_bug', required: 2 },
+    ],
+    rewards: { honey: 12000, royalJellies: 1, treats: 22, tickets: 4 },
+  },
+
+  // 5 Arı Bölgesi + 0 Arı Bölgesi Tekrarları (Q9 - Q18): 5 -> 10 arı
+  {
+    id: 'q9',
+    title: 'Çilek Tarlası Keşfi',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '5 Arı Bölgesindeki Strawberry Field’dan 4.500 polen, 0 Arı Red Flower Field’dan 2.500 polen topla ve 6.000 bal üret.',
+    introLines: [
+      'Batıdaki 5 Arı Kapısı’nın ardındaki Strawberry Field kırmızı polenle parlıyor!',
+      'Strawberry Field (5 Arı)’dan 4.500, Red Flower Field (0 Arı)’dan 2.500 polen getir ve 6.000 bal üret.',
+    ],
+    completionText: 'Kırmızı polen kavanozun ağzına kadar doldu!',
+    completionLines: [
+      '15.000 Bal, 25 Bisküvi ve 4 Bilet senin!',
+      'Şimdi sırada kanyonun kuzeyindeki örümcekli tarla var.',
+    ],
+    objectives: [
+      { id: 'q9_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 4500 },
+      { id: 'q9_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 2500 },
+      { id: 'q9_h', label: 'Bal Üret', type: 'convert_honey', required: 6000 },
+    ],
+    rewards: { honey: 15000, treats: 25, tickets: 4 },
+  },
+  {
+    id: 'q10',
+    title: 'Siyah Polen & Beyaz Çayır',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Spider Field’dan 6.000, Daisy Field’dan 3.000 polen topla; 2 mob yen ve 8.000 bal üret.',
+    introLines: [
+      'Adımdan da anlayacağın üzere Spider Field’daki %100 Siyah Polen benim favorimdir! Lv.3 Spider’a dikkat et.',
+      'Spider Field’dan 6.000 ve Daisy Field’dan 3.000 polen topla, 2 mob alt et.',
+    ],
+    completionText: 'Siyah polenin aroması muhteşem!',
+    completionLines: [
+      '19.000 Bal, 1 Kraliyet Jölesi, 28 Bisküvi ve 4 Bilet kazandın!',
+      '2. Pro Shop batı kanyonunda seni bekliyor — yeni kürek ve çantalara mutlaka göz at!',
+    ],
+    objectives: [
+      { id: 'q10_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 6000 },
+      { id: 'q10_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 3000 },
+      { id: 'q10_bug', label: 'Mob Yen', type: 'defeat_bug', required: 2 },
+      { id: 'q10_h', label: 'Bal Üret', type: 'convert_honey', required: 8000 },
+    ],
+    rewards: { honey: 19000, royalJellies: 1, treats: 28, tickets: 4 },
+  },
+  {
+    id: 'q11',
+    title: 'Altı Arılı Sürü',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '6 arıya ulaş! Strawberry Field (5 Arı) ve Spider Field’dan 8.000’er polen topla, 14 token yakala.',
+    introLines: [
+      'Sürünü yavaş yavaş 10 Arı Kapısı’na hazırlamalıyız.',
+      '6 arıya sahip ol, iki 5 Arı tarlasından da 8.000’er polen topla ve 14 token yakala!',
+    ],
+    completionText: 'Sürün gitgide güçleniyor!',
+    completionLines: [
+      '24.000 Bal, 30 Bisküvi ve 5 Bilet senin!',
+      'Kanyon tarlalarından düşen meyveler arılarına ekstra TP kazandırır.',
+    ],
+    objectives: [
+      { id: 'q11_bees', label: '6 Arı Sahibi Ol', type: 'own_bees', required: 6 },
+      { id: 'q11_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 8000 },
+      { id: 'q11_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 8000 },
+      { id: 'q11_tok', label: 'Token Topla', type: 'collect_tokens', required: 14 },
+    ],
+    rewards: { honey: 24000, treats: 30, tickets: 5 },
+  },
+  {
+    id: 'q12',
+    title: 'Üç Renk Polen Karması',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '10.000 Siyah, 9.000 Kırmızı ve 4.500 Beyaz polen topla; ayrıca 3 mob yen.',
+    introLines: [
+      'Bugün özel bir bal tarifi deniyorum: Siyah, Kırmızı ve Beyaz polenlerin kusursuz karışımı!',
+      'Gerekli renkleri uygun tarlalardan topla ve 3 mobu temizle.',
+    ],
+    completionText: 'Bu karışımın tadı eşsiz oldu!',
+    completionLines: [
+      '30.000 Bal, 1 Kraliyet Jölesi, 35 Bisküvi ve 5 Bilet senin!',
+      'Bir sonraki görevde seni harika bir Gümüş Yumurta bekliyor.',
+    ],
+    objectives: [
+      { id: 'q12_bk', label: 'Siyah Polen Topla', type: 'pollen_color', targetKey: 'black', required: 10000 },
+      { id: 'q12_r', label: 'Kırmızı Polen Topla', type: 'pollen_color', targetKey: 'red', required: 9000 },
+      { id: 'q12_w', label: 'Beyaz Polen Topla', type: 'pollen_color', targetKey: 'white', required: 4500 },
+      { id: 'q12_bug', label: 'Mob Yen', type: 'defeat_bug', required: 3 },
+    ],
+    rewards: { honey: 30000, royalJellies: 1, treats: 35, tickets: 5 },
+  },
+  {
+    id: 'q13',
+    title: 'Gümüş Yumurta Ödülü',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '7 arıya ulaş! Strawberry ve Spider Field’dan 12.000’er, Red Flower Field (0 Arı)’dan 5.000 polen topla.',
+    introLines: [
+      'Elimde parıldayan bir Gümüş Yumurta var — garantili Nadir veya üstü arı çıkarır!',
+      '7 arıya sahip ol, 5 Arı tarlalarından 12.000’er ve Red Flower Field (0 Arı)’dan 5.000 polen getir!',
+    ],
+    completionText: 'Gümüş Yumurta artık senin!',
+    completionLines: [
+      '38.000 Bal, 1 Gümüş Yumurta, 38 Bisküvi ve 6 Bilet kazandın!',
+      'Gümüş Yumurtayı boş bir kovan peteğine bırakmayı unutma.',
+    ],
+    objectives: [
+      { id: 'q13_bees', label: '7 Arı Sahibi Ol', type: 'own_bees', required: 7 },
+      { id: 'q13_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 12000 },
+      { id: 'q13_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 12000 },
+      { id: 'q13_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 5000 },
+    ],
+    rewards: { honey: 38000, silverEggs: 1, treats: 38, tickets: 6 },
+  },
+  {
+    id: 'q14',
+    title: 'Örümcek Ağı & Papatyalar',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Spider Field’dan 15.000, Daisy Field’dan 6.000 polen topla; 18 token yakala ve 20.000 bal üret.',
+    introLines: [
+      'Spider Field’ın yoğun çiçekleri ile başlangıçtaki Daisy Field arasında kısa bir tur zamanı!',
+      'İki tarladan polenleri topla, 18 token yakala ve 20.000 bal üret.',
+    ],
+    completionText: 'Çayırlar senden soruluyor!',
+    completionLines: [
+      '46.000 Bal, 1 Kraliyet Jölesi, 42 Bisküvi ve 6 Bilet senin!',
+      'Adım adım doğudaki 10 Arı Kapısı’na yaklaşıyoruz.',
+    ],
+    objectives: [
+      { id: 'q14_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 15000 },
+      { id: 'q14_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 6000 },
+      { id: 'q14_tok', label: 'Token Topla', type: 'collect_tokens', required: 18 },
+      { id: 'q14_h', label: 'Bal Üret', type: 'convert_honey', required: 20000 },
+    ],
+    rewards: { honey: 46000, royalJellies: 1, treats: 42, tickets: 6 },
+  },
+  {
+    id: 'q15',
+    title: 'Sekiz Arı & Kırmızı Dalga',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '8 arıya ulaş! Strawberry Field (5 Arı)’dan 18.000, Red Flower Field (0 Arı)’dan 7.000 polen topla ve 3 mob yen.',
+    introLines: [
+      'Kırmızı çiçek tarlalarımız bugün rekor seviyede polen veriyor!',
+      '8 arıya ulaş, iki kırmızı tarladan polenleri getir ve 3 mobu alt et.',
+    ],
+    completionText: 'Kırmızı polen fırtınası gibi estin!',
+    completionLines: [
+      '55.000 Bal, 45 Bisküvi ve 6 Bilet kazandın!',
+      '2. Pro Shop’taki Reinforced ve Golden ekipmanlar işini çok hızlandıracaktır.',
+    ],
+    objectives: [
+      { id: 'q15_bees', label: '8 Arı Sahibi Ol', type: 'own_bees', required: 8 },
+      { id: 'q15_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 18000 },
+      { id: 'q15_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 7000 },
+      { id: 'q15_bug', label: 'Mob Yen', type: 'defeat_bug', required: 3 },
+    ],
+    rewards: { honey: 55000, treats: 45, tickets: 6 },
+  },
+  {
+    id: 'q16',
+    title: 'Batı Kanyonu Ustalığı',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Spider Field ve Strawberry Field’dan 22.000’er polen toplayıp 32.000 bal üret.',
+    introLines: [
+      '5 Arı Bölgesini tamamen fethettiğini gösterme vakti!',
+      'İki tarladan da 22.000’er polen topla ve 32.000 bal üret.',
+    ],
+    completionText: 'Kanyonu adeta süpürdün!',
+    completionLines: [
+      '65.000 Bal, 2 Kraliyet Jölesi, 50 Bisküvi ve 7 Bilet senin!',
+      '10 Arı Kapısı’na yalnızca 2 arı kaldı!',
+    ],
+    objectives: [
+      { id: 'q16_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 22000 },
+      { id: 'q16_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 22000 },
+      { id: 'q16_h', label: 'Bal Üret', type: 'convert_honey', required: 32000 },
+    ],
+    rewards: { honey: 65000, royalJellies: 2, treats: 50, tickets: 7 },
+  },
+  {
+    id: 'q17',
+    title: 'Dokuz Arının Maratonu',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '9 arıya ulaş, 35.000 toplam polen ve Daisy Field’dan 8.000 polen topla, 22 token yakala, 4 mob yen.',
+    introLines: [
+      '10 Arı Kapısı öncesindeki son büyük hazırlık!',
+      '9 arıya ulaş, Daisy Field’a da uğrayıp toplam 35.000 polen, 22 token ve 4 mob tamamla.',
+    ],
+    completionText: 'Muazzam tempo!',
+    completionLines: [
+      '78.000 Bal, 55 Bisküvi ve 7 Bilet senin!',
+      'Şimdi 10. arını alıp doğudaki büyük kapıyı açalım!',
+    ],
+    objectives: [
+      { id: 'q17_bees', label: '9 Arı Sahibi Ol', type: 'own_bees', required: 9 },
+      { id: 'q17_p', label: 'Toplam Polen Topla', type: 'pollen_total', required: 35000 },
+      { id: 'q17_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 8000 },
+      { id: 'q17_tok', label: 'Token Topla', type: 'collect_tokens', required: 22 },
+      { id: 'q17_bug', label: 'Mob Yen', type: 'defeat_bug', required: 4 },
+    ],
+    rewards: { honey: 78000, treats: 55, tickets: 7 },
+  },
+  {
+    id: 'q18',
+    title: '10 Arı Kapısı’na Giriş',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '10 arıya ulaş! Spider ve Strawberry Field’dan 28.000’er polen toplayıp 50.000 bal üret.',
+    introLines: [
+      'Doğudaki 10 Arı Kapısı’nın ardında Yeşil Leaf Field, Mavi Pine Field ve 3. Advanced Shop seni bekliyor!',
+      '10 arıya ulaş, 5 Arı tarlalarından 28.000’er polen getir ve 50.000 bal üret.',
+    ],
+    completionText: '10 Arı Kapısı açıldı! Doğu Vadisine hoş geldin!',
+    completionLines: [
+      '95.000 Bal, 2 Kraliyet Jölesi, 60 Bisküvi ve 8 Bilet senin!',
+      'Leaf Field’da Lv.5 Larva, Pine Field’da ise Lv.5 Bird var — dikkatli ol!',
+    ],
+    objectives: [
+      { id: 'q18_bees', label: '10 Arı Sahibi Ol', type: 'own_bees', required: 10 },
+      { id: 'q18_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 28000 },
+      { id: 'q18_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 28000 },
+      { id: 'q18_h', label: 'Bal Üret', type: 'convert_honey', required: 50000 },
+    ],
+    rewards: { honey: 95000, royalJellies: 2, treats: 60, tickets: 8 },
+  },
+
+  // 10 Arı Bölgesi + 0 & 5 Arı Tekrarları (Q19 - Q28): 10 -> 15 arı (18'den sonra zorluk artışı!)
+  {
+    id: 'q19',
+    title: 'Yeşil Yaprak & Papatya Esintisi',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Leaf Field’dan 80.000, Daisy Field’dan 25.000 polen topla, 25 token yakala ve 90.000 bal üret.',
+    introLines: [
+      '10 Arı Bölgesine geçtin, artık görevler çok daha ciddi ve bol ödüllü olacak!',
+      'Leaf Field’dan 80.000 ve Daisy Field’dan 25.000 polen topla, 25 token yakala ve 90.000 bal üret.',
+    ],
+    completionText: 'Zorlu yeni etaba harika giriş yaptın!',
+    completionLines: [
+      '180.000 Bal, 80 Bisküvi ve 10 Bilet senin!',
+      'Şimdi çam ormanına çıkma vakti.',
+    ],
+    objectives: [
+      { id: 'q19_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 80000 },
+      { id: 'q19_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 25000 },
+      { id: 'q19_tok', label: 'Token Topla', type: 'collect_tokens', required: 25 },
+      { id: 'q19_h', label: 'Bal Üret', type: 'convert_honey', required: 90000 },
+    ],
+    rewards: { honey: 180000, treats: 80, tickets: 10 },
+  },
+  {
+    id: 'q20',
+    title: 'Çam Ormanı & Örümcek Mağarası',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Pine Field’dan 110.000, Spider Field’dan 45.000 polen topla, 5 mob yen ve 135.000 bal üret.',
+    introLines: [
+      'Pine Field çayırın ilk yoğun Mavi polen tarlasıdır; ama Lv.5 Bird dikkat ister!',
+      'Pine Field’dan 110.000, Spider Field’dan 45.000 polen getir, 5 mob alt et ve 135.000 bal üret.',
+    ],
+    completionText: 'Mavi polenin ferahlığı kovanı sardı!',
+    completionLines: [
+      '250.000 Bal, 2 Kraliyet Jölesi, 95 Bisküvi ve 10 Bilet senin!',
+      '3. Advanced Shop’tan Elite ekipmanları almaya başla!',
+    ],
+    objectives: [
+      { id: 'q20_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 110000 },
+      { id: 'q20_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 45000 },
+      { id: 'q20_bug', label: 'Mob Yen', type: 'defeat_bug', required: 5 },
+      { id: 'q20_h', label: 'Bal Üret', type: 'convert_honey', required: 135000 },
+    ],
+    rewards: { honey: 250000, royalJellies: 2, treats: 95, tickets: 10 },
+  },
+  {
+    id: 'q21',
+    title: 'On Bir Arılı Hasat',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '11 arıya ulaş! Leaf ve Pine Field’dan 140.000’er, Strawberry Field (5 Arı)’dan 65.000 polen topla ve 220.000 bal üret.',
+    introLines: [
+      'Sürünü büyütmeye devam et; Doğu Vadisinin yoğun çiçekleri seni hızla güçlendirecek!',
+      '11 arıya sahip ol, Leaf & Pine tarlalarından 140.000’er, Strawberry’den 65.000 polen topla ve 220.000 bal üret.',
+    ],
+    completionText: 'Sürün büyüdükçe büyük siparişleri eritiyorsun!',
+    completionLines: [
+      '340.000 Bal, 110 Bisküvi ve 11 Bilet senin!',
+      'Arılarına Ayakkabı Dükkanından hızlandırıcı botlar almayı unutma.',
+    ],
+    objectives: [
+      { id: 'q21_bees', label: '11 Arı Sahibi Ol', type: 'own_bees', required: 11 },
+      { id: 'q21_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 140000 },
+      { id: 'q21_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 140000 },
+      { id: 'q21_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 65000 },
+      { id: 'q21_h', label: 'Bal Üret', type: 'convert_honey', required: 220000 },
+    ],
+    rewards: { honey: 340000, treats: 110, tickets: 11 },
+  },
+  {
+    id: 'q22',
+    title: 'Orman Nektarı & Jetonlar',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '180.000 Yeşil ve 180.000 Mavi polen topla, 42 token yakala ve 6 mob yen.',
+    introLines: [
+      'Yeşil ve Mavi polenlerden dev bir yaz şerbeti hazırlıyorum!',
+      '180.000 Yeşil, 180.000 Mavi polen topla, 42 token yakala ve 6 mob yen.',
+    ],
+    completionText: 'Mükemmel şerbet malzemeleri!',
+    completionLines: [
+      '450.000 Bal, 3 Kraliyet Jölesi, 125 Bisküvi ve 12 Bilet senin!',
+      'Bir sonraki görevde seni yeni bir Gümüş Yumurta bekliyor.',
+    ],
+    objectives: [
+      { id: 'q22_g', label: 'Yeşil Polen Topla', type: 'pollen_color', targetKey: 'green', required: 180000 },
+      { id: 'q22_b', label: 'Mavi Polen Topla', type: 'pollen_color', targetKey: 'blue', required: 180000 },
+      { id: 'q22_tok', label: 'Token Topla', type: 'collect_tokens', required: 42 },
+      { id: 'q22_bug', label: 'Mob Yen', type: 'defeat_bug', required: 6 },
+    ],
+    rewards: { honey: 450000, royalJellies: 3, treats: 125, tickets: 12 },
+  },
+  {
+    id: 'q23',
+    title: 'On İki Arı & Gümüş Ödül',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '12 arıya ulaş! Leaf Field’dan 240.000, Red Flower Field (0 Arı)’dan 50.000 polen toplayıp 350.000 bal üret.',
+    introLines: [
+      'Elimdeki son Gümüş Yumurtalardan biri için ter dökmeye hazır mısın?',
+      '12 arıya ulaş, Leaf Field ile Red Flower Field (0 Arı)’dan polenleri topla ve 350.000 bal üret!',
+    ],
+    completionText: 'Gümüş Yumurta senin oldu!',
+    completionLines: [
+      '580.000 Bal, 1 Gümüş Yumurta, 140 Bisküvi ve 12 Bilet kazandın!',
+      '15 Arı Kapısı’na sadece 3 arı kaldı.',
+    ],
+    objectives: [
+      { id: 'q23_bees', label: '12 Arı Sahibi Ol', type: 'own_bees', required: 12 },
+      { id: 'q23_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 240000 },
+      { id: 'q23_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 50000 },
+      { id: 'q23_h', label: 'Bal Üret', type: 'convert_honey', required: 350000 },
+    ],
+    rewards: { honey: 580000, silverEggs: 1, treats: 140, tickets: 12 },
+  },
+  {
+    id: 'q24',
+    title: 'Doğu & Batı Rüzgarları',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Pine Field’dan 300.000, Spider Field’dan 110.000 polen topla; 50 token yakala, 7 mob yen ve 420.000 bal üret.',
+    introLines: [
+      'Pine Field’ın serin rüzgarı ve Spider Field’ın gizemi bugün ağır bir siparişle seni çağırıyor.',
+      'İki tarladan polenleri getir, 50 token yakala, 7 mobu alt et ve 420.000 bal üret.',
+    ],
+    completionText: 'Rüzgar gibi hızlıydın!',
+    completionLines: [
+      '750.000 Bal, 3 Kraliyet Jölesi, 160 Bisküvi ve 13 Bilet senin!',
+      'Süründeki arıları Royal Jelly ile çeşitlendirmeye devam et.',
+    ],
+    objectives: [
+      { id: 'q24_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 300000 },
+      { id: 'q24_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 110000 },
+      { id: 'q24_tok', label: 'Token Topla', type: 'collect_tokens', required: 50 },
+      { id: 'q24_bug', label: 'Mob Yen', type: 'defeat_bug', required: 7 },
+      { id: 'q24_h', label: 'Bal Üret', type: 'convert_honey', required: 420000 },
+    ],
+    rewards: { honey: 750000, royalJellies: 3, treats: 160, tickets: 13 },
+  },
+  {
+    id: 'q25',
+    title: 'Yolun Yarısı: Üç Bölge Turu',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '13 arıya ulaş! Leaf ve Pine Field’dan 360.000’er, Daisy Field’dan 65.000 polen topla ve 600.000 bal üret.',
+    introLines: [
+      '50 görevlik büyük maratonun tam yarısındasın — şimdi gerçek bir hasat zamanı!',
+      '13 arıya sahip ol, Leaf & Pine’dan 360.000’er, Daisy’den 65.000 polen topla ve 600.000 bal üret.',
+    ],
+    completionText: 'Yarı yol zaferi! Üç tarlayı da kusursuz temizledin!',
+    completionLines: [
+      '950.000 Bal, 180 Bisküvi ve 14 Bilet senin!',
+      'Kuzeydeki 15 Arı Kapısı artık çok yakın!',
+    ],
+    objectives: [
+      { id: 'q25_bees', label: '13 Arı Sahibi Ol', type: 'own_bees', required: 13 },
+      { id: 'q25_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 360000 },
+      { id: 'q25_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 360000 },
+      { id: 'q25_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 65000 },
+      { id: 'q25_h', label: 'Bal Üret', type: 'convert_honey', required: 600000 },
+    ],
+    rewards: { honey: 950000, treats: 180, tickets: 14 },
+  },
+  {
+    id: 'q26',
+    title: 'Saf Renk Patlaması',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '450.000 Mavi ve 450.000 Yeşil polen, Strawberry Field (5 Arı)’dan 150.000 polen topla ve 850.000 bal üret.',
+    introLines: [
+      'Renk boost tokenlerini koruyarak polen kazancını zirveye taşıma vakti!',
+      'Mavi, Yeşil ve Çilek tarlasından polenleri toplayıp 850.000 bal üret.',
+    ],
+    completionText: 'Boostların gücünü konuşturmuşsun!',
+    completionLines: [
+      '1.200.000 Bal, 4 Kraliyet Jölesi, 200 Bisküvi ve 15 Bilet senin!',
+      'Milyonluk ödüllere adım adım yaklaştın.',
+    ],
+    objectives: [
+      { id: 'q26_b', label: 'Mavi Polen Topla', type: 'pollen_color', targetKey: 'blue', required: 450000 },
+      { id: 'q26_g', label: 'Yeşil Polen Topla', type: 'pollen_color', targetKey: 'green', required: 450000 },
+      { id: 'q26_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 150000 },
+      { id: 'q26_h', label: 'Bal Üret', type: 'convert_honey', required: 850000 },
+    ],
+    rewards: { honey: 1200000, royalJellies: 4, treats: 200, tickets: 15 },
+  },
+  {
+    id: 'q27',
+    title: 'On Dört Arı Kuşatması',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '14 arıya ulaş! Leaf ve Pine Field’dan 520.000’er, Spider Field’dan 180.000 polen topla ve 8 mob yen.',
+    introLines: [
+      '15 Arı Kapısı öncesindeki son büyük sınav!',
+      '14 arıya ulaş, Leaf, Pine ve Spider tarlalarındaki siparişi tamamlayıp 8 mob alt et.',
+    ],
+    completionText: 'Harika! Son bir arı kaldı!',
+    completionLines: [
+      '1.500.000 Bal, 220 Bisküvi ve 16 Bilet kazandın!',
+      'Bir sonraki görevde Altın Yumurta seni bekliyor!',
+    ],
+    objectives: [
+      { id: 'q27_bees', label: '14 Arı Sahibi Ol', type: 'own_bees', required: 14 },
+      { id: 'q27_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 520000 },
+      { id: 'q27_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 520000 },
+      { id: 'q27_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 180000 },
+      { id: 'q27_bug', label: 'Mob Yen', type: 'defeat_bug', required: 8 },
+    ],
+    rewards: { honey: 1500000, treats: 220, tickets: 16 },
+  },
+  {
+    id: 'q28',
+    title: '15 Arı Kapısı & Altın Ödül',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '15 arıya ulaş! 1.400.000 toplam polen topla, 65 token yakala ve 1.250.000 bal üret.',
+    introLines: [
+      'Kuzey Yaylasındaki 15 Arı Kapısı’nın ardında Lv.7 mobların koruduğu Lavender ve Mushroom Field bulunuyor!',
+      '15 arıya ulaş, 1.400.000 polen topla, 65 token yakala ve 1.250.000 bal üret.',
+    ],
+    completionText: '15 Arı Kapısı açıldı! Altın Yumurta senin!',
+    completionLines: [
+      '1.900.000 Bal, 1 Altın Yumurta, 4 Kraliyet Jölesi, 250 Bisküvi ve 17 Bilet kazandın!',
+      'Lavender ve Mushroom Field’daki 7-8 yoğunluklu devasa çiçeklere hazır ol!',
+    ],
+    objectives: [
+      { id: 'q28_bees', label: '15 Arı Sahibi Ol', type: 'own_bees', required: 15 },
+      { id: 'q28_p', label: 'Toplam Polen Topla', type: 'pollen_total', required: 1400000 },
+      { id: 'q28_tok', label: 'Token Topla', type: 'collect_tokens', required: 65 },
+      { id: 'q28_h', label: 'Bal Üret', type: 'convert_honey', required: 1250000 },
+    ],
+    rewards: { honey: 1900000, goldEggs: 1, royalJellies: 4, treats: 250, tickets: 17 },
+  },
+
+  // 15 Arı Bölgesi + Önceki Bölgeler (Q29 - Q38): 15 -> 20 arı
+  {
+    id: 'q29',
+    title: 'Lavanta Yaylası & Örümcek',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Lavender Field’dan 800.000, Spider Field’dan 250.000 polen toplayıp 1.100.000 bal üret.',
+    introLines: [
+      'Lavender Field %90 Siyah polenle tam bir siyah bal cenneti!',
+      'Lavender Field’dan 800.000 ve Spider Field’dan 250.000 polen topla, 1.100.000 bal üret.',
+    ],
+    completionText: 'Lavanta kokulu siyah balın eşi benzeri yok!',
+    completionLines: [
+      '2.400.000 Bal, 280 Bisküvi ve 18 Bilet senin!',
+      'Sırada 3 adet Lv.7 Ladybug’ın koruduğu Mushroom Field var!',
+    ],
+    objectives: [
+      { id: 'q29_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 800000 },
+      { id: 'q29_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 250000 },
+      { id: 'q29_h', label: 'Bal Üret', type: 'convert_honey', required: 1100000 },
+    ],
+    rewards: { honey: 2400000, treats: 280, tickets: 18 },
+  },
+  {
+    id: 'q30',
+    title: 'Mantar Tarlası & Çilek',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Mushroom Field’dan 950.000, Strawberry Field (5 Arı)’dan 280.000 polen topla, 8 mob yen ve 1.400.000 bal üret.',
+    introLines: [
+      'Mushroom Field’daki dev kırmızı mantar çiçeklerini Lv.7 Ladybug sürüsü koruyor!',
+      'Mushroom Field’dan 950.000, Strawberry Field’dan 280.000 polen topla, 8 mob yen ve 1.400.000 bal üret.',
+    ],
+    completionText: 'Üçlü Ladybug bile seni durduramadı!',
+    completionLines: [
+      '3.000.000 Bal, 5 Kraliyet Jölesi, 310 Bisküvi ve 18 Bilet kazandın!',
+      '3. Advanced Shop’tan Royal Shovel & Royal Bag artık şart!',
+    ],
+    objectives: [
+      { id: 'q30_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 950000 },
+      { id: 'q30_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 280000 },
+      { id: 'q30_bug', label: 'Mob Yen', type: 'defeat_bug', required: 8 },
+      { id: 'q30_h', label: 'Bal Üret', type: 'convert_honey', required: 1400000 },
+    ],
+    rewards: { honey: 3000000, royalJellies: 5, treats: 310, tickets: 18 },
+  },
+  {
+    id: 'q31',
+    title: 'On Altı Arı Gücü',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '16 arıya ulaş! Lavender ve Mushroom Field’dan 1.250.000’er, Pine Field’dan 500.000 polen topla ve 2.200.000 bal üret.',
+    introLines: [
+      '15 Arı Bölgesinde ustalaşırken Pine Field’daki mavi çiçekleri de tazeleyelim.',
+      '16 arıya ulaş, Lavender & Mushroom’dan 1.250.000’er, Pine’dan 500.000 polen getir ve 2.200.000 bal üret.',
+    ],
+    completionText: 'Bu üç tarla adeta parıldıyor!',
+    completionLines: [
+      '3.800.000 Bal, 340 Bisküvi ve 19 Bilet senin!',
+      '20 Arı Kapısı’na 4 arı kaldı.',
+    ],
+    objectives: [
+      { id: 'q31_bees', label: '16 Arı Sahibi Ol', type: 'own_bees', required: 16 },
+      { id: 'q31_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 1250000 },
+      { id: 'q31_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 1250000 },
+      { id: 'q31_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 500000 },
+      { id: 'q31_h', label: 'Bal Üret', type: 'convert_honey', required: 2200000 },
+    ],
+    rewards: { honey: 3800000, treats: 340, tickets: 19 },
+  },
+  {
+    id: 'q32',
+    title: 'Koyu & Kızıl Şölen',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '1.500.000 Siyah ve 1.500.000 Kırmızı polen, Daisy Field’dan 140.000 polen topla ve 75 token yakala.',
+    introLines: [
+      'Siyah ve Kırmızı polenlerin yüksek yoğunlukta toplanma zamanı — emektar Daisy Field’ı da ihmal etmeden!',
+      '1.500.000 Siyah, 1.500.000 Kırmızı, 140.000 Daisy Field poleni topla ve 75 token yakala.',
+    ],
+    completionText: 'Müthiş bir hasat oldu!',
+    completionLines: [
+      '4.700.000 Bal, 6 Kraliyet Jölesi, 380 Bisküvi ve 20 Bilet senin!',
+      'Bir sonraki görevde seni yeni bir Altın Yumurta bekliyor!',
+    ],
+    objectives: [
+      { id: 'q32_bk', label: 'Siyah Polen Topla', type: 'pollen_color', targetKey: 'black', required: 1500000 },
+      { id: 'q32_r', label: 'Kırmızı Polen Topla', type: 'pollen_color', targetKey: 'red', required: 1500000 },
+      { id: 'q32_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 140000 },
+      { id: 'q32_tok', label: 'Token Topla', type: 'collect_tokens', required: 75 },
+    ],
+    rewards: { honey: 4700000, royalJellies: 6, treats: 380, tickets: 20 },
+  },
+  {
+    id: 'q33',
+    title: 'Lavanta & Yaprak İttifakı',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '17 arıya ulaş! Lavender Field’dan 1.900.000, Leaf Field’dan 750.000 polen topla, 10 mob yen ve 2.800.000 bal üret.',
+    introLines: [
+      'Yeni bir Altın Yumurta için sıkı bir mücadeleye hazır mısın?',
+      '17 arıya sahip ol, Lavender ve Leaf Field siparişini tamamla, 10 mob yen ve 2.800.000 bal üret!',
+    ],
+    completionText: 'Altın Yumurta senin oldu!',
+    completionLines: [
+      '5.800.000 Bal, 1 Altın Yumurta, 420 Bisküvi ve 21 Bilet kazandın!',
+      'Arılarına seviye atlatmak için bisküvileri kullanmayı unutma!',
+    ],
+    objectives: [
+      { id: 'q33_bees', label: '17 Arı Sahibi Ol', type: 'own_bees', required: 17 },
+      { id: 'q33_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 1900000 },
+      { id: 'q33_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 750000 },
+      { id: 'q33_bug', label: 'Mob Yen', type: 'defeat_bug', required: 10 },
+      { id: 'q33_h', label: 'Bal Üret', type: 'convert_honey', required: 2800000 },
+    ],
+    rewards: { honey: 5800000, goldEggs: 1, treats: 420, tickets: 21 },
+  },
+  {
+    id: 'q34',
+    title: 'Eski & Yeni Kırmızı Çiçekler',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Mushroom Field’dan 2.300.000, Red Flower Field (0 Arı)’dan 200.000, Pine Field’dan 900.000 polen toplayıp 3.400.000 bal üret.',
+    introLines: [
+      'İlk kırmızı çiçek tarlan olan Red Flower Field (0 Arı)’ya dönüp yeni ekipmanlarının farkını göster!',
+      'Mushroom, Red Flower (0 Arı) ve Pine Field’dan polenleri topla, 3.400.000 bal üret.',
+    ],
+    completionText: 'Eski tarlalar bile ekipmanlarınla şenlendi!',
+    completionLines: [
+      '7.200.000 Bal, 7 Kraliyet Jölesi, 460 Bisküvi ve 22 Bilet senin!',
+      '20 Arı Zirvesine doğru büyük adımlarla ilerliyoruz.',
+    ],
+    objectives: [
+      { id: 'q34_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 2300000 },
+      { id: 'q34_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 200000 },
+      { id: 'q34_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 900000 },
+      { id: 'q34_h', label: 'Bal Üret', type: 'convert_honey', required: 3400000 },
+    ],
+    rewards: { honey: 7200000, royalJellies: 7, treats: 460, tickets: 22 },
+  },
+  {
+    id: 'q35',
+    title: 'On Sekiz Arı Taarruzu',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '18 arıya ulaş! Lavender ve Mushroom Field’dan 2.800.000’er polen topla, 95 token yakala ve 11 mob yen.',
+    introLines: [
+      '15 Arı Bölgesindeki tüm moblara karşı tam taarruz zamanı!',
+      '18 arıya sahip ol, Lavender & Mushroom tarlalarından 2.800.000’er polen topla, 95 token yakala ve 11 mob yen.',
+    ],
+    completionText: 'Arıların durdurulamaz bir orduya dönüştü!',
+    completionLines: [
+      '8.800.000 Bal, 500 Bisküvi ve 23 Bilet senin!',
+      '20 Arı Kapısı’na sadece 2 arı kaldı.',
+    ],
+    objectives: [
+      { id: 'q35_bees', label: '18 Arı Sahibi Ol', type: 'own_bees', required: 18 },
+      { id: 'q35_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 2800000 },
+      { id: 'q35_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 2800000 },
+      { id: 'q35_tok', label: 'Token Topla', type: 'collect_tokens', required: 95 },
+      { id: 'q35_bug', label: 'Mob Yen', type: 'defeat_bug', required: 11 },
+    ],
+    rewards: { honey: 8800000, treats: 500, tickets: 23 },
+  },
+  {
+    id: 'q36',
+    title: 'Kuzeyden Batıya Büyük Sevkiyat',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '6.500.000 toplam polen, Spider Field ve Strawberry Field (5 Arı)’dan 550.000’er polen toplayıp 5.200.000 bal üret.',
+    introLines: [
+      'Tüm çayırı kapsayan devasa bir bal sevkiyatı hazırlıyoruz!',
+      'Spider ve Strawberry tarlalarına tekrar uğra, toplam 6.500.000 polen toplayıp 5.200.000 bal üret.',
+    ],
+    completionText: 'Tüm çayır senin emeğinle dolup taşıyor!',
+    completionLines: [
+      '10.800.000 Bal, 8 Kraliyet Jölesi, 550 Bisküvi ve 24 Bilet senin!',
+      '4. Master Shop için dev birikim yapmaya başlıyorsun!',
+    ],
+    objectives: [
+      { id: 'q36_p', label: 'Toplam Polen Topla', type: 'pollen_total', required: 6500000 },
+      { id: 'q36_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 550000 },
+      { id: 'q36_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 550000 },
+      { id: 'q36_h', label: 'Bal Üret', type: 'convert_honey', required: 5200000 },
+    ],
+    rewards: { honey: 10800000, royalJellies: 8, treats: 550, tickets: 24 },
+  },
+  {
+    id: 'q37',
+    title: 'Zirveye Bir Adım Kala',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '19 arıya ulaş! Lavender ve Mushroom’dan 3.600.000’er, Leaf’ten 1.300.000 polen topla ve 12 mob yen.',
+    introLines: [
+      '20 Arı Kapısı’nın açılmasına sadece 1 arı kaldı!',
+      '19 arıya ulaş, Lavender, Mushroom ve Leaf Field hedeflerini tamamlayıp 12 mob alt et.',
+    ],
+    completionText: 'Zirvenin eşiğindesin!',
+    completionLines: [
+      '13.000.000 Bal, 600 Bisküvi ve 25 Bilet senin!',
+      '20. arını kovana ekle ve Tree ile Ocean Field’a çıkalım!',
+    ],
+    objectives: [
+      { id: 'q37_bees', label: '19 Arı Sahibi Ol', type: 'own_bees', required: 19 },
+      { id: 'q37_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 3600000 },
+      { id: 'q37_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 3600000 },
+      { id: 'q37_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 1300000 },
+      { id: 'q37_bug', label: 'Mob Yen', type: 'defeat_bug', required: 12 },
+    ],
+    rewards: { honey: 13000000, treats: 600, tickets: 25 },
+  },
+  {
+    id: 'q38',
+    title: '20 Arı Kapısı Açılıyor!',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '20 arıya ulaş! 9.500.000 toplam polen topla, 110 token yakala ve 7.500.000 bal üret.',
+    introLines: [
+      'Kuzeydeki 20 Arı Kapısı’nın ardında %100 Yeşil Tree Field, Okyanus kıyısındaki Ocean Field ve 4. Master Shop seni bekliyor!',
+      '20 arıya sahip ol, 9.500.000 polen toplayıp 110 token yakala ve 7.500.000 bal üret!',
+    ],
+    completionText: '20 Arı Kapısı açıldı! Altın Yumurta senin!',
+    completionLines: [
+      '16.000.000 Bal, 1 Altın Yumurta, 10 Kraliyet Jölesi, 650 Bisküvi ve 26 Bilet kazandın!',
+      'Artık Tree Field ve Ocean Field’da dev polenlere hazırsın!',
+    ],
+    objectives: [
+      { id: 'q38_bees', label: '20 Arı Sahibi Ol', type: 'own_bees', required: 20 },
+      { id: 'q38_p', label: 'Toplam Polen Topla', type: 'pollen_total', required: 9500000 },
+      { id: 'q38_tok', label: 'Token Topla', type: 'collect_tokens', required: 110 },
+      { id: 'q38_h', label: 'Bal Üret', type: 'convert_honey', required: 7500000 },
+    ],
+    rewards: { honey: 16000000, goldEggs: 1, royalJellies: 10, treats: 650, tickets: 26 },
+  },
+
+  // 20 Arı Zirvesi (Tree & Ocean) + 25 Arı Bulut Kalesi (Q39 - Q50): 20 -> 25 arı
+  {
+    id: 'q39',
+    title: 'Kadim Ağaç & Başlangıç Kökleri',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Tree Field’dan 4.500.000, Leaf Field’dan 1.600.000, Daisy Field’dan 250.000 polen toplayıp 8.500.000 bal üret.',
+    introLines: [
+      'Zirvedeki Tree Field ile yolculuğa başladığın Daisy Field’ı aynı görevde buluşturalım!',
+      'Tree, Leaf ve Daisy tarlalarından polenleri getir ve 8.500.000 bal üret.',
+    ],
+    completionText: 'Köklerinden zirveye mükemmel bir bağ kurdun!',
+    completionLines: [
+      '19.000.000 Bal, 700 Bisküvi ve 28 Bilet senin!',
+      'Lv.10 Forest Dwarf’u yendiğinde 15 dakikalık +%25 Yeşil & +%20 Tüm Polen bonusu alırsın!',
+    ],
+    objectives: [
+      { id: 'q39_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 4500000 },
+      { id: 'q39_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 1600000 },
+      { id: 'q39_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 250000 },
+      { id: 'q39_h', label: 'Bal Üret', type: 'convert_honey', required: 8500000 },
+    ],
+    rewards: { honey: 19000000, treats: 700, tickets: 28 },
+  },
+  {
+    id: 'q40',
+    title: 'Okyanus Kıyısı Keşfi',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Ocean Field’dan 5.500.000, Pine Field’dan 1.900.000 polen topla, 12 mob yen ve 10.500.000 bal üret.',
+    introLines: [
+      'Doğu zirvesindeki Ocean Field dalgalarıyla parlıyor! Oradaki Fish Beetle bolca Blueberry ve Whiteberry düşürür.',
+      'Ocean Field’dan 5.500.000, Pine Field’dan 1.900.000 polen topla, 12 mob yen ve 10.500.000 bal üret.',
+    ],
+    completionText: 'Okyanus esintisiyle harika bir bal ürettin!',
+    completionLines: [
+      '23.000.000 Bal, 10 Kraliyet Jölesi, 760 Bisküvi ve 29 Bilet kazandın!',
+      '4. Master Shop’taki Celestial ekipmanlar artık elinin altında!',
+    ],
+    objectives: [
+      { id: 'q40_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 5500000 },
+      { id: 'q40_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 1900000 },
+      { id: 'q40_bug', label: 'Mob Yen', type: 'defeat_bug', required: 12 },
+      { id: 'q40_h', label: 'Bal Üret', type: 'convert_honey', required: 10500000 },
+    ],
+    rewards: { honey: 23000000, royalJellies: 10, treats: 760, tickets: 29 },
+  },
+  {
+    id: 'q41',
+    title: 'Yirmi Bir Arı & Çifte Zirve',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '21 arıya ulaş! Tree ve Ocean Field’dan 7.500.000’er, Red Flower Field (0 Arı)’dan 300.000 polen topla ve 125 token yakala.',
+    introLines: [
+      '20 üzeri arı yuvaları artık gerçek bir sabır ve güç sınavı!',
+      '21 arıya ulaş, Tree, Ocean ve Red Flower Field (0 Arı) hedeflerini tamamlayıp 125 token yakala.',
+    ],
+    completionText: '21 arılı sürünle zirveyi sallıyorsun!',
+    completionLines: [
+      '28.000.000 Bal, 820 Bisküvi ve 30 Bilet senin!',
+      'Maske Dükkanındaki elemental maskeler üretimini katlayacaktır.',
+    ],
+    objectives: [
+      { id: 'q41_bees', label: '21 Arı Sahibi Ol', type: 'own_bees', required: 21 },
+      { id: 'q41_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 7500000 },
+      { id: 'q41_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 7500000 },
+      { id: 'q41_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 300000 },
+      { id: 'q41_tok', label: 'Token Topla', type: 'collect_tokens', required: 125 },
+    ],
+    rewards: { honey: 28000000, treats: 820, tickets: 30 },
+  },
+  {
+    id: 'q42',
+    title: 'Zümrüt Orman & Okyanus',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '9.500.000 Yeşil ve 9.500.000 Mavi polen, Spider ve Strawberry Field (5 Arı)’dan 1.000.000’ar polen toplayıp 16.000.000 bal üret.',
+    introLines: [
+      'Eski 5 Arı kanyonuna geri dönüp ne kadar güçlendiğini gösterme vakti!',
+      'Yeşil ve Mavi polen hedeflerinin yanında Spider ve Strawberry’den 1.000.000’ar polen topla, 16.000.000 bal üret.',
+    ],
+    completionText: 'Büyük kanyon da zirve de senin!',
+    completionLines: [
+      '34.000.000 Bal, 12 Kraliyet Jölesi, 900 Bisküvi ve 32 Bilet kazandın!',
+      'Bir sonraki görevde seni Elmas Yumurta bekliyor!',
+    ],
+    objectives: [
+      { id: 'q42_g', label: 'Yeşil Polen Topla', type: 'pollen_color', targetKey: 'green', required: 9500000 },
+      { id: 'q42_b', label: 'Mavi Polen Topla', type: 'pollen_color', targetKey: 'blue', required: 9500000 },
+      { id: 'q42_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 1000000 },
+      { id: 'q42_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 1000000 },
+      { id: 'q42_h', label: 'Bal Üret', type: 'convert_honey', required: 16000000 },
+    ],
+    rewards: { honey: 34000000, royalJellies: 12, treats: 900, tickets: 32 },
+  },
+  {
+    id: 'q43',
+    title: 'Elmas Yumurta Sınavı',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '22 arıya ulaş! Tree’den 11.000.000, Lavender ve Mushroom Field’dan 4.200.000’er polen topla ve 14 mob yen.',
+    introLines: [
+      'Elmas Yumurta çok yüksek Efsanevi ve Mitik arı şansı taşır!',
+      '22 arıya sahip ol, Tree, Lavender ve Mushroom siparişlerini tamamlayıp 14 mob alt et.',
+    ],
+    completionText: 'İlk Elmas Yumurtan hayırlı olsun!',
+    completionLines: [
+      '40.000.000 Bal, 1 Elmas Yumurta, 1.000 Bisküvi ve 34 Bilet kazandın!',
+      '25 Arı Kapısı’na yalnızca 3 arı kaldı!',
+    ],
+    objectives: [
+      { id: 'q43_bees', label: '22 Arı Sahibi Ol', type: 'own_bees', required: 22 },
+      { id: 'q43_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 11000000 },
+      { id: 'q43_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 4200000 },
+      { id: 'q43_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 4200000 },
+      { id: 'q43_bug', label: 'Mob Yen', type: 'defeat_bug', required: 14 },
+    ],
+    rewards: { honey: 40000000, diamondEggs: 1, treats: 1000, tickets: 34 },
+  },
+  {
+    id: 'q44',
+    title: 'Dalgalar & Papatya Çayırı',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Ocean Field’dan 13.500.000, Pine Field’dan 4.800.000, Daisy Field’dan 500.000 polen topla, 145 token yakala ve 22.000.000 bal üret.',
+    introLines: [
+      'Okyanusun mavi dalgalarıyla başlangıç papatyalarını büyük ölçekte harmanlama zamanı!',
+      'Ocean, Pine ve Daisy Field hedeflerini tamamla, 145 token yakala ve 22.000.000 bal üret.',
+    ],
+    completionText: 'Mükemmel bir mavi-beyaz harmoni!',
+    completionLines: [
+      '48.000.000 Bal, 14 Kraliyet Jölesi, 1.150 Bisküvi ve 36 Bilet kazandın!',
+      'Celestial ekipmanları tamamlamaya çok yakınsın.',
+    ],
+    objectives: [
+      { id: 'q44_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 13500000 },
+      { id: 'q44_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 4800000 },
+      { id: 'q44_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 500000 },
+      { id: 'q44_tok', label: 'Token Topla', type: 'collect_tokens', required: 145 },
+      { id: 'q44_h', label: 'Bal Üret', type: 'convert_honey', required: 22000000 },
+    ],
+    rewards: { honey: 48000000, royalJellies: 14, treats: 1150, tickets: 36 },
+  },
+  {
+    id: 'q45',
+    title: 'Yirmi Üç Arı İle Zirve',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '23 arıya ulaş! Tree ve Ocean Field’dan 16.000.000’ar, Mushroom Field’dan 5.500.000 polen topla ve 16 mob yen.',
+    introLines: [
+      'Sürün artık durdurulamaz bir dev ordu!',
+      '23 arıya ulaş, Tree, Ocean ve Mushroom hedeflerini tamamla ve 16 mob yen.',
+    ],
+    completionText: 'Zirve senin kontrolünde!',
+    completionLines: [
+      '56.000.000 Bal, 1.300 Bisküvi ve 38 Bilet senin!',
+      '25 Arı Bulut Kalesine son 2 arı kaldı!',
+    ],
+    objectives: [
+      { id: 'q45_bees', label: '23 Arı Sahibi Ol', type: 'own_bees', required: 23 },
+      { id: 'q45_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 16000000 },
+      { id: 'q45_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 16000000 },
+      { id: 'q45_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 5500000 },
+      { id: 'q45_bug', label: 'Mob Yen', type: 'defeat_bug', required: 16 },
+    ],
+    rewards: { honey: 56000000, treats: 1300, tickets: 38 },
+  },
+  {
+    id: 'q46',
+    title: 'Büyük Çayır Senfonisi',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '36.000.000 toplam polen, Lavender Field’dan 6.500.000, Strawberry Field (5 Arı)’dan 1.800.000 polen toplayıp 30.000.000 bal üret.',
+    introLines: [
+      'Arılarının token senfonisi tüm dağda yankılanıyor!',
+      'Toplam 36.000.000 polen, Lavender & Strawberry siparişleri ve 30.000.000 bal tamamla.',
+    ],
+    completionText: 'Kusursuz bir senfoni!',
+    completionLines: [
+      '66.000.000 Bal, 16 Kraliyet Jölesi, 1.500 Bisküvi ve 40 Bilet senin!',
+      '24. arıya geçip bir Elmas Yumurta daha kazanmaya hazır ol!',
+    ],
+    objectives: [
+      { id: 'q46_p', label: 'Toplam Polen Topla', type: 'pollen_total', required: 36000000 },
+      { id: 'q46_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 6500000 },
+      { id: 'q46_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 1800000 },
+      { id: 'q46_h', label: 'Bal Üret', type: 'convert_honey', required: 30000000 },
+    ],
+    rewards: { honey: 66000000, royalJellies: 16, treats: 1500, tickets: 40 },
+  },
+  {
+    id: 'q47',
+    title: 'Efsanevi Yirmi Dörtlü',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '24 arıya ulaş! Tree ve Ocean’dan 20.000.000’ar, Red Flower Field (0 Arı)’dan 650.000 polen topla ve 175 token yakala.',
+    introLines: [
+      'Bulut Kalesinin eşiğindeki son adımlardayız!',
+      '24 arıya ulaş, Tree, Ocean ve emektar Red Flower Field (0 Arı) hedeflerini tamamla.',
+    ],
+    completionText: 'Bir Elmas Yumurta daha senin oldu!',
+    completionLines: [
+      '78.000.000 Bal, 1 Elmas Yumurta, 1.750 Bisküvi ve 44 Bilet senin!',
+      '25. arıyı ekleyeceğimiz son aşamaya çok az kaldı!',
+    ],
+    objectives: [
+      { id: 'q47_bees', label: '24 Arı Sahibi Ol', type: 'own_bees', required: 24 },
+      { id: 'q47_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 20000000 },
+      { id: 'q47_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 20000000 },
+      { id: 'q47_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 650000 },
+      { id: 'q47_tok', label: 'Token Topla', type: 'collect_tokens', required: 175 },
+    ],
+    rewards: { honey: 78000000, diamondEggs: 1, treats: 1750, tickets: 44 },
+  },
+  {
+    id: 'q48',
+    title: 'İmparatorun Bal Kazanları',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Tree ve Ocean’dan 25.000.000’ar, Leaf Field’dan 5.500.000 polen topla, 18 mob yen ve 42.000.000 bal üret.',
+    introLines: [
+      'Kışlık dev bal kazanlarını ağzına kadar doldurma zamanı!',
+      'Tree, Ocean ve Leaf Field hedeflerini tamamlayıp 18 mob yen ve 42.000.000 bal üret.',
+    ],
+    completionText: 'Kazanlar altın gibi balla taştı!',
+    completionLines: [
+      '92.000.000 Bal, 20 Kraliyet Jölesi, 2.000 Bisküvi ve 48 Bilet senin!',
+      'Şimdi 25 Arı Kapısı’nı açma vakti!',
+    ],
+    objectives: [
+      { id: 'q48_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 25000000 },
+      { id: 'q48_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 25000000 },
+      { id: 'q48_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 5500000 },
+      { id: 'q48_bug', label: 'Mob Yen', type: 'defeat_bug', required: 18 },
+      { id: 'q48_h', label: 'Bal Üret', type: 'convert_honey', required: 42000000 },
+    ],
+    rewards: { honey: 92000000, royalJellies: 20, treats: 2000, tickets: 48 },
+  },
+  {
+    id: 'q49',
+    title: '25 Arı Kapısı Açılıyor!',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '25 arıya ulaş! Tree ve Ocean’dan 30.000.000’ar, Spider Field’dan 2.200.000 polen toplayıp 50.000.000 bal üret!',
+    introLines: [
+      'Gökyüzündeki 25 Arı Kapısı’nın ardında Cloud Field, Cloud Monster ve 5. Wand & Bag Shop seni bekliyor!',
+      '25 arıya ulaş, Tree, Ocean ve Spider siparişlerini tamamlayıp 50.000.000 bal üret!',
+    ],
+    completionText: '25 Arı Kapısı açıldı! Bulut Kalesi senin!',
+    completionLines: [
+      '105.000.000 Bal, 1 Elmas Yumurta, 2.200 Bisküvi ve 55 Bilet senin!',
+      '50. ve son hikaye görevi için Cloud Field’a çıkmaya hazırlan!',
+    ],
+    objectives: [
+      { id: 'q49_bees', label: '25 Arı Sahibi Ol', type: 'own_bees', required: 25 },
+      { id: 'q49_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 30000000 },
+      { id: 'q49_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 30000000 },
+      { id: 'q49_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 2200000 },
+      { id: 'q49_h', label: 'Bal Üret', type: 'convert_honey', required: 50000000 },
+    ],
+    rewards: { honey: 105000000, diamondEggs: 1, treats: 2200, tickets: 55 },
+  },
+  {
+    id: 'q50',
+    title: '50. Görev: Bulut Kalesi Büyük Ustası',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Cloud Field’dan 45.000.000, Tree ve Ocean Field’dan 25.000.000’er polen toplayıp 75.000.000 bal üret!',
+    introLines: [
+      'İşte 50. ve en büyük hikaye görevi! En tepedeki Cloud Field’da tüm ustalığını gösterme vakti.',
+      'Cloud Field’dan 45.000.000, Tree & Ocean Field’dan 25.000.000’er polen toplayıp 75.000.000 bal üret!',
+    ],
+    completionText: '50 görevi tamamladın! Yıldız Bisküvisi, Elmas Yumurta ve 150M Bal senin!',
+    completionLines: [
+      'Sen bu çayırın gördüğü en büyük Arı Ustasısın! 150.000.000 Bal, 1 Elmas Yumurta, 1 Yıldız Bisküvisi, 25 Kraliyet Jölesi ve 80 Bilet senin!',
+      'Bundan sonra dilersen Siyah Ayı’nın sonsuz Usta Görevleriyle kendini sınamaya devam edebilirsin!',
+    ],
+    objectives: [
+      { id: 'q50_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 45000000 },
+      { id: 'q50_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 25000000 },
+      { id: 'q50_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 25000000 },
+      { id: 'q50_h', label: 'Bal Üret', type: 'convert_honey', required: 75000000 },
+    ],
+    rewards: { honey: 150000000, diamondEggs: 1, starTreats: 1, royalJellies: 25, treats: 3000, tickets: 80 },
+  },
+];
+
+export function generateEndlessQuest(questIndex: number): QuestDef {
+  const step = questIndex - QUEST_LINE.length + 1;
+  const scale = Math.pow(1.25, step);
+  const field = FIELD_DEFINITIONS[(step + 6) % FIELD_DEFINITIONS.length];
+  const fieldLabel =
+    field.id === 'daisy_red'
+      ? 'Red Flower Field (0 Arı)'
+      : field.id === 'strawberry'
+        ? 'Strawberry Field (5 Arı)'
+        : field.name;
+  // Scale pollen target proportionally to the field's multiplier so early-zone endless quests stay snappy
+  const fieldFactor = Math.max(0.1, Math.min(1.4, field.pollenMultiplier / 6.5));
+  const fieldPollenReq = Math.round(40_000_000 * fieldFactor * Math.pow(1.22, step));
+  const honeyReq = Math.round(70_000_000 * Math.pow(1.25, step));
+  const bugsReq = 14 + step * 3;
+
+  return {
+    id: `endless_${questIndex}`,
+    title: `Siyah Ayı Usta Görevi #${step}`,
+    giver: 'Siyah Ayı',
+    dialogue: `${fieldLabel} üzerinde dev bir polen dalgası var! Sürünle bu siparişi tamamla ve giderek artan ödüller kazan.`,
+    introLines: [
+      `Usta arıcı, ${fieldLabel} bugün polenle taşıyor!`,
+      `Bu #${step} numaralı özel siparişi tamamlayıp yanıma dön; ödüller her görevde biraz daha büyüyecek.`,
+    ],
+    completionText: 'Harika iş! Bir sonraki Usta Görevi için Siyah Ayı ile tekrar konuş.',
+    completionLines: [
+      `#${step} numaralı usta siparişi kusursuz tamamlandı!`,
+      'Hazır olduğunda benimle tekrar konuş, bir sonraki siparişin ödülü daha da büyük olacak!',
+    ],
+    objectives: [
+      { id: `eq_${step}_f`, label: `${fieldLabel} Poleni`, type: 'pollen_field', targetKey: field.id, required: fieldPollenReq },
+      { id: `eq_${step}_h`, label: 'Bal Üret', type: 'convert_honey', required: honeyReq },
+      { id: `eq_${step}_b`, label: 'Mob Yen', type: 'defeat_bug', required: bugsReq },
+    ],
+    rewards: {
+      honey: Math.round(90_000_000 * scale),
+      royalJellies: 20 + step * 3,
+      treats: 2000 + step * 250,
+      tickets: 50 + step * 5,
+      ...(step % 5 === 0 ? { starTreats: 1 } : {}),
+    },
+  };
+}
+
+export function getQuestAt(index: number): QuestDef {
+  return QUEST_LINE[index] ?? generateEndlessQuest(index);
+}
+
+const RARE_BEES = ['red', 'blue', 'green', 'white', 'bomber'];
+const EPIC_BEES = ['greenbutch', 'dash', 'blax'];
+const LEGENDARY_BEES = ['music', 'attacker', 'vordoculus', 'honey'];
+const MYTHIC_BEES = ['spicey', 'eye', 'wooo', 'dino', 'ice', 'darkness'];
+
+export const ROYAL_JELLY_BEE_IDS: string[] = [
+  ...RARE_BEES,
+  ...EPIC_BEES,
+  ...LEGENDARY_BEES,
+  ...MYTHIC_BEES,
+];
+
+export function isAutoJellyActive(settings?: AutoJellySettings | null): boolean {
+  if (!settings) return false;
+  return Boolean(
+    settings.untilMythic ||
+      settings.untilLegendary ||
+      settings.untilEpic ||
+      (settings.untilBeeType && settings.targetBeeSpeciesId),
+  );
+}
+
+export function matchesAutoJellyCondition(
+  speciesId: string,
+  settings?: AutoJellySettings | null,
+): boolean {
+  if (!settings) return false;
+  const sp = BEE_CATALOG[speciesId];
+  if (!sp) return false;
+  if (settings.untilBeeType && settings.targetBeeSpeciesId === speciesId) return true;
+  if (settings.untilMythic && sp.rarity === 'Mythic') return true;
+  if (settings.untilLegendary && (sp.rarity === 'Legendary' || sp.rarity === 'Mythic')) {
+    return true;
+  }
+  if (
+    settings.untilEpic &&
+    (sp.rarity === 'Epic' || sp.rarity === 'Legendary' || sp.rarity === 'Mythic')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function formatAutoJellySummary(settings?: AutoJellySettings | null): string | null {
+  if (!settings || !isAutoJellyActive(settings)) return null;
+  const parts: string[] = [];
+  if (settings.untilBeeType && settings.targetBeeSpeciesId) {
+    const sp = BEE_CATALOG[settings.targetBeeSpeciesId];
+    parts.push(sp ? sp.name : settings.targetBeeSpeciesId);
+  }
+  if (settings.untilEpic) parts.push('Epic+');
+  if (settings.untilLegendary) parts.push('Legendary+');
+  if (settings.untilMythic) parts.push('Mythic');
+  return parts.join(' / ');
+}
+
+export function rollSpeciesFromEgg(
+  eggType: 'basic' | 'silver' | 'gold' | 'diamond' | 'jelly',
+  excludeSpeciesId?: string,
+  luckMult = 1,
+  starBeeChanceMult = 1,
+): { speciesId: string; gifted: boolean } {
+  const r = Math.random();
+  const starMult = luckMult * starBeeChanceMult;
+  let gifted = Math.random() < 0.04 * starMult;
+
+  const pickDifferent = (pool: string[]): string => {
+    const filtered = excludeSpeciesId ? pool.filter((id) => id !== excludeSpeciesId) : pool;
+    return pick(filtered.length > 0 ? filtered : pool);
+  };
+
+  const finalize = (speciesId: string, isGifted: boolean) => ({
+    speciesId,
+    gifted: BEE_CATALOG[speciesId]?.starTreatRequired ? false : isGifted,
+  });
+
+  if (eggType === 'basic') {
+    return finalize('basic', gifted);
+  }
+  if (eggType === 'silver') {
+    gifted = Math.random() < 0.08 * starMult;
+    const mChance = 0.01 * luckMult;
+    const lChance = 0.09 * luckMult;
+    const eChance = 0.3 * luckMult;
+    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
+    if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+    if (r < mChance + lChance + eChance) return finalize(pickDifferent(EPIC_BEES), gifted);
+    return finalize(pickDifferent(RARE_BEES), gifted);
+  }
+  if (eggType === 'gold') {
+    gifted = Math.random() < 0.14 * starMult;
+    const mChance = 0.04 * luckMult;
+    const lChance = 0.24 * luckMult;
+    const eChance = 0.42 * luckMult;
+    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
+    if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+    if (r < mChance + lChance + eChance) return finalize(pickDifferent(EPIC_BEES), gifted);
+    return finalize(pickDifferent(RARE_BEES), gifted);
+  }
+  if (eggType === 'diamond') {
+    gifted = Math.random() < 0.25 * starMult;
+    const mChance = 0.17 * luckMult;
+    const lChance = 0.58 * luckMult;
+    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
+    if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+    return finalize(pickDifferent(EPIC_BEES), gifted);
+  }
+  // Royal Jelly exact rates: %88 Rare, %9.45 Epic, %2.5 Legendary, %0.05 Mythic, %1 Gifted
+  gifted = Math.random() < 0.01 * starMult;
+  const mChance = 0.0005 * luckMult;
+  const lChance = 0.025 * luckMult;
+  const eChance = 0.0945 * luckMult;
+  if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
+  if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+  if (r < mChance + lChance + eChance) return finalize(pickDifferent(EPIC_BEES), gifted);
+  return finalize(pickDifferent(RARE_BEES), gifted);
+}
+
+function pick<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+export const MAX_BEE_LEVEL = 30;
+
+export function getXpForNextLevel(level: number): number {
+  return Math.floor(100 * Math.pow(2, level - 1));
+}
+
+export const BASIC_EGG_PRICE = 1000;
+export const MAX_BASIC_EGG_PRICE = 1_000_000_000;
+
+export function getEggPrice(boughtCount: number): number {
+  const safeCount = Math.max(0, Math.floor(boughtCount));
+  if (safeCount >= 35) return MAX_BASIC_EGG_PRICE;
+  return Math.min(MAX_BASIC_EGG_PRICE, Math.floor(1000 * Math.pow(1.5, safeCount)));
+}
+
+export function getSingleTreatPrice(boughtCount: number): number {
+  return Math.min(100, Math.floor(10 * Math.pow(1.03, boughtCount)));
+}
+
+export function getBatchTreatPrice(boughtCount: number, qty: number): number {
+  const safeQty = Math.max(0, Math.floor(qty));
+  let total = 0;
+  let i = 0;
+  while (i < safeQty && boughtCount + i < 85) {
+    total += getSingleTreatPrice(boughtCount + i);
+    i++;
+  }
+  if (i < safeQty) {
+    total += (safeQty - i) * 100;
+  }
+  return total;
+}
+
+export function addXpToAllBees(bees: OwnedBee[], xpGain: number): OwnedBee[] {
+  if (!Array.isArray(bees) || bees.length === 0 || xpGain <= 0) return bees;
+  return bees.map((b) => {
+    let level = Math.min(MAX_BEE_LEVEL, Math.max(1, Number(b.level) || 1));
+    if (level >= MAX_BEE_LEVEL) return { ...b, level: MAX_BEE_LEVEL, xp: 0 };
+    let xp = Math.max(0, Number(b.xp) || 0) + xpGain;
+    while (level < MAX_BEE_LEVEL && xp >= getXpForNextLevel(level)) {
+      xp -= getXpForNextLevel(level);
+      level++;
+    }
+    if (level >= MAX_BEE_LEVEL) xp = 0;
+    return { ...b, level, xp };
+  });
+}
+
+export function getJellyPrice(boughtCount: number): number {
+  return Math.min(10_000, Math.floor(250 * Math.pow(1.04, boughtCount)));
+}
+
+export function getBatchJellyPrice(boughtCount: number, qty: number): number {
+  const safeQty = Math.max(0, Math.floor(qty));
+  let total = 0;
+  let i = 0;
+  while (i < safeQty && boughtCount + i < 100) {
+    total += getJellyPrice(boughtCount + i);
+    i++;
+  }
+  if (i < safeQty) {
+    total += (safeQty - i) * 10_000;
+  }
+  return total;
+}
+
+export const EXTRA_SLOT_PRICES: number[] = [
+  15_000_000, // Slot 26
+  30_000_000, // Slot 27
+  45_000_000, // Slot 28
+  63_000_000, // Slot 29
+  79_000_000, // Slot 30
+  103_000_000, // Slot 31
+  125_000_000, // Slot 32
+  133_000_000, // Slot 33
+  145_000_000, // Slot 34
+  164_000_000, // Slot 35
+  200_000_000, // Slot 36
+  243_000_000, // Slot 37
+  278_000_000, // Slot 38
+  303_000_000, // Slot 39
+  356_000_000, // Slot 40
+];
+
+export const MAX_TOTAL_SLOTS = 40;
+
+export function getExtraSlotPrice(unlockedSlots: number): number | null {
+  if (unlockedSlots < 25) return null;
+  const idx = unlockedSlots - 25;
+  if (idx < 0 || idx >= EXTRA_SLOT_PRICES.length) return null;
+  return EXTRA_SLOT_PRICES[idx];
+}
+
+export function getSlotPrice(unlockedSlots: number): number {
+  if (unlockedSlots >= MAX_TOTAL_SLOTS) return Infinity;
+  if (unlockedSlots >= 25) {
+    return getExtraSlotPrice(unlockedSlots) ?? Infinity;
+  }
+  const extra = Math.max(0, unlockedSlots - 1);
+  return Math.floor(1000 * Math.pow(1.15, extra));
+}
+
+export interface ColorBeeQuestDef {
+  step: number; // 1..10
+  targetPollen: number;
+  title: string;
+  dialogue: string;
+  rewardHoney: number;
+  rewardRoyalJelly: number;
+  rewardTickets: number;
+  rewardBerries: number;
+  rewardStarTreat?: number;
+}
+
+export const COLOR_BEE_QUESTS: ColorBeeQuestDef[] = [
+  {
+    step: 1,
+    targetPollen: 50_000_000,
+    title: 'Büyük Renk Uyanışı I',
+    dialogue: 'Seçtiğin kovan renginin saf polenini toplayarak kadim renk uyanışını başlat!',
+    rewardHoney: 50_000_000,
+    rewardRoyalJelly: 25,
+    rewardTickets: 10,
+    rewardBerries: 50,
+  },
+  {
+    step: 2,
+    targetPollen: 100_000_000,
+    title: 'Büyük Renk Uyanışı II',
+    dialogue: 'Kovanının enerjisi renk titreşimleriyle yükseliyor! 100M renk poleni getir.',
+    rewardHoney: 120_000_000,
+    rewardRoyalJelly: 35,
+    rewardTickets: 15,
+    rewardBerries: 75,
+  },
+  {
+    step: 3,
+    targetPollen: 200_000_000,
+    title: 'Büyük Renk Uyanışı III',
+    dialogue: 'Çayırın çiçekleri senin rengine bürünüyor! 200M renk poleni topla.',
+    rewardHoney: 250_000_000,
+    rewardRoyalJelly: 50,
+    rewardTickets: 20,
+    rewardBerries: 100,
+  },
+  {
+    step: 4,
+    targetPollen: 400_000_000,
+    title: 'Büyük Renk Uyanışı IV',
+    dialogue: 'Fırtına yaklaşıyor! Renginin saf gücünü kanıtlamak için 400M polen topla.',
+    rewardHoney: 500_000_000,
+    rewardRoyalJelly: 75,
+    rewardTickets: 25,
+    rewardBerries: 150,
+  },
+  {
+    step: 5,
+    targetPollen: 750_000_000,
+    title: 'Büyük Renk Uyanışı V',
+    dialogue: 'Yarı yolu aştın usta arıcı! 750M renk poleni ile kovanını taçlandır.',
+    rewardHoney: 1_000_000_000,
+    rewardRoyalJelly: 100,
+    rewardTickets: 30,
+    rewardBerries: 200,
+  },
+  {
+    step: 6,
+    targetPollen: 1_250_000_000,
+    title: 'Büyük Renk Uyanışı VI',
+    dialogue: 'Renk auran titreşmeye başlıyor! 1.25 Milyar renk poleni getir.',
+    rewardHoney: 2_000_000_000,
+    rewardRoyalJelly: 150,
+    rewardTickets: 40,
+    rewardBerries: 250,
+  },
+  {
+    step: 7,
+    targetPollen: 2_000_000_000,
+    title: 'Büyük Renk Uyanışı VII',
+    dialogue: 'Çayırın sınırlarını aşıyorsun! 2 Milyar renk poleni topla.',
+    rewardHoney: 3_500_000_000,
+    rewardRoyalJelly: 200,
+    rewardTickets: 50,
+    rewardBerries: 300,
+  },
+  {
+    step: 8,
+    targetPollen: 3_500_000_000,
+    title: 'Büyük Renk Uyanışı VIII',
+    dialogue: 'Saf renk enerjisi damarlarında akıyor! 3.5 Milyar polen getir.',
+    rewardHoney: 5_000_000_000,
+    rewardRoyalJelly: 250,
+    rewardTickets: 60,
+    rewardBerries: 400,
+  },
+  {
+    step: 9,
+    targetPollen: 6_000_000_000,
+    title: 'Büyük Renk Uyanışı IX',
+    dialogue: 'Zirveden önceki son büyük eşik! 6 Milyar renk poleni toplayıp ustalığını mühürle.',
+    rewardHoney: 8_000_000_000,
+    rewardRoyalJelly: 350,
+    rewardTickets: 80,
+    rewardBerries: 500,
+  },
+  {
+    step: 10,
+    targetPollen: 10_000_000_000,
+    title: 'Büyük Renk Uyanışı X (Büyük Final)',
+    dialogue: 'Efsanevi zirve! 10 Milyar renk poleni getir; Renk Kalkanı ve ebedi kovan güçlendirmen açılsın!',
+    rewardHoney: 15_000_000_000,
+    rewardRoyalJelly: 500,
+    rewardTickets: 100,
+    rewardBerries: 1000,
+    rewardStarTreat: 1,
+  },
+];
+
+export const MAX_HIVE_UPGRADE_LEVEL = 200;
+
+export function getHiveUpgradePrice(level: number): number {
+  if (level >= MAX_HIVE_UPGRADE_LEVEL) return Infinity;
+  if (level >= 50) return 1_000_000;
+  return Math.min(1_000_000, Math.floor(1000 * Math.pow(1.145, Math.max(0, level))));
+}
+
+export function getBadgeStat(save: SaveState, statKey: BadgeDef['statKey']): number {
+  if (statKey === 'totalHoneyEarned') return save.totalHoneyEarned ?? 0;
+  return save.stats?.[statKey] ?? 0;
+}
+
+export function computeGlobalBonuses(save: SaveState) {
+  let allPollen = 1;
+  let whitePollen = 1;
+  let redPollen = 1;
+  let bluePollen = 1;
+  let blackPollen = 1;
+  let greenPollen = 1;
+  let convertRate = 1;
+  let convertRateMult = 1;
+  let beeSpeed = 1;
+  let playerSpeed = 1;
+  let flatPlayerSpeed = 0;
+  let capacityMult = 1;
+  let attackBonus = 0;
+  let attackMult = 1;
+  let critChanceBonus = 0;
+  let critDamageBonus = 0;
+  let instantConvert = 0;
+  const colorInstantConvert: Record<PollenColor, number> = {
+    white: 0,
+    red: 0,
+    blue: 0,
+    black: 0,
+    green: 0,
+  };
+  let treatXpMult = 1;
+  let bombPower = 1;
+  let dinoLoveFast = false;
+  let blackBoost15x = false;
+  let luckMult = 1;
+  let starBeeChanceMult = 1;
+  let toolPollenMult = 1;
+
+  // Tool bonus
+  const tool = TOOL_CATALOG.find((t) => t.id === save.toolId);
+  if (tool?.bonuses) {
+    allPollen += tool.bonuses.allPollen ?? 0;
+    redPollen += tool.bonuses.redPollen ?? 0;
+    bluePollen += tool.bonuses.bluePollen ?? 0;
+    greenPollen += tool.bonuses.greenPollen ?? 0;
+    whitePollen += tool.bonuses.whitePollen ?? 0;
+    blackPollen += tool.bonuses.blackPollen ?? 0;
+  }
+
+  // Bag bonus
+  const bag = BAG_CATALOG.find((b) => b.id === save.bagId);
+  if (bag) {
+    if (bag.instantConvert) instantConvert += bag.instantConvert;
+    if (bag.bonuses?.allPollen) allPollen += bag.bonuses.allPollen;
+  }
+
+  // Boots bonus
+  const boots = save.bootsId ? BOOTS_CATALOG.find((b) => b.id === save.bootsId) : undefined;
+  if (boots) {
+    flatPlayerSpeed += boots.speedBonus;
+    allPollen += boots.bonuses.allPollen ?? 0;
+    redPollen += boots.bonuses.redPollen ?? 0;
+    bluePollen += boots.bonuses.bluePollen ?? 0;
+    greenPollen += boots.bonuses.greenPollen ?? 0;
+    whitePollen += boots.bonuses.whitePollen ?? 0;
+    blackPollen += boots.bonuses.blackPollen ?? 0;
+    capacityMult += boots.bonuses.backpack ?? 0;
+  }
+
+  // Gifted Hive Bonuses (unique per species)
+  const giftedSpeciesSeen = new Set<string>();
+  for (const bee of save.bees ?? []) {
+    if (!bee.gifted || giftedSpeciesSeen.has(bee.speciesId)) continue;
+    giftedSpeciesSeen.add(bee.speciesId);
+    const sp = BEE_CATALOG[bee.speciesId];
+    if (!sp) continue;
+    const bonusEntries = sp.secondaryGiftedBonus
+      ? [sp.giftedBonus, sp.secondaryGiftedBonus]
+      : [sp.giftedBonus];
+    for (const bonus of bonusEntries) {
+      const val = bonus.value;
+      switch (bonus.type) {
+        case 'all_pollen':
+          allPollen += val;
+          break;
+        case 'instant_convert':
+          instantConvert += val;
+          break;
+        case 'red_instant_convert':
+          colorInstantConvert.red += val;
+          break;
+        case 'blue_instant_convert':
+          colorInstantConvert.blue += val;
+          break;
+        case 'green_instant_convert':
+          colorInstantConvert.green += val;
+          break;
+        case 'white_instant_convert':
+          colorInstantConvert.white += val;
+          break;
+        case 'black_instant_convert':
+          colorInstantConvert.black += val;
+          break;
+        case 'white_pollen':
+          whitePollen += val;
+          break;
+        case 'red_pollen':
+          redPollen += val;
+          break;
+        case 'blue_pollen':
+          bluePollen += val;
+          break;
+        case 'black_pollen':
+          blackPollen += val;
+          break;
+        case 'green_pollen':
+          greenPollen += val;
+          break;
+        case 'convert_rate':
+          convertRate += val;
+          break;
+        case 'convert_rate_mult':
+          convertRateMult *= val;
+          break;
+        case 'bee_speed':
+          beeSpeed += val;
+          playerSpeed += val;
+          break;
+        case 'attack':
+          attackBonus += val;
+          break;
+        case 'attack_mult':
+          attackMult += val;
+          break;
+        case 'crit_chance':
+          critChanceBonus += val;
+          break;
+        case 'crit_damage':
+          critDamageBonus += val;
+          break;
+        case 'treat_xp':
+          treatXpMult += val;
+          break;
+        case 'bomb_power':
+          bombPower += val;
+          break;
+        case 'dino_love_cd':
+          dinoLoveFast = true;
+          break;
+        case 'capacity':
+          capacityMult += val;
+          break;
+        case 'black_boost_upgrade':
+          blackBoost15x = true;
+          break;
+      }
+    }
+  }
+
+  // Badges Bonus
+  for (const badge of BADGES) {
+    const stat = getBadgeStat(save, badge.statKey);
+    let tierCount = 0;
+    for (const threshold of badge.tiers) {
+      if (stat >= threshold) tierCount++;
+    }
+    const b = tierCount * badge.bonusPerTier;
+    if (badge.bonusType === 'pollen') allPollen += b;
+    else if (badge.bonusType === 'capacity') capacityMult += b;
+    else if (badge.bonusType === 'convert') convertRate += b;
+    else if (badge.bonusType === 'attack') attackMult += b;
+  }
+
+  // Equipped Mask Multipliers
+  const mask = save.maskId ? MASK_CATALOG.find((m) => m.id === save.maskId) : undefined;
+  if (mask) {
+    if (mask.bonuses.allPollen) allPollen *= mask.bonuses.allPollen;
+    if (mask.bonuses.redPollen) redPollen *= mask.bonuses.redPollen;
+    if (mask.bonuses.bluePollen) bluePollen *= mask.bonuses.bluePollen;
+    if (mask.bonuses.blackPollen) blackPollen *= mask.bonuses.blackPollen;
+    if (mask.bonuses.whitePollen) whitePollen *= mask.bonuses.whitePollen;
+    if (mask.bonuses.greenPollen) greenPollen *= mask.bonuses.greenPollen;
+    if (mask.bonuses.capacityMult) capacityMult *= mask.bonuses.capacityMult;
+    if (mask.bonuses.damageMult) attackMult *= mask.bonuses.damageMult;
+    if (mask.bonuses.walkSpeedMult) playerSpeed *= mask.bonuses.walkSpeedMult;
+  }
+
+  // Selected Hive Color (+50% matching color pollen + unique hive perk)
+  if (save.hiveColor === 'blue') {
+    bluePollen *= 1.5;
+    capacityMult *= 1.2;
+  } else if (save.hiveColor === 'red') {
+    redPollen *= 1.5;
+    attackMult *= 1.3;
+  } else if (save.hiveColor === 'green') {
+    greenPollen *= 1.5;
+    luckMult *= 1.15;
+  } else if (save.hiveColor === 'white') {
+    whitePollen *= 1.5;
+    instantConvert += 0.1;
+  } else if (save.hiveColor === 'black') {
+    blackPollen *= 1.5;
+    toolPollenMult *= 1.2;
+  }
+
+  // Hive Upgrade (+10% Convert Rate per level)
+  const hiveUpgradeLvl = Math.max(0, Math.floor(save.hiveUpgradeLevel ?? 0));
+  if (hiveUpgradeLvl > 0) {
+    convertRate += hiveUpgradeLvl * 0.1;
+  }
+
+  // Front-worn Pouch (+1.5x Bag Capacity)
+  if (save.hasFrontPouch) {
+    capacityMult *= 1.5;
+  }
+
+  // Color Bee Endgame Hive Boosts (Permanently unlocked after finishing all 10 Color Bee quests)
+  if (save.colorBeeCompleted && save.colorBeeChosenColor) {
+    if (save.colorBeeChosenColor === 'blue') {
+      bluePollen *= 1.25;
+      capacityMult *= 1.25;
+    } else if (save.colorBeeChosenColor === 'red') {
+      redPollen *= 1.35;
+      attackMult *= 1.15;
+    } else if (save.colorBeeChosenColor === 'black') {
+      blackPollen *= 1.45;
+      instantConvert += 0.1;
+    } else if (save.colorBeeChosenColor === 'green') {
+      greenPollen *= 1.4;
+      starBeeChanceMult *= 1.5;
+    } else if (save.colorBeeChosenColor === 'white') {
+      whitePollen *= 1.77;
+    }
+  }
+
+  convertRate *= convertRateMult;
+
+  return {
+    allPollen,
+    whitePollen,
+    redPollen,
+    bluePollen,
+    blackPollen,
+    greenPollen,
+    convertRate,
+    beeSpeed,
+    playerSpeed,
+    flatPlayerSpeed,
+    capacityMult,
+    attackBonus,
+    attackMult,
+    critChanceBonus,
+    critDamageBonus,
+    instantConvert,
+    colorInstantConvert,
+    treatXpMult,
+    bombPower,
+    dinoLoveFast,
+    blackBoost15x,
+    luckMult,
+    starBeeChanceMult,
+    toolPollenMult,
+  };
+}
+
+export function getEffectiveBagCapacity(save: SaveState): number {
+  const base = BAG_CATALOG.find((b) => b.id === save.bagId)?.capacity ?? 200;
+  const { capacityMult } = computeGlobalBonuses(save);
+  return Math.round(base * capacityMult);
+}
+
+export const INITIAL_SAVE_STATE: SaveState = {
+  honey: 50,
+  totalHoneyEarned: 50,
+  pollen: { white: 0, red: 0, blue: 0, black: 0, green: 0 },
+  toolId: 'starter_shovel',
+  bagId: 'starter_bag',
+  bootsId: null,
+  maskId: null,
+  ownedTools: ['starter_shovel'],
+  ownedBags: ['starter_bag'],
+  ownedBoots: [],
+  ownedMasks: [],
+  unlockedSlots: 25,
+  bees: [
+    {
+      uid: 'bee_starter_1',
+      slotIndex: 0,
+      speciesId: 'basic',
+      level: 1,
+      xp: 0,
+      gifted: false,
+    },
+  ],
+  inventory: {
+    basicEggs: 0,
+    silverEggs: 0,
+    goldEggs: 0,
+    diamondEggs: 0,
+    royalJellies: 0,
+    treats: 5,
+    starTreats: 0,
+    tickets: 0,
+    redberries: 0,
+    blueberries: 0,
+    blackberries: 0,
+    whiteberries: 0,
+    greenberries: 0,
+    redPotions: 0,
+    bluePotions: 0,
+    blackPotions: 0,
+    whitePotions: 0,
+    greenPotions: 0,
+    superPotions: 0,
+    instantConverters: 0,
+  },
+  eggsBoughtCount: 0,
+  jelliesBoughtCount: 0,
+  treatsBoughtCount: 0,
+  questIndex: 0,
+  questAccepted: false,
+  questProgress: {},
+  completedQuestIds: [],
+  hiveUpgradeLevel: 0,
+  highlandQuestAccepted: false,
+  highlandQuestCompleted: false,
+  highlandQuestProgress: {},
+  hasFrontPouch: false,
+  autoJelly: DEFAULT_AUTO_JELLY_SETTINGS,
+  autoConverter: false,
+  hiveColor: null,
+  colorBeeChosenColor: null,
+  colorBeeQuestStep: 0,
+  colorBeeProgress: 0,
+  colorBeeCompleted: false,
+  stats: {
+    totalPollenCollected: 0,
+    bugsDefeated: 0,
+    tokensCollected: 0,
+  },
+};
+
+export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined): SaveState {
+  if (!parsed || typeof parsed !== 'object') return INITIAL_SAVE_STATE;
+  const validTool = TOOL_CATALOG.some((t) => t.id === parsed.toolId)
+    ? parsed.toolId!
+    : INITIAL_SAVE_STATE.toolId;
+  const validBag = BAG_CATALOG.some((b) => b.id === parsed.bagId)
+    ? parsed.bagId!
+    : INITIAL_SAVE_STATE.bagId;
+  const validBoots =
+    typeof parsed.bootsId === 'string' && BOOTS_CATALOG.some((b) => b.id === parsed.bootsId)
+      ? parsed.bootsId
+      : null;
+  const rawInv = { ...INITIAL_SAVE_STATE.inventory, ...(parsed.inventory ?? {}) } as Record<string, unknown>;
+  const safeNum = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
+
+  return {
+    ...INITIAL_SAVE_STATE,
+    ...parsed,
+    honey: Math.max(0, Number(parsed.honey) || 0),
+    totalHoneyEarned: Math.max(0, Number(parsed.totalHoneyEarned) || 0),
+    toolId: validTool,
+    bagId: validBag,
+    bootsId: validBoots,
+    treatsBoughtCount: safeNum(parsed.treatsBoughtCount),
+    pollen: {
+      white: Math.max(0, Number(parsed.pollen?.white) || 0),
+      red: Math.max(0, Number(parsed.pollen?.red) || 0),
+      blue: Math.max(0, Number(parsed.pollen?.blue) || 0),
+      black: Math.max(0, Number(parsed.pollen?.black) || 0),
+      green: Math.max(0, Number(parsed.pollen?.green) || 0),
+    },
+    inventory: {
+      basicEggs: safeNum(rawInv.basicEggs),
+      silverEggs: safeNum(rawInv.silverEggs),
+      goldEggs: safeNum(rawInv.goldEggs),
+      diamondEggs: safeNum(rawInv.diamondEggs),
+      royalJellies: safeNum(rawInv.royalJellies),
+      treats: safeNum(rawInv.treats),
+      starTreats: safeNum(rawInv.starTreats),
+      tickets: safeNum(rawInv.tickets),
+      redberries: safeNum(rawInv.redberries),
+      blueberries: safeNum(rawInv.blueberries),
+      blackberries: safeNum(rawInv.blackberries),
+      whiteberries: safeNum(rawInv.whiteberries),
+      greenberries: safeNum(rawInv.greenberries),
+      redPotions: safeNum(rawInv.redPotions),
+      bluePotions: safeNum(rawInv.bluePotions),
+      blackPotions: safeNum(rawInv.blackPotions),
+      whitePotions: safeNum(rawInv.whitePotions),
+      greenPotions: safeNum(rawInv.greenPotions),
+      superPotions: safeNum(rawInv.superPotions),
+      instantConverters: safeNum(rawInv.instantConverters),
+    },
+    stats: { ...INITIAL_SAVE_STATE.stats, ...(parsed.stats ?? {}) },
+    bees:
+      Array.isArray(parsed.bees) && parsed.bees.length > 0
+        ? parsed.bees.map((b, idx) => ({
+            ...b,
+            uid: typeof b.uid === 'string' && b.uid.length > 0 ? b.uid : `bee_loaded_${idx}_${Date.now()}`,
+            slotIndex: Number.isFinite(Number(b.slotIndex)) ? Math.max(0, Math.floor(Number(b.slotIndex))) : idx,
+            speciesId: BEE_CATALOG[b.speciesId] ? b.speciesId : 'basic',
+            level: Number.isFinite(Number(b.level))
+              ? Math.min(MAX_BEE_LEVEL, Math.max(1, Math.floor(Number(b.level))))
+              : 1,
+            xp:
+              (Number.isFinite(Number(b.level)) ? Math.floor(Number(b.level)) : 1) >= MAX_BEE_LEVEL
+                ? 0
+                : Number.isFinite(Number(b.xp))
+                  ? Math.max(0, Math.floor(Number(b.xp)))
+                  : 0,
+            gifted: Boolean(b.gifted),
+          }))
+        : INITIAL_SAVE_STATE.bees,
+    ownedTools: Array.isArray(parsed.ownedTools) ? parsed.ownedTools : INITIAL_SAVE_STATE.ownedTools,
+    ownedBags: Array.isArray(parsed.ownedBags) ? parsed.ownedBags : INITIAL_SAVE_STATE.ownedBags,
+    ownedBoots: Array.isArray(parsed.ownedBoots)
+      ? parsed.ownedBoots.filter((id) => BOOTS_CATALOG.some((b) => b.id === id))
+      : INITIAL_SAVE_STATE.ownedBoots,
+    ownedMasks: Array.isArray(parsed.ownedMasks) ? parsed.ownedMasks : INITIAL_SAVE_STATE.ownedMasks,
+    maskId:
+      typeof parsed.maskId === 'string' && MASK_CATALOG.some((m) => m.id === parsed.maskId)
+        ? parsed.maskId
+        : null,
+    unlockedSlots: Math.min(MAX_TOTAL_SLOTS, Math.max(25, Number(parsed.unlockedSlots) || 25)),
+    questAccepted:
+      typeof parsed.questAccepted === 'boolean'
+        ? parsed.questAccepted
+        : Object.keys(parsed.questProgress ?? {}).length > 0,
+    questProgress: parsed.questProgress ?? {},
+    completedQuestIds: Array.isArray(parsed.completedQuestIds) ? parsed.completedQuestIds : [],
+    hiveUpgradeLevel: safeNum(parsed.hiveUpgradeLevel),
+    highlandQuestAccepted: Boolean(parsed.highlandQuestAccepted),
+    highlandQuestCompleted: Boolean(parsed.highlandQuestCompleted),
+    highlandQuestProgress: parsed.highlandQuestProgress ?? {},
+    hasFrontPouch: Boolean(parsed.hasFrontPouch),
+    autoJelly: {
+      untilMythic: Boolean(parsed.autoJelly?.untilMythic),
+      untilLegendary: Boolean(parsed.autoJelly?.untilLegendary),
+      untilEpic: Boolean(parsed.autoJelly?.untilEpic),
+      untilBeeType: Boolean(parsed.autoJelly?.untilBeeType),
+      targetBeeSpeciesId:
+        typeof parsed.autoJelly?.targetBeeSpeciesId === 'string' &&
+        ROYAL_JELLY_BEE_IDS.includes(parsed.autoJelly.targetBeeSpeciesId)
+          ? parsed.autoJelly.targetBeeSpeciesId
+          : DEFAULT_AUTO_JELLY_SETTINGS.targetBeeSpeciesId,
+    },
+    autoConverter: Boolean(parsed.autoConverter),
+    hiveColor:
+      typeof parsed.hiveColor === 'string' &&
+      HIVE_COLOR_CATALOG.some((c) => c.id === parsed.hiveColor)
+        ? parsed.hiveColor
+        : null,
+    colorBeeChosenColor:
+      typeof parsed.colorBeeChosenColor === 'string' &&
+      HIVE_COLOR_CATALOG.some((c) => c.id === parsed.colorBeeChosenColor)
+        ? parsed.colorBeeChosenColor
+        : null,
+    colorBeeQuestStep: safeNum(parsed.colorBeeQuestStep),
+    colorBeeProgress: Math.max(0, Number(parsed.colorBeeProgress) || 0),
+    colorBeeCompleted: Boolean(parsed.colorBeeCompleted),
+  };
+}
