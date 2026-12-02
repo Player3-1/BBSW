@@ -222,7 +222,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   nearby,
   converting,
   buffs,
-  bugStatus,
   playerHp,
   playerMaxHp,
   popups,
@@ -343,20 +342,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       ))}
 
       {/* Top BSS-Authentic Cartoon HUD Header */}
-      <header className="pointer-events-none relative flex flex-wrap items-start justify-between gap-2 px-2.5 pt-2.5">
+      <header className="pointer-events-none relative flex flex-wrap items-start justify-between gap-1.5 sm:gap-2 px-2 sm:px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] sm:pt-2.5">
         {/* Top-Left: Chunky Cartoon Wood Dock */}
         <nav
           aria-label="Oyun Menüsü"
-          className="pointer-events-auto relative z-20 flex w-full sm:w-auto flex-wrap items-center justify-center sm:justify-start gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1.5"
+          className="pointer-events-auto relative z-20 flex w-full sm:w-auto flex-wrap items-center justify-center sm:justify-start gap-0.5 sm:gap-1 rounded-xl sm:rounded-2xl border-2 sm:border-[3px] border-[#14100c] bss-wood-frame p-1 sm:p-1.5"
         >
           <button
             type="button"
             onClick={onOpenMenu}
             title="Ana Menü [ESC]"
             aria-label="Ana Menü"
-            className="bss-gloss flex h-9 items-center gap-1.5 rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#6b543c] to-[#433323] px-2.5 font-display text-xs font-bold text-[#ffe259] bss-cartoon-stroke-sm hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition-all shrink-0"
+            className="bss-gloss flex h-7 sm:h-9 items-center gap-1 rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#6b543c] to-[#433323] px-2 sm:px-2.5 font-display text-xs font-bold text-[#ffe259] bss-cartoon-stroke-sm hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition-all shrink-0"
           >
-            <span>🏠</span>
+            <span className="text-sm sm:text-base leading-none">🏠</span>
             <span className="hidden sm:inline">Menü</span>
           </button>
 
@@ -365,14 +364,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => onOpenModal(activeModal === 'hive' ? null : 'hive')}
             title={`Arılarım (Sürüm Listesi) [K] (${save.bees.length}/${save.unlockedSlots})`}
             aria-label="Arılarım"
-            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss relative flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-sm sm:text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               activeModal === 'hive'
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
             }`}
           >
             <span>🐝</span>
-            <span className="absolute -bottom-1 -right-1 rounded-md border border-[#14100c] bg-[#fff5dc] px-1 font-mono-num text-[9px] font-extrabold text-[#2b1603] leading-tight shadow">
+            <span className="absolute -bottom-1 -right-1 rounded border border-[#14100c] bg-[#fff5dc] px-0.5 sm:px-1 font-mono-num text-[8px] sm:text-[9px] font-extrabold text-[#2b1603] leading-tight shadow">
               {save.bees.length}
             </span>
           </button>
@@ -382,7 +381,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => onOpenModal(activeModal === 'items' ? null : 'items')}
             title="Eşyalar & Envanter"
             aria-label="Eşyalar"
-            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-sm sm:text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               activeModal === 'items'
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
@@ -396,7 +395,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => onOpenModal(activeModal === 'quests' ? null : 'quests')}
             title="Görev Defteri [G]"
             aria-label="Görevler"
-            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss relative flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-sm sm:text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               activeModal === 'quests'
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : questReadyToClaim
@@ -409,7 +408,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <span>📜</span>
             {(questReadyToClaim || !questAccepted) && (
               <span
-                className={`absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-[1.5px] border-[#14100c] text-[10px] font-extrabold leading-none shadow ${
+                className={`absolute -top-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full border-[1.5px] border-[#14100c] text-[9px] sm:text-[10px] font-extrabold leading-none shadow ${
                   questReadyToClaim ? 'bg-emerald-300 text-[#052e16]' : 'bg-[#ffe259] text-[#2b1603]'
                 }`}
               >
@@ -423,7 +422,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => onOpenModal(activeModal === 'badges' ? null : 'badges')}
             title="Arıcı Rozetleri"
             aria-label="Rozetler"
-            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-sm sm:text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               activeModal === 'badges'
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
@@ -437,7 +436,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => onOpenModal(activeModal === 'settings' ? null : 'settings')}
             title="Ayarlar & Otomasyon"
             aria-label="Ayarlar"
-            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss relative flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-sm sm:text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               activeModal === 'settings'
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
@@ -445,10 +444,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           >
             <span>⚙️</span>
             {save.autoConverter && (
-              <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#14100c] bg-cyan-400" />
+              <span className="absolute -top-1 -right-1 h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full border border-[#14100c] bg-cyan-400" />
             )}
             {isAutoJellyActive(save.autoJelly) && (
-              <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#14100c] bg-purple-400" />
+              <span className="absolute -bottom-1 -right-1 h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full border border-[#14100c] bg-purple-400" />
             )}
           </button>
 
@@ -457,7 +456,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={onToggleAutoDig}
             title={autoDig ? 'Oto-Kaz: Açık' : 'Oto-Kaz: Kapalı'}
             aria-label="Oto-Kaz"
-            className={`bss-gloss relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss relative flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-sm sm:text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               autoDig
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
@@ -465,7 +464,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           >
             <span>⛏️</span>
             {autoDig && (
-              <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#14100c] bg-emerald-400" />
+              <span className="absolute -bottom-1 -right-1 h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full border border-[#14100c] bg-emerald-400" />
             )}
           </button>
 
@@ -478,7 +477,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             }}
             title="Sıfırla / Kovana Dön"
             aria-label="Sıfırla"
-            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-sm sm:text-lg leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               showResetMenu
                 ? 'bg-gradient-to-b from-sky-300 to-sky-500'
                 : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
@@ -492,7 +491,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={onToggleMute}
             title={muted ? 'Sesi Aç' : 'Sesi Kapat'}
             aria-label={muted ? 'Sesi Aç' : 'Sesi Kapat'}
-            className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#54412f] to-[#36281c] text-base leading-none hover:brightness-110 active:translate-y-0.5 active:border-b-2 shrink-0"
+            className="bss-gloss flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#54412f] to-[#36281c] text-xs sm:text-base leading-none hover:brightness-110 active:translate-y-0.5 active:border-b-2 shrink-0"
           >
             <span>{muted ? '🔇' : '🔊'}</span>
           </button>
@@ -502,7 +501,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => setShowTouchControls((v) => !v)}
             title={showTouchControls ? 'Dokunmatik Kontrolleri Gizle' : 'Dokunmatik Kontrolleri Göster'}
             aria-label="Dokunmatik Kontroller"
-            className={`bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] text-base leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
+            className={`bss-gloss flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] text-xs sm:text-base leading-none transition-all active:translate-y-0.5 active:border-b-2 shrink-0 ${
               showTouchControls
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
@@ -519,7 +518,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             }}
             title="Kontroller"
             aria-label="Kontroller"
-            className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#54412f] to-[#36281c] text-base leading-none hover:brightness-110 active:translate-y-0.5 active:border-b-2 shrink-0"
+            className="bss-gloss flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#54412f] to-[#36281c] text-xs sm:text-base leading-none hover:brightness-110 active:translate-y-0.5 active:border-b-2 shrink-0"
           >
             <span>❓</span>
           </button>
@@ -598,27 +597,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </nav>
 
         {/* Top-Center: Glossy BSS Bal (Honey), Çanta (Bag) & Can (HP) Meters */}
-        <div className="pointer-events-auto order-last w-full flex flex-col items-center gap-1.5 2xl:order-none 2xl:w-auto 2xl:absolute 2xl:left-1/2 2xl:-translate-x-1/2 2xl:top-2.5">
-          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+        <div className="pointer-events-auto order-last w-full flex flex-col items-center gap-1 sm:gap-1.5 2xl:order-none 2xl:w-auto 2xl:absolute 2xl:left-1/2 2xl:-translate-x-1/2 2xl:top-2.5">
+          <div className="flex w-full max-w-[96vw] flex-wrap items-center justify-center gap-1 sm:w-auto sm:max-w-none sm:gap-2">
             {/* Honey Counter Plaque */}
-            <div className="bss-gloss flex items-center justify-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] via-[#fbbf24] to-[#d97706] px-3 sm:px-4 py-1 sm:py-1.5 shadow-[0_4px_0_#14100c]">
-              <span className="text-base sm:text-lg leading-none drop-shadow-[0_1px_0_rgba(0,0,0,0.35)]" aria-hidden="true">
+            <div className="bss-gloss flex items-center justify-center gap-1 sm:gap-2 rounded-xl sm:rounded-2xl border-2 sm:border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] via-[#fbbf24] to-[#d97706] px-2 sm:px-4 py-0.5 sm:py-1.5 shadow-[0_3px_0_#14100c] sm:shadow-[0_4px_0_#14100c]">
+              <span className="text-sm sm:text-lg leading-none drop-shadow-[0_1px_0_rgba(0,0,0,0.35)]" aria-hidden="true">
                 🍯
               </span>
-              <div className="flex items-baseline justify-center gap-1 whitespace-nowrap text-center">
-                <span className="font-display text-[11px] sm:text-xs font-bold text-[#3d1e04]">Bal:</span>
-                <span className="font-mono-num text-xs sm:text-[15px] font-extrabold text-white bss-cartoon-stroke-sm">
+              <div className="flex items-baseline justify-center gap-0.5 sm:gap-1 whitespace-nowrap text-center">
+                <span className="font-display text-[10px] sm:text-xs font-bold text-[#3d1e04]">Bal:</span>
+                <span className="font-mono-num text-[11px] sm:text-[15px] font-extrabold text-white bss-cartoon-stroke-sm">
                   {fmtNum(save.honey)}
                 </span>
               </div>
             </div>
 
             {/* Bag / Pollen Capacity Bar */}
-            <div className="flex items-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[180px] sm:min-w-[245px]">
-              <span className="ml-1 text-sm sm:text-base leading-none shrink-0" aria-hidden="true">
+            <div className="flex flex-1 min-w-[136px] max-w-[205px] sm:flex-none sm:max-w-none sm:min-w-[245px] items-center gap-1 sm:gap-2 rounded-xl sm:rounded-2xl border-2 sm:border-[3px] border-[#14100c] bss-wood-frame p-0.5 sm:p-1">
+              <span className="ml-0.5 sm:ml-1 text-xs sm:text-base leading-none shrink-0" aria-hidden="true">
                 🎒
               </span>
-              <div className="relative h-5 sm:h-6 flex-1 overflow-hidden rounded-xl border-2 border-[#14100c] bg-[#160f0a] shadow-inner">
+              <div className="relative h-[18px] sm:h-6 flex-1 overflow-hidden rounded-lg sm:rounded-xl border border-[#14100c] sm:border-2 bg-[#160f0a] shadow-inner">
                 <div
                   className={`bss-gloss h-full transition-all duration-150 ${
                     isFull
@@ -629,7 +628,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   }`}
                   style={{ width: `${pollenPct}%` }}
                 />
-                <div className="absolute inset-0 flex items-center justify-center gap-1.5 px-2 text-center text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
+                <div className="absolute inset-0 flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 text-center text-[9.5px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
                   <span>{isFull ? 'DOLU!' : converting ? 'Bal...' : 'Çanta'}</span>
                   <span className="opacity-75">·</span>
                   <span className="font-mono-num">
@@ -640,11 +639,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {/* Player Health Bar */}
-            <div className="flex items-center gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[124px] sm:min-w-[152px]">
-              <span className="ml-1 text-xs sm:text-sm leading-none shrink-0" aria-hidden="true">
+            <div className="flex min-w-[92px] sm:min-w-[152px] items-center gap-1 rounded-xl sm:rounded-2xl border-2 sm:border-[3px] border-[#14100c] bss-wood-frame p-0.5 sm:p-1">
+              <span className="ml-0.5 sm:ml-1 text-[11px] sm:text-sm leading-none shrink-0" aria-hidden="true">
                 ❤️
               </span>
-              <div className="relative h-5 sm:h-6 flex-1 overflow-hidden rounded-xl border-2 border-[#14100c] bg-[#160f0a] shadow-inner">
+              <div className="relative h-[18px] sm:h-6 flex-1 overflow-hidden rounded-lg sm:rounded-xl border border-[#14100c] sm:border-2 bg-[#160f0a] shadow-inner">
                 <div
                   className={`bss-gloss h-full transition-all duration-150 ${
                     playerHp <= playerMaxHp * 0.3
@@ -653,7 +652,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   }`}
                   style={{ width: `${Math.max(0, Math.min(100, (playerHp / Math.max(1, playerMaxHp)) * 100))}%` }}
                 />
-                <div className="absolute inset-0 flex items-center justify-center gap-1 px-2 text-center text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
+                <div className="absolute inset-0 flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-center text-[9.5px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
                   <span>Can</span>
                   <span className="opacity-75">·</span>
                   <span className="font-mono-num">
@@ -664,39 +663,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           </div>
 
-          {/* Current Field & Bug Status Cartoon Wooden Signboards */}
+          {/* Current Field Cartoon Wooden Signboard */}
           {currentField && (
-            <div className="pointer-events-none rounded-2xl border-[3px] border-[#14100c] bss-wood-frame px-4 py-1 text-center">
-              <div className="font-display text-xs sm:text-sm font-bold text-[#ffe259] bss-cartoon-stroke-sm">
+            <div className="pointer-events-none rounded-xl sm:rounded-2xl border-2 sm:border-[3px] border-[#14100c] bss-wood-frame px-3 sm:px-4 py-0.5 sm:py-1 text-center max-w-[92vw]">
+              <div className="font-display text-[11px] sm:text-sm font-bold text-[#ffe259] bss-cartoon-stroke-sm truncate">
                 {currentField.name}
               </div>
-              <div className="text-[10px] sm:text-[11px] font-bold text-amber-100/90">
+              <div className="text-[9.5px] sm:text-[11px] font-bold text-amber-100/90 truncate">
                 {currentField.subtitle}
-              </div>
-            </div>
-          )}
-
-          {bugStatus && (
-            <div className="pointer-events-none w-72 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame px-3.5 py-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-display font-bold text-rose-300 bss-cartoon-stroke-sm truncate">
-                  Lv.{bugStatus.level} {bugStatus.name}
-                  {bugStatus.totalCount > 1 ? ` (${bugStatus.aliveCount}/${bugStatus.totalCount})` : ''}
-                  <span className="ml-1.5 text-[10px] text-[#ffe259]">⚔{bugStatus.damage}</span>
-                </span>
-                <span className="font-mono-num font-extrabold text-white shrink-0">
-                  {bugStatus.alive
-                    ? `${fmtNum(bugStatus.hp)}/${fmtNum(bugStatus.maxHp)}`
-                    : fmtCountdown(bugStatus.respawnIn)}
-                </span>
-              </div>
-              <div className="mt-1 h-3 w-full overflow-hidden rounded-lg border-2 border-[#14100c] bg-[#160f0a]">
-                <div
-                  className="bss-gloss h-full bg-gradient-to-b from-rose-400 to-rose-600 transition-all duration-150"
-                  style={{
-                    width: `${bugStatus.alive ? (bugStatus.hp / bugStatus.maxHp) * 100 : 0}%`,
-                  }}
-                />
               </div>
             </div>
           )}
@@ -721,8 +695,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           ? Math.max(1, Math.ceil(Math.max(0, hoveredBuff.expiresAt - performance.now()) / 1000))
           : 0;
         return (
-          <div className="pointer-events-auto relative mt-2 ml-2.5 inline-flex flex-col items-start gap-1.5 max-w-[360px]">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="pointer-events-auto relative mt-1 sm:mt-2 ml-2 sm:ml-2.5 inline-flex flex-col items-start gap-1 sm:gap-1.5 max-w-[240px] sm:max-w-[360px]">
+            <div className="flex flex-wrap gap-1 sm:gap-1.5">
               {buffs.map((b) => {
                 const totalMs = getBuffDurationMs(b.id);
                 const msLeft = Math.max(0, b.expiresAt - performance.now());
@@ -736,7 +710,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     onMouseEnter={() => setHoveredBuffId(b.id)}
                     onMouseLeave={() => setHoveredBuffId((cur) => (cur === b.id ? null : cur))}
                     title={`${b.label} (x${b.stacks}/${b.maxStacks}) — ${info.effect}`}
-                    className={`bss-gloss relative h-12 w-12 cursor-help overflow-hidden rounded-xl border-[3px] bss-card-wood transition ${
+                    className={`bss-gloss relative h-9 w-9 sm:h-12 sm:w-12 cursor-help overflow-hidden rounded-lg sm:rounded-xl border-2 sm:border-[3px] bss-card-wood transition ${
                       hoveredBuffId === b.id ? 'border-[#ffe259] scale-105' : 'border-[#14100c]'
                     }`}
                   >
@@ -748,14 +722,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       className="relative z-10 flex h-full w-full flex-col items-center justify-center leading-none"
                       style={{ color: b.color }}
                     >
-                      <span className="text-base font-extrabold bss-cartoon-stroke-sm">
+                      <span className="text-xs sm:text-base font-extrabold bss-cartoon-stroke-sm">
                         {getBuffSymbol(b.id)}
                       </span>
-                      <span className="mt-0.5 text-[9px] font-extrabold text-white bss-cartoon-stroke-sm">
+                      <span className="mt-0.5 text-[8px] sm:text-[9px] font-extrabold text-white bss-cartoon-stroke-sm">
                         {timeLabel}
                       </span>
                     </div>
-                    <span className="absolute right-1 top-0.5 z-10 font-mono-num text-[10px] font-extrabold text-[#ffe259] bss-cartoon-stroke-sm">
+                    <span className="absolute right-0.5 sm:right-1 top-0.5 z-10 font-mono-num text-[8px] sm:text-[10px] font-extrabold text-[#ffe259] bss-cartoon-stroke-sm">
                       x{b.stacks}
                     </span>
                   </div>
@@ -1023,8 +997,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* BSS-Style Contextual Interact Button */}
       {nearby && (
         <div
-          className={`pointer-events-auto fixed left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 max-w-[94vw] ${
-            showTouchControls ? 'bottom-44 sm:bottom-48 md:bottom-6' : 'bottom-5'
+          className={`pointer-events-auto fixed left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-[94vw] ${
+            showTouchControls ? 'bottom-36 sm:bottom-44 md:bottom-6' : 'bottom-5'
           }`}
         >
           <button
@@ -1099,8 +1073,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {lootLogs.length > 0 && (
         <div
           aria-live="polite"
-          className={`pointer-events-none fixed left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex max-w-[270px] sm:max-w-[310px] flex-col items-start gap-1.5 ${
-            showTouchControls ? 'bottom-44 sm:bottom-48' : 'bottom-4'
+          className={`pointer-events-none fixed left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex max-w-[240px] sm:max-w-[310px] flex-col items-start gap-1.5 ${
+            showTouchControls ? 'bottom-36 sm:bottom-44' : 'bottom-4'
           }`}
         >
           {lootLogs.map((entry) => (
@@ -1154,29 +1128,29 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               if (joyPointerIdRef.current !== e.pointerId) return;
               resetJoystick();
             }}
-            className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-20 flex h-32 w-32 sm:h-36 sm:w-36 touch-none select-none items-center justify-center rounded-full border-[3.5px] border-[#14100c] bg-[#2a1d14]/80 shadow-[0_6px_0_#14100c,inset_0_2px_10px_rgba(0,0,0,0.65)]"
+            className="pointer-events-auto fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex h-28 w-28 sm:h-36 sm:w-36 touch-none select-none items-center justify-center rounded-full border-[3.5px] border-[#14100c] bg-[#2a1d14]/80 shadow-[0_6px_0_#14100c,inset_0_2px_10px_rgba(0,0,0,0.65)]"
             aria-label="Hareket Kumandası"
           >
-            <span className="pointer-events-none absolute top-1.5 text-[10px] font-extrabold text-amber-200/45">▲</span>
-            <span className="pointer-events-none absolute bottom-1.5 text-[10px] font-extrabold text-amber-200/45">▼</span>
-            <span className="pointer-events-none absolute left-2 text-[10px] font-extrabold text-amber-200/45">◀</span>
-            <span className="pointer-events-none absolute right-2 text-[10px] font-extrabold text-amber-200/45">▶</span>
-            <div className="pointer-events-none h-16 w-16 rounded-full border-2 border-dashed border-amber-300/30 bg-black/20" />
+            <span className="pointer-events-none absolute top-1.5 text-[9px] sm:text-[10px] font-extrabold text-amber-200/45">▲</span>
+            <span className="pointer-events-none absolute bottom-1.5 text-[9px] sm:text-[10px] font-extrabold text-amber-200/45">▼</span>
+            <span className="pointer-events-none absolute left-2 text-[9px] sm:text-[10px] font-extrabold text-amber-200/45">◀</span>
+            <span className="pointer-events-none absolute right-2 text-[9px] sm:text-[10px] font-extrabold text-amber-200/45">▶</span>
+            <div className="pointer-events-none h-14 w-14 sm:h-16 sm:w-16 rounded-full border-2 border-dashed border-amber-300/30 bg-black/20" />
             <div
-              className={`bss-gloss pointer-events-none absolute h-13 w-13 sm:h-14 sm:w-14 rounded-full border-[3px] border-[#14100c] shadow-[0_3px_0_#14100c] transition-transform duration-75 ${
+              className={`bss-gloss pointer-events-none absolute h-12 w-12 sm:h-14 sm:w-14 rounded-full border-[3px] border-[#14100c] shadow-[0_3px_0_#14100c] transition-transform duration-75 ${
                 joyKnob.x !== 0 || joyKnob.y !== 0
                   ? 'bg-gradient-to-b from-[#fff07c] to-[#f59e0b]'
                   : 'bg-gradient-to-b from-[#ffe259] to-[#d97706]'
               }`}
               style={{
-                transform: `translate(${joyKnob.x * 42}px, ${joyKnob.y * 42}px)`,
+                transform: `translate(${joyKnob.x * 36}px, ${joyKnob.y * 36}px)`,
               }}
             />
           </div>
 
           {/* Right Action Pad: Quick Auto-Dig, Zoom -/+, Jump & Hold-to-Collect */}
-          <div className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-20 flex flex-col items-end gap-2 touch-none select-none">
-            <div className="flex items-center gap-1.5">
+          <div className="pointer-events-auto fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-[max(0.75rem,env(safe-area-inset-right))] z-20 flex flex-col items-end gap-1.5 sm:gap-2 touch-none select-none">
+            <div className="flex items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -1187,7 +1161,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   onToggleAutoDig();
                 }}
                 aria-label="Oto-Kaz Aç/Kapat"
-                className={`bss-gloss flex h-9 items-center gap-1 rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] px-2.5 font-display text-[11px] font-bold shadow active:translate-y-0.5 active:border-b-2 transition ${
+                className={`bss-gloss flex h-8 sm:h-9 items-center gap-1 rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] px-2 sm:px-2.5 font-display text-[10.5px] sm:text-[11px] font-bold shadow active:translate-y-0.5 active:border-b-2 transition ${
                   autoDig
                     ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white bss-cartoon-stroke-sm'
                     : 'bg-[#3a2a1d] text-amber-100'
@@ -1204,7 +1178,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   onZoomDelta(-0.15);
                 }}
                 aria-label="Uzaklaştır"
-                className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
+                className="bss-gloss flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-sm sm:text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
               >
                 −
               </button>
@@ -1216,13 +1190,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   onZoomDelta(0.15);
                 }}
                 aria-label="Yakınlaştır"
-                className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
+                className="bss-gloss flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-sm sm:text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
               >
                 +
               </button>
             </div>
 
-            <div className="flex items-end gap-2.5">
+            <div className="flex items-end gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -1231,10 +1205,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   onTouchJump();
                 }}
                 aria-label="Zıpla"
-                className="bss-gloss flex h-14 w-14 sm:h-16 sm:w-16 flex-col items-center justify-center rounded-full border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-sky-400 to-sky-600 font-display text-white bss-cartoon-stroke-sm shadow-[0_4px_0_#14100c] active:translate-y-0.5 active:border-b-[3px] leading-none"
+                className="bss-gloss flex h-12 w-12 sm:h-16 sm:w-16 flex-col items-center justify-center rounded-full border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-sky-400 to-sky-600 font-display text-white bss-cartoon-stroke-sm shadow-[0_4px_0_#14100c] active:translate-y-0.5 active:border-b-[3px] leading-none"
               >
-                <span className="text-base sm:text-lg">🦘</span>
-                <span className="mt-0.5 text-[10px] font-bold">Zıpla</span>
+                <span className="text-sm sm:text-lg">🦘</span>
+                <span className="mt-0.5 text-[9.5px] sm:text-[10px] font-bold">Zıpla</span>
               </button>
 
               <button
@@ -1269,14 +1243,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   onTouchSwing(false);
                 }}
                 aria-label="Polen Topla (Basılı Tut)"
-                className={`bss-gloss flex h-[4.5rem] w-[4.5rem] sm:h-20 sm:w-20 flex-col items-center justify-center rounded-full border-[3.5px] border-[#14100c] font-display text-[#2b1603] leading-none transition-all ${
+                className={`bss-gloss flex h-16 w-16 sm:h-20 sm:w-20 flex-col items-center justify-center rounded-full border-[3.5px] border-[#14100c] font-display text-[#2b1603] leading-none transition-all ${
                   touchSwinging
                     ? 'translate-y-0.5 border-b-[3px] bg-gradient-to-b from-[#fff07c] to-[#ea580c] shadow-[0_2px_0_#14100c] brightness-110'
                     : 'border-b-[6px] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] shadow-[0_5px_0_#14100c]'
                 }`}
               >
-                <span className="text-xl sm:text-2xl">⛏️</span>
-                <span className="mt-0.5 text-[11px] sm:text-xs font-bold">Topla</span>
+                <span className="text-lg sm:text-2xl">⛏️</span>
+                <span className="mt-0.5 text-[10px] sm:text-xs font-bold">Topla</span>
               </button>
             </div>
           </div>

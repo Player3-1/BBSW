@@ -4234,9 +4234,20 @@ export class BeeSwarm2DEngine {
       ctx.restore();
     }
 
-    // 8. Bugs
+    // 8. Bugs & Respawn Spawn-Point Countdowns
     for (const bug of this.bugs) {
-      if (!bug.alive) continue;
+      if (!bug.alive) {
+        if (
+          bug.respawnTimer > 0 &&
+          bug.homeX >= minX - 3 &&
+          bug.homeX <= maxX + 3 &&
+          bug.homeZ >= minZ - 3 &&
+          bug.homeZ <= maxZ + 3
+        ) {
+          this.drawBugRespawnMarker(ctx, bug);
+        }
+        continue;
+      }
       if (bug.x < minX - 3 || bug.x > maxX + 3 || bug.z < minZ - 3 || bug.z > maxZ + 3) continue;
       this.drawBug(ctx, bug);
     }
@@ -5468,6 +5479,46 @@ export class BeeSwarm2DEngine {
 
     ctx.fillStyle = locked ? '#94a3b8' : '#fef3c7';
     ctx.fillText(tag, 0, 1.78);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  private drawBugRespawnMarker(ctx: CanvasRenderingContext2D, bug: Bug2D) {
+    const sec = Math.max(1, Math.ceil(bug.respawnTimer));
+    const countdown =
+      sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}sn`;
+
+    ctx.save();
+    ctx.translate(bug.homeX, bug.homeZ);
+
+    // Subtle spawn ring
+    ctx.fillStyle = 'rgba(20, 14, 9, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.56, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 0.06;
+    ctx.setLineDash([0.16, 0.14]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.56, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Small compact spawn timer tag
+    ctx.fillStyle = 'rgba(20, 14, 9, 0.8)';
+    ctx.strokeStyle = '#14100c';
+    ctx.lineWidth = 0.05;
+    ctx.beginPath();
+    ctx.roundRect(-0.74, -0.21, 1.48, 0.42, 0.14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 0.23px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`⏳ ${countdown}`, 0, 0.01);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
   }
