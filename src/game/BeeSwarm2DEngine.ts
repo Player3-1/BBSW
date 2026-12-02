@@ -311,6 +311,7 @@ export class BeeSwarm2DEngine {
   private toolSwingCount = 0;
   private autoDig = false;
   private mouseDown = false;
+  private touchSwing = false;
   private hasMouseAim = false;
   private mouseScreenX = 0;
   private mouseScreenY = 0;
@@ -1613,6 +1614,9 @@ export class BeeSwarm2DEngine {
 
   public resetCharacterToHive() {
     this.mouseDown = false;
+    this.touchSwing = false;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
     this.isConverting = false;
     this.playerAngle = -Math.PI / 2;
     this.teleportTo(0, 3.0);
@@ -1725,6 +1729,13 @@ export class BeeSwarm2DEngine {
   public setTouchControls(moveX: number, moveZ: number) {
     this.touchMoveX = moveX;
     this.touchMoveZ = moveZ;
+  }
+
+  public setTouchSwing(active: boolean) {
+    this.touchSwing = active;
+    if (active) {
+      this.trySwingTool(false);
+    }
   }
 
   public triggerJump() {
@@ -2287,10 +2298,21 @@ export class BeeSwarm2DEngine {
       resizeObserver.observe(this.container);
     }
 
+    const onBlur = () => {
+      this.keys.clear();
+      this.activePointers.clear();
+      this.pinchBaseDist = 0;
+      this.mouseDown = false;
+      this.touchSwing = false;
+      this.touchMoveX = 0;
+      this.touchMoveZ = 0;
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('orientationchange', this.handleResize);
+    window.addEventListener('blur', onBlur);
     this.canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -2303,6 +2325,7 @@ export class BeeSwarm2DEngine {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', this.handleResize);
       window.removeEventListener('orientationchange', this.handleResize);
+      window.removeEventListener('blur', onBlur);
       this.canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
@@ -2527,7 +2550,7 @@ export class BeeSwarm2DEngine {
     const curField = this.getCurrentField();
     if (this.mouseDown) {
       this.trySwingTool(true);
-    } else if (this.keys.has('f') || (this.autoDig && curField && !this.isConverting)) {
+    } else if (this.touchSwing || this.keys.has('f') || (this.autoDig && curField && !this.isConverting)) {
       this.trySwingTool(false);
     }
 
@@ -3031,6 +3054,7 @@ export class BeeSwarm2DEngine {
             this.playerHitFlash = 0;
             this.playerRegenDelay = 0;
             this.mouseDown = false;
+            this.touchSwing = false;
             this.isConverting = false;
             for (const b of this.bugs) {
               b.aggro = false;

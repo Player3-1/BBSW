@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActiveBuff,
   BugStatus,
@@ -53,6 +53,7 @@ interface GameHUDProps {
   onOpenModal: (modal: MenuModalType | null) => void;
   onToggleMute: () => void;
   onTouchMove: (x: number, z: number) => void;
+  onTouchSwing: (active: boolean) => void;
   onTouchJump: () => void;
   onZoomDelta: (delta: number) => void;
   onUpgradeHive: () => void;
@@ -238,6 +239,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenModal,
   onToggleMute,
   onTouchMove,
+  onTouchSwing,
   onTouchJump,
   onZoomDelta,
   onUpgradeHive,
@@ -257,8 +259,38 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     );
   });
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [touchSwinging, setTouchSwinging] = useState(false);
   const joyRef = useRef<HTMLDivElement | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
+  const swingPointerIdRef = useRef<number | null>(null);
+  const onTouchMoveRef = useRef(onTouchMove);
+  const onTouchSwingRef = useRef(onTouchSwing);
+  onTouchMoveRef.current = onTouchMove;
+  onTouchSwingRef.current = onTouchSwing;
+
+  useEffect(() => {
+    if (!showTouchControls || activeModal !== null) {
+      joyPointerIdRef.current = null;
+      swingPointerIdRef.current = null;
+      setJoyKnob({ x: 0, y: 0 });
+      setTouchSwinging(false);
+      onTouchMoveRef.current(0, 0);
+      onTouchSwingRef.current(false);
+    }
+  }, [showTouchControls, activeModal]);
+
+  useEffect(() => {
+    const clearTouch = () => {
+      joyPointerIdRef.current = null;
+      swingPointerIdRef.current = null;
+      setJoyKnob({ x: 0, y: 0 });
+      setTouchSwinging(false);
+      onTouchMoveRef.current(0, 0);
+      onTouchSwingRef.current(false);
+    };
+    window.addEventListener('blur', clearTouch);
+    return () => window.removeEventListener('blur', clearTouch);
+  }, []);
 
   const updateJoystick = (clientX: number, clientY: number) => {
     const el = joyRef.current;
@@ -315,7 +347,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         {/* Top-Left: Chunky Cartoon Wood Dock */}
         <nav
           aria-label="Oyun Menüsü"
-          className="pointer-events-auto relative z-20 flex flex-wrap items-center gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1.5"
+          className="pointer-events-auto relative z-20 flex w-full sm:w-auto flex-wrap items-center justify-center sm:justify-start gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1.5"
         >
           <button
             type="button"
@@ -566,14 +598,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </nav>
 
         {/* Top-Center: Glossy BSS Bal (Honey), Çanta (Bag) & Can (HP) Meters */}
-        <div className="pointer-events-auto flex flex-1 min-w-[260px] flex-col items-center gap-1.5">
+        <div className="pointer-events-auto order-last w-full flex flex-col items-center gap-1.5 2xl:order-none 2xl:w-auto 2xl:absolute 2xl:left-1/2 2xl:-translate-x-1/2 2xl:top-2.5">
           <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
             {/* Honey Counter Plaque */}
-            <div className="bss-gloss flex items-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] via-[#fbbf24] to-[#d97706] px-2.5 sm:px-3.5 py-1 sm:py-1.5 shadow-[0_4px_0_#14100c]">
+            <div className="bss-gloss flex items-center justify-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] via-[#fbbf24] to-[#d97706] px-3 sm:px-4 py-1 sm:py-1.5 shadow-[0_4px_0_#14100c]">
               <span className="text-base sm:text-lg leading-none drop-shadow-[0_1px_0_rgba(0,0,0,0.35)]" aria-hidden="true">
                 🍯
               </span>
-              <div className="flex items-baseline gap-1 whitespace-nowrap">
+              <div className="flex items-baseline justify-center gap-1 whitespace-nowrap text-center">
                 <span className="font-display text-[11px] sm:text-xs font-bold text-[#3d1e04]">Bal:</span>
                 <span className="font-mono-num text-xs sm:text-[15px] font-extrabold text-white bss-cartoon-stroke-sm">
                   {fmtNum(save.honey)}
@@ -582,7 +614,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {/* Bag / Pollen Capacity Bar */}
-            <div className="flex items-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[168px] sm:min-w-[235px]">
+            <div className="flex items-center gap-1.5 sm:gap-2 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[180px] sm:min-w-[245px]">
               <span className="ml-1 text-sm sm:text-base leading-none shrink-0" aria-hidden="true">
                 🎒
               </span>
@@ -597,8 +629,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   }`}
                   style={{ width: `${pollenPct}%` }}
                 />
-                <div className="absolute inset-0 flex items-center justify-between gap-1.5 px-2 text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
+                <div className="absolute inset-0 flex items-center justify-center gap-1.5 px-2 text-center text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
                   <span>{isFull ? 'DOLU!' : converting ? 'Bal...' : 'Çanta'}</span>
+                  <span className="opacity-75">·</span>
                   <span className="font-mono-num">
                     {fmtNum(totalPollen)} / {fmtNum(capacity)}
                   </span>
@@ -607,7 +640,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {/* Player Health Bar */}
-            <div className="flex items-center gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[116px] sm:min-w-[144px]">
+            <div className="flex items-center gap-1 rounded-2xl border-[3px] border-[#14100c] bss-wood-frame p-1 min-w-[124px] sm:min-w-[152px]">
               <span className="ml-1 text-xs sm:text-sm leading-none shrink-0" aria-hidden="true">
                 ❤️
               </span>
@@ -620,8 +653,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   }`}
                   style={{ width: `${Math.max(0, Math.min(100, (playerHp / Math.max(1, playerMaxHp)) * 100))}%` }}
                 />
-                <div className="absolute inset-0 flex items-center justify-between gap-1 px-2 text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
+                <div className="absolute inset-0 flex items-center justify-center gap-1 px-2 text-center text-[10px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
                   <span>Can</span>
+                  <span className="opacity-75">·</span>
                   <span className="font-mono-num">
                     {playerHp}/{playerMaxHp}
                   </span>
@@ -753,7 +787,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* Right-Side Authentic BSS Parchment Quest Card(s) */}
       {!questsPanelOpen ? (
-        <div className="pointer-events-auto fixed right-3 top-16 hidden lg:flex">
+        <div className="pointer-events-auto fixed right-3 top-28 2xl:top-16 hidden lg:flex">
           <button
             type="button"
             onClick={() => setQuestsPanelOpen(true)}
@@ -770,7 +804,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </button>
         </div>
       ) : (
-      <div className="pointer-events-auto fixed right-3 top-16 hidden w-72 flex-col gap-2.5 lg:flex">
+      <div className="pointer-events-auto fixed right-3 top-28 2xl:top-16 hidden w-72 flex-col gap-2.5 lg:flex">
         <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bss-parchment text-[#2b1908]">
           <div className="bss-gloss flex items-center justify-between gap-1.5 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3 py-1.5">
             <span className="font-display text-xs font-bold text-[#2b1603] truncate">
@@ -990,7 +1024,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {nearby && (
         <div
           className={`pointer-events-auto fixed left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 max-w-[94vw] ${
-            showTouchControls ? 'bottom-36 md:bottom-5' : 'bottom-5'
+            showTouchControls ? 'bottom-44 sm:bottom-48 md:bottom-6' : 'bottom-5'
           }`}
         >
           <button
@@ -1065,8 +1099,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {lootLogs.length > 0 && (
         <div
           aria-live="polite"
-          className={`pointer-events-none fixed left-3 z-20 flex max-w-[290px] sm:max-w-[310px] flex-col items-start gap-1.5 ${
-            showTouchControls ? 'bottom-36' : 'bottom-4'
+          className={`pointer-events-none fixed left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex max-w-[270px] sm:max-w-[310px] flex-col items-start gap-1.5 ${
+            showTouchControls ? 'bottom-44 sm:bottom-48' : 'bottom-4'
           }`}
         >
           {lootLogs.map((entry) => (
@@ -1103,34 +1137,72 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             }}
             onPointerMove={(e) => {
               if (joyPointerIdRef.current !== e.pointerId) return;
+              e.stopPropagation();
               updateJoystick(e.clientX, e.clientY);
             }}
             onPointerUp={(e) => {
               if (joyPointerIdRef.current !== e.pointerId) return;
+              e.stopPropagation();
               resetJoystick();
             }}
             onPointerCancel={(e) => {
               if (joyPointerIdRef.current !== e.pointerId) return;
+              e.stopPropagation();
               resetJoystick();
             }}
-            className="pointer-events-auto fixed bottom-4 left-4 z-20 flex h-28 w-28 sm:h-32 sm:w-32 touch-none items-center justify-center rounded-full border-[3.5px] border-[#14100c] bg-[#2a1d14]/75 shadow-[0_5px_0_#14100c,inset_0_2px_8px_rgba(0,0,0,0.6)]"
+            onLostPointerCapture={(e) => {
+              if (joyPointerIdRef.current !== e.pointerId) return;
+              resetJoystick();
+            }}
+            className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-20 flex h-32 w-32 sm:h-36 sm:w-36 touch-none select-none items-center justify-center rounded-full border-[3.5px] border-[#14100c] bg-[#2a1d14]/80 shadow-[0_6px_0_#14100c,inset_0_2px_10px_rgba(0,0,0,0.65)]"
             aria-label="Hareket Kumandası"
           >
-            <div className="pointer-events-none h-16 w-16 rounded-full border-2 border-dashed border-amber-300/25" />
+            <span className="pointer-events-none absolute top-1.5 text-[10px] font-extrabold text-amber-200/45">▲</span>
+            <span className="pointer-events-none absolute bottom-1.5 text-[10px] font-extrabold text-amber-200/45">▼</span>
+            <span className="pointer-events-none absolute left-2 text-[10px] font-extrabold text-amber-200/45">◀</span>
+            <span className="pointer-events-none absolute right-2 text-[10px] font-extrabold text-amber-200/45">▶</span>
+            <div className="pointer-events-none h-16 w-16 rounded-full border-2 border-dashed border-amber-300/30 bg-black/20" />
             <div
-              className="bss-gloss pointer-events-none absolute h-12 w-12 sm:h-14 sm:w-14 rounded-full border-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#d97706] shadow-[0_3px_0_#14100c]"
+              className={`bss-gloss pointer-events-none absolute h-13 w-13 sm:h-14 sm:w-14 rounded-full border-[3px] border-[#14100c] shadow-[0_3px_0_#14100c] transition-transform duration-75 ${
+                joyKnob.x !== 0 || joyKnob.y !== 0
+                  ? 'bg-gradient-to-b from-[#fff07c] to-[#f59e0b]'
+                  : 'bg-gradient-to-b from-[#ffe259] to-[#d97706]'
+              }`}
               style={{
-                transform: `translate(${joyKnob.x * 36}px, ${joyKnob.y * 36}px)`,
+                transform: `translate(${joyKnob.x * 42}px, ${joyKnob.y * 42}px)`,
               }}
             />
           </div>
 
-          {/* Right Action Pad: Zoom +/- , Jump & Collect */}
-          <div className="pointer-events-auto fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2 touch-none">
+          {/* Right Action Pad: Quick Auto-Dig, Zoom -/+, Jump & Hold-to-Collect */}
+          <div className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-20 flex flex-col items-end gap-2 touch-none select-none">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => onZoomDelta(-0.15)}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleAutoDig();
+                }}
+                aria-label="Oto-Kaz Aç/Kapat"
+                className={`bss-gloss flex h-9 items-center gap-1 rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] px-2.5 font-display text-[11px] font-bold shadow active:translate-y-0.5 active:border-b-2 transition ${
+                  autoDig
+                    ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white bss-cartoon-stroke-sm'
+                    : 'bg-[#3a2a1d] text-amber-100'
+                }`}
+              >
+                <span>⚡</span>
+                <span>Oto</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onZoomDelta(-0.15);
+                }}
                 aria-label="Uzaklaştır"
                 className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
               >
@@ -1138,33 +1210,73 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onZoomDelta(0.15)}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onZoomDelta(0.15);
+                }}
                 aria-label="Yakınlaştır"
                 className="bss-gloss flex h-9 w-9 items-center justify-center rounded-xl border-[2.5px] border-b-[4px] border-[#14100c] bg-[#3a2a1d] font-display text-base font-bold text-[#ffe259] shadow active:translate-y-0.5 active:border-b-2"
               >
                 +
               </button>
             </div>
-            <div className="flex items-center gap-2">
+
+            <div className="flex items-end gap-2.5">
               <button
                 type="button"
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  e.stopPropagation();
                   onTouchJump();
                 }}
-                className="bss-gloss h-12 sm:h-13 rounded-2xl border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-sky-400 to-sky-600 px-4 font-display text-xs sm:text-sm font-bold text-white bss-cartoon-stroke-sm shadow-[0_4px_0_#14100c] active:translate-y-0.5 active:border-b-[3px]"
+                aria-label="Zıpla"
+                className="bss-gloss flex h-14 w-14 sm:h-16 sm:w-16 flex-col items-center justify-center rounded-full border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-sky-400 to-sky-600 font-display text-white bss-cartoon-stroke-sm shadow-[0_4px_0_#14100c] active:translate-y-0.5 active:border-b-[3px] leading-none"
               >
-                Zıpla
+                <span className="text-base sm:text-lg">🦘</span>
+                <span className="mt-0.5 text-[10px] font-bold">Zıpla</span>
               </button>
+
               <button
                 type="button"
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  e.stopPropagation();
+                  swingPointerIdRef.current = e.pointerId;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setTouchSwinging(true);
+                  onTouchSwing(true);
                   onSwingNow();
                 }}
-                className="bss-gloss h-12 sm:h-13 rounded-2xl border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-4 sm:px-5 font-display text-xs sm:text-sm font-bold text-[#2b1603] shadow-[0_4px_0_#14100c] active:translate-y-0.5 active:border-b-[3px]"
+                onPointerUp={(e) => {
+                  if (swingPointerIdRef.current !== e.pointerId) return;
+                  e.stopPropagation();
+                  swingPointerIdRef.current = null;
+                  setTouchSwinging(false);
+                  onTouchSwing(false);
+                }}
+                onPointerCancel={(e) => {
+                  if (swingPointerIdRef.current !== e.pointerId) return;
+                  e.stopPropagation();
+                  swingPointerIdRef.current = null;
+                  setTouchSwinging(false);
+                  onTouchSwing(false);
+                }}
+                onLostPointerCapture={(e) => {
+                  if (swingPointerIdRef.current !== e.pointerId) return;
+                  swingPointerIdRef.current = null;
+                  setTouchSwinging(false);
+                  onTouchSwing(false);
+                }}
+                aria-label="Polen Topla (Basılı Tut)"
+                className={`bss-gloss flex h-[4.5rem] w-[4.5rem] sm:h-20 sm:w-20 flex-col items-center justify-center rounded-full border-[3.5px] border-[#14100c] font-display text-[#2b1603] leading-none transition-all ${
+                  touchSwinging
+                    ? 'translate-y-0.5 border-b-[3px] bg-gradient-to-b from-[#fff07c] to-[#ea580c] shadow-[0_2px_0_#14100c] brightness-110'
+                    : 'border-b-[6px] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] shadow-[0_5px_0_#14100c]'
+                }`}
               >
-                ⛏️ Topla
+                <span className="text-xl sm:text-2xl">⛏️</span>
+                <span className="mt-0.5 text-[11px] sm:text-xs font-bold">Topla</span>
               </button>
             </div>
           </div>

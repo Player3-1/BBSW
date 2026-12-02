@@ -159,6 +159,13 @@ export default function App() {
   const activeModalRef = useRef<MenuModalType | null>(activeModal);
   activeModalRef.current = activeModal;
 
+  useEffect(() => {
+    if (activeModal !== null || inMenu) {
+      engineRef.current?.setTouchSwing(false);
+      engineRef.current?.setTouchControls(0, 0);
+    }
+  }, [activeModal, inMenu]);
+
   const flushSaveToCloud = useCallback(
     async (targetSave: SaveState, slotId: string | null, user: LoggedUser | null) => {
       if (!slotId || !user) return;
@@ -2161,7 +2168,7 @@ export default function App() {
     });
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#0e131b]">
+    <main className="relative h-[100dvh] w-full overflow-hidden bg-[#0e131b]">
       <GameMenuSystem
         inMenu={inMenu}
         activeSlotId={activeSlotId}
@@ -2234,6 +2241,7 @@ export default function App() {
         onOpenModal={(m) => setActiveModal(m)}
         onToggleMute={handleToggleMute}
         onTouchMove={(x, z) => engineRef.current?.setTouchControls(x, z)}
+        onTouchSwing={(active) => engineRef.current?.setTouchSwing(active)}
         onTouchJump={() => engineRef.current?.triggerJump()}
         onZoomDelta={(delta) => engineRef.current?.adjustZoom(delta)}
         onUpgradeHive={handleUpgradeHive}
