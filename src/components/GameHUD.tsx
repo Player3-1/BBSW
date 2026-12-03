@@ -244,7 +244,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenMenu,
 }) => {
   const [showHelp, setShowHelp] = useState(false);
-  const [questsPanelOpen, setQuestsPanelOpen] = useState(true);
+  const [showBearCard, setShowBearCard] = useState(true);
+  const [showHighlandCard, setShowHighlandCard] = useState(true);
+  const [showColorBeeCard, setShowColorBeeCard] = useState(true);
   const [showResetMenu, setShowResetMenu] = useState(false);
   const [confirmSaveWipe, setConfirmSaveWipe] = useState(false);
   const [hoveredBuffId, setHoveredBuffId] = useState<string | null>(null);
@@ -325,7 +327,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const pollenPct = Math.min(100, (totalPollen / capacity) * 100);
   const isFull = totalPollen >= capacity;
   const activeQuest = getQuestAt(save.questIndex);
-  const questAccepted = Boolean(save.questAccepted);
+  const allBlackBearDone = !activeQuest;
+  const questAccepted = Boolean(save.questAccepted) && Boolean(activeQuest);
+
+  const highlandProg = save.highlandQuestProgress ?? {};
+  const hasHighlandCard = Boolean(save.highlandQuestAccepted && !save.highlandQuestCompleted);
+  const highlandReady =
+    hasHighlandCard &&
+    HIGHLAND_QUEST_FIELDS.every(
+      (f) => Math.floor(highlandProg[f.id] ?? 0) >= HIGHLAND_QUEST_TARGET,
+    );
+
+  const colorStepIdx = Math.max(0, Math.floor(save.colorBeeQuestStep ?? 0));
+  const activeColorQuest = COLOR_BEE_QUESTS[colorStepIdx];
+  const hasColorBeeCard = Boolean(
+    save.colorBeeChosenColor && !save.colorBeeCompleted && activeColorQuest,
+  );
+  const colorBeeReady =
+    hasColorBeeCard &&
+    Math.floor(save.colorBeeProgress ?? 0) >= (activeColorQuest?.targetPollen ?? Infinity);
+
+  const anyQuestCardOpen =
+    showBearCard || (hasHighlandCard && showHighlandCard) || (hasColorBeeCard && showColorBeeCard);
+  const anyQuestCardClosed =
+    !showBearCard || (hasHighlandCard && !showHighlandCard) || (hasColorBeeCard && !showColorBeeCard);
+  const anyQuestReady = questReadyToClaim || highlandReady || colorBeeReady;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
@@ -399,13 +425,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 ? 'bg-gradient-to-b from-[#ffe259] to-[#f59e0b]'
                 : questReadyToClaim
                   ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a]'
-                  : !questAccepted
+                  : !allBlackBearDone && !questAccepted
                     ? 'bg-gradient-to-b from-[#fde047] to-[#f59e0b]'
                     : 'bg-gradient-to-b from-[#54412f] to-[#36281c] hover:brightness-110'
             }`}
           >
             <span>📜</span>
-            {(questReadyToClaim || !questAccepted) && (
+            {(questReadyToClaim || (!allBlackBearDone && !questAccepted)) && (
               <span
                 className={`absolute -top-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full border-[1.5px] border-[#14100c] text-[9px] sm:text-[10px] font-extrabold leading-none shadow ${
                   questReadyToClaim ? 'bg-emerald-300 text-[#052e16]' : 'bg-[#ffe259] text-[#2b1603]'
@@ -747,17 +773,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       })()}
 
       {/* Right-Side Authentic BSS Parchment Quest Card(s) */}
-      {!questsPanelOpen ? (
+      {!anyQuestCardOpen ? (
         <div className="pointer-events-auto fixed right-3 top-24 2xl:top-16 hidden lg:flex">
           <button
             type="button"
-            onClick={() => setQuestsPanelOpen(true)}
+            onClick={() => {
+              setShowBearCard(true);
+              setShowHighlandCard(true);
+              setShowColorBeeCard(true);
+            }}
             title="Sağdaki görev panelini aç"
             className="bss-gloss flex items-center gap-1.5 rounded-2xl border-[3px] border-b-[5px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3.5 py-1.5 font-display text-xs font-bold text-[#2b1603] shadow-[0_4px_0_#14100c] hover:brightness-105 active:translate-y-0.5 active:border-b-[3px] transition"
           >
             <span>📜</span>
             <span>Görevler</span>
-            {questReadyToClaim && (
+            {anyQuestReady && (
               <span className="flex h-4 w-4 items-center justify-center rounded-full border border-[#14100c] bg-emerald-400 text-[10px] font-extrabold text-[#052e16]">
                 ?
               </span>
@@ -766,10 +796,64 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       ) : (
       <div className="pointer-events-auto fixed right-3 top-24 2xl:top-16 hidden w-72 flex-col gap-2.5 lg:flex">
+        {anyQuestCardClosed && (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {!showBearCard && (
+              <button
+                type="button"
+                onClick={() => setShowBearCard(true)}
+                title="Siyah Ayı görev kartını aç"
+                className="bss-gloss flex items-center gap-1 rounded-xl border-2 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-2.5 py-1 font-display text-[11px] font-bold text-[#2b1603] shadow-[0_2px_0_#14100c] hover:brightness-105 active:translate-y-0.5 transition"
+              >
+                <span>🐻</span>
+                <span>Siyah Ayı</span>
+                {questReadyToClaim && (
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#14100c] bg-emerald-400 text-[9px] font-extrabold text-[#052e16]">
+                    ?
+                  </span>
+                )}
+              </button>
+            )}
+            {hasHighlandCard && !showHighlandCard && (
+              <button
+                type="button"
+                onClick={() => setShowHighlandCard(true)}
+                title="Gezgin Arıcı görev kartını aç"
+                className="bss-gloss flex items-center gap-1 rounded-xl border-2 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#34d399] to-[#059669] px-2.5 py-1 font-display text-[11px] font-bold text-white bss-cartoon-stroke-sm shadow-[0_2px_0_#14100c] hover:brightness-105 active:translate-y-0.5 transition"
+              >
+                <span>🎒</span>
+                <span>Gezgin</span>
+                {highlandReady && (
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#14100c] bg-emerald-300 text-[9px] font-extrabold text-[#052e16]">
+                    ?
+                  </span>
+                )}
+              </button>
+            )}
+            {hasColorBeeCard && !showColorBeeCard && (
+              <button
+                type="button"
+                onClick={() => setShowColorBeeCard(true)}
+                title="Color Bee görev kartını aç"
+                className="bss-gloss flex items-center gap-1 rounded-xl border-2 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#f472b6] to-[#be185d] px-2.5 py-1 font-display text-[11px] font-bold text-white bss-cartoon-stroke-sm shadow-[0_2px_0_#14100c] hover:brightness-105 active:translate-y-0.5 transition"
+              >
+                <span>🌈</span>
+                <span>Color Bee</span>
+                {colorBeeReady && (
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#14100c] bg-emerald-300 text-[9px] font-extrabold text-[#052e16]">
+                    ?
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+
+        {showBearCard && (
         <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bss-parchment text-[#2b1908]">
           <div className="bss-gloss flex items-center justify-between gap-1.5 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3 py-1.5">
             <span className="font-display text-xs font-bold text-[#2b1603] truncate">
-              {activeQuest.giver} · Görev #{save.questIndex + 1}
+              {activeQuest ? `${activeQuest.giver} · Görev #${save.questIndex + 1}` : 'Siyah Ayı · 60/60'}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               <button
@@ -781,9 +865,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setQuestsPanelOpen(false)}
-                title="Görev panelini kapat"
-                aria-label="Görev panelini kapat"
+                onClick={() => setShowBearCard(false)}
+                title="Görev kartını kapat"
+                aria-label="Siyah Ayı görev kartını kapat"
                 className="flex h-5 w-5 items-center justify-center rounded-lg border-2 border-[#14100c] bg-rose-600 text-[10px] font-extrabold text-white hover:bg-rose-500"
               >
                 ✕
@@ -792,7 +876,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           <div className="p-2.5">
-            {!questAccepted ? (
+            {!activeQuest ? (
+              <div className="space-y-1.5">
+                <div className="font-display text-xs font-bold text-emerald-800">
+                  🏆 Tüm Görevler Tamamlandı!
+                </div>
+                <p className="text-[11px] font-bold leading-snug text-[#4a2e12]">
+                  Siyah Ayı’nın 50 ana görevini ve 10 Ustalık görevini (60/60) bitirdin!
+                </p>
+              </div>
+            ) : !questAccepted ? (
               <div className="space-y-2">
                 <div className="font-display text-xs font-bold text-[#2b1603]">
                   {activeQuest.title}
@@ -854,27 +947,37 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             )}
           </div>
         </div>
+        )}
 
-        {save.highlandQuestAccepted && !save.highlandQuestCompleted && (() => {
-          const prog = save.highlandQuestProgress ?? {};
+        {hasHighlandCard && showHighlandCard && (() => {
           const doneCount = HIGHLAND_QUEST_FIELDS.filter(
-            (f) => Math.floor(prog[f.id] ?? 0) >= HIGHLAND_QUEST_TARGET,
+            (f) => Math.floor(highlandProg[f.id] ?? 0) >= HIGHLAND_QUEST_TARGET,
           ).length;
-          const allDone = doneCount === HIGHLAND_QUEST_FIELDS.length;
           return (
             <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bg-[#e6f6f0] text-[#052e16] shadow-[0_5px_0_#14100c]">
-              <div className="bss-gloss flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#34d399] to-[#059669] px-3 py-1.5">
+              <div className="bss-gloss flex items-center justify-between gap-1.5 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#34d399] to-[#059669] px-3 py-1.5">
                 <span className="font-display text-xs font-bold text-white bss-cartoon-stroke-sm truncate">
                   🎒 Gezgin Arıcı (15 Arı)
                 </span>
-                <span className="rounded-lg border-2 border-[#14100c] bg-[#052e16] px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-[#a7f3d0]">
-                  {doneCount}/{HIGHLAND_QUEST_FIELDS.length}
-                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="rounded-lg border-2 border-[#14100c] bg-[#052e16] px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-[#a7f3d0]">
+                    {doneCount}/{HIGHLAND_QUEST_FIELDS.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowHighlandCard(false)}
+                    title="Görev kartını kapat"
+                    aria-label="Gezgin Arıcı görev kartını kapat"
+                    className="flex h-5 w-5 items-center justify-center rounded-lg border-2 border-[#14100c] bg-rose-600 text-[10px] font-extrabold text-white hover:bg-rose-500"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
               <div className="p-2 space-y-1">
                 <div className="grid grid-cols-2 gap-1">
                   {HIGHLAND_QUEST_FIELDS.map((f) => {
-                    const cur = Math.min(HIGHLAND_QUEST_TARGET, Math.floor(prog[f.id] ?? 0));
+                    const cur = Math.min(HIGHLAND_QUEST_TARGET, Math.floor(highlandProg[f.id] ?? 0));
                     const pct = Math.min(100, (cur / HIGHLAND_QUEST_TARGET) * 100);
                     const done = cur >= HIGHLAND_QUEST_TARGET;
                     return (
@@ -896,7 +999,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     );
                   })}
                 </div>
-                {allDone && (
+                {highlandReady && (
                   <button
                     type="button"
                     onClick={() => onOpenModal(nearby?.type === 'highland_npc' ? 'highland_npc' : 'quests')}
@@ -910,39 +1013,46 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           );
         })()}
 
-        {save.colorBeeChosenColor && !save.colorBeeCompleted && (() => {
-          const stepIdx = Math.max(0, Math.floor(save.colorBeeQuestStep ?? 0));
-          const quest = COLOR_BEE_QUESTS[stepIdx];
-          if (!quest) return null;
+        {hasColorBeeCard && showColorBeeCard && activeColorQuest && (() => {
           const colorDef = HIVE_COLOR_CATALOG.find((c) => c.id === save.colorBeeChosenColor);
-          const cur = Math.min(quest.targetPollen, Math.floor(save.colorBeeProgress ?? 0));
-          const pct = Math.min(100, (cur / quest.targetPollen) * 100);
-          const done = cur >= quest.targetPollen;
+          const cur = Math.min(activeColorQuest.targetPollen, Math.floor(save.colorBeeProgress ?? 0));
+          const pct = Math.min(100, (cur / activeColorQuest.targetPollen) * 100);
           return (
             <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bg-[#231936] text-white shadow-[0_5px_0_#14100c]">
-              <div className="bss-gloss flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#f472b6] to-[#be185d] px-3 py-1.5">
+              <div className="bss-gloss flex items-center justify-between gap-1.5 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#f472b6] to-[#be185d] px-3 py-1.5">
                 <span className="font-display text-xs font-bold text-white bss-cartoon-stroke-sm truncate">
                   🌈 Color Bee ({colorDef?.name ?? save.colorBeeChosenColor})
                 </span>
-                <span className="rounded-lg border-2 border-[#14100c] bg-[#140d1d] px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-[#fde047]">
-                  {quest.step}/10
-                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="rounded-lg border-2 border-[#14100c] bg-[#140d1d] px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-[#fde047]">
+                    {activeColorQuest.step}/10
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowColorBeeCard(false)}
+                    title="Görev kartını kapat"
+                    aria-label="Color Bee görev kartını kapat"
+                    className="flex h-5 w-5 items-center justify-center rounded-lg border-2 border-[#14100c] bg-rose-600 text-[10px] font-extrabold text-white hover:bg-rose-500"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
               <div className="p-2 space-y-1">
-                <div className="text-[10px] font-extrabold text-amber-100 truncate">{quest.title}</div>
+                <div className="text-[10px] font-extrabold text-amber-100 truncate">{activeColorQuest.title}</div>
                 <div className="relative h-4 overflow-hidden rounded-md border-2 border-[#14100c] bg-[#0f172a]">
                   <div
-                    className={`bss-gloss h-full transition-all ${done ? 'bg-emerald-500' : 'bg-pink-500'}`}
+                    className={`bss-gloss h-full transition-all ${colorBeeReady ? 'bg-emerald-500' : 'bg-pink-500'}`}
                     style={{ width: `${pct}%` }}
                   />
                   <div className="absolute inset-0 flex items-center justify-between px-1.5 text-[9px] font-extrabold text-white bss-cartoon-stroke-sm">
                     <span>{colorDef?.label ?? save.colorBeeChosenColor} Polen</span>
                     <span className="font-mono-num">
-                      {fmtNum(cur)} / {fmtNum(quest.targetPollen)}
+                      {fmtNum(cur)} / {fmtNum(activeColorQuest.targetPollen)}
                     </span>
                   </div>
                 </div>
-                {done && (
+                {colorBeeReady && (
                   <button
                     type="button"
                     onClick={() => onOpenModal(nearby?.type === 'color_bee' ? 'color_bee' : 'quests')}

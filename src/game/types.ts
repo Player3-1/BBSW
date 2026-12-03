@@ -3508,7 +3508,7 @@ export const QUEST_LINE: QuestDef[] = [
     completionText: '50 görevi tamamladın! Yıldız Bisküvisi, Elmas Yumurta ve 150M Bal senin!',
     completionLines: [
       'Sen bu çayırın gördüğü en büyük Arı Ustasısın! 150.000.000 Bal, 1 Elmas Yumurta, 1 Yıldız Bisküvisi, 25 Kraliyet Jölesi ve 80 Bilet senin!',
-      'Bundan sonra dilersen Siyah Ayı’nın sonsuz Usta Görevleriyle kendini sınamaya devam edebilirsin!',
+      'Şimdi önünde 10 bölümlük özel Siyah Ayı Ustalık Görevleri (51–60) ve ardından sonsuz Usta siparişleri seni bekliyor!',
     ],
     objectives: [
       { id: 'q50_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 45000000 },
@@ -3518,55 +3518,260 @@ export const QUEST_LINE: QuestDef[] = [
     ],
     rewards: { honey: 150000000, diamondEggs: 1, starTreats: 1, royalJellies: 25, treats: 3000, tickets: 80 },
   },
-];
 
-export function generateEndlessQuest(questIndex: number): QuestDef {
-  const step = questIndex - QUEST_LINE.length + 1;
-  const scale = Math.pow(1.25, step);
-  const field = FIELD_DEFINITIONS[(step + 6) % FIELD_DEFINITIONS.length];
-  const fieldLabel =
-    field.id === 'daisy_red'
-      ? 'Red Flower Field (0 Arı)'
-      : field.id === 'strawberry'
-        ? 'Strawberry Field (5 Arı)'
-        : field.name;
-  // Scale pollen target proportionally to the field's multiplier so early-zone endless quests stay snappy
-  const fieldFactor = Math.max(0.1, Math.min(1.4, field.pollenMultiplier / 6.5));
-  const fieldPollenReq = Math.round(40_000_000 * fieldFactor * Math.pow(1.22, step));
-  const honeyReq = Math.round(70_000_000 * Math.pow(1.25, step));
-  const bugsReq = 14 + step * 3;
-
-  return {
-    id: `endless_${questIndex}`,
-    title: `Siyah Ayı Usta Görevi #${step}`,
+  // Siyah Ayı Ustalık Görevleri (Q51 - Q60): 10 Özel Ustalık Görevi
+  {
+    id: 'q51',
+    title: 'Ustalık 1/10: Bulutların İlk İmtihanı',
     giver: 'Siyah Ayı',
-    dialogue: `${fieldLabel} üzerinde dev bir polen dalgası var! Sürünle bu siparişi tamamla ve giderek artan ödüller kazan.`,
+    dialogue:
+      '26 arıya ulaş! Cloud Field’dan 55.000.000, Pine Field’dan 14.000.000 polen topla, 200 token yakala ve 95.000.000 bal üret.',
     introLines: [
-      `Usta arıcı, ${fieldLabel} bugün polenle taşıyor!`,
-      `Bu #${step} numaralı özel siparişi tamamlayıp yanıma dön; ödüller her görevde biraz daha büyüyecek.`,
+      'Siyah Ayı Ustalık Görevlerine hoş geldin şampiyon! Buradan itibaren sadece gerçek ustaların dayanabileceği 10 özel sınav var.',
+      'İlk ustalık sınavında 26 arıya ulaş, Cloud ve Pine Field’dan polenleri getir, 200 token yakala ve 95.000.000 bal üret!',
     ],
-    completionText: 'Harika iş! Bir sonraki Usta Görevi için Siyah Ayı ile tekrar konuş.',
+    completionText: 'Ustalık 1/10 tamamlandı! Harika bir açılış!',
     completionLines: [
-      `#${step} numaralı usta siparişi kusursuz tamamlandı!`,
-      'Hazır olduğunda benimle tekrar konuş, bir sonraki siparişin ödülü daha da büyük olacak!',
+      '26 arılı sürünle Ustalık Serisine hızlı bir giriş yaptın!',
+      '180.000.000 Bal, 28 Kraliyet Jölesi, 3.500 Bisküvi ve 85 Bilet senin!',
     ],
     objectives: [
-      { id: `eq_${step}_f`, label: `${fieldLabel} Poleni`, type: 'pollen_field', targetKey: field.id, required: fieldPollenReq },
-      { id: `eq_${step}_h`, label: 'Bal Üret', type: 'convert_honey', required: honeyReq },
-      { id: `eq_${step}_b`, label: 'Mob Yen', type: 'defeat_bug', required: bugsReq },
+      { id: 'q51_bees', label: '26 Arı Sahibi Ol', type: 'own_bees', required: 26 },
+      { id: 'q51_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 55000000 },
+      { id: 'q51_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 14000000 },
+      { id: 'q51_tok', label: 'Token Topla', type: 'collect_tokens', required: 200 },
+      { id: 'q51_h', label: 'Bal Üret', type: 'convert_honey', required: 95000000 },
+    ],
+    rewards: { honey: 180000000, royalJellies: 28, treats: 3500, tickets: 85 },
+  },
+  {
+    id: 'q52',
+    title: 'Ustalık 2/10: Zümrüt & Yakut Dalgası',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '45.000.000 Yeşil, 25.000.000 Kırmızı, 25.000.000 Siyah polen toplayıp 22 mob yen ve 120.000.000 bal üret.',
+    introLines: [
+      'Şimdi sürünün elemental uyumunu ölçeceğiz! Tek bir renge değil, üç zorlu renge birden hükmetmelisin.',
+      'Yeşil, Kırmızı ve Siyah polen hedeflerini tamamla, 22 mob alt et ve 120.000.000 bal üret!',
+    ],
+    completionText: 'Üç rengin ustalığı da artık senin!',
+    completionLines: [
+      '215.000.000 Bal, 1 Elmas Yumurta, 32 Kraliyet Jölesi, 4.000 Bisküvi ve 90 Bilet kazandın!',
+      'Sıradaki ustalık görevinde gökyüzüyle okyanusu birleştireceğiz.',
+    ],
+    objectives: [
+      { id: 'q52_g', label: 'Yeşil Polen Topla', type: 'pollen_color', targetKey: 'green', required: 45000000 },
+      { id: 'q52_r', label: 'Kırmızı Polen Topla', type: 'pollen_color', targetKey: 'red', required: 25000000 },
+      { id: 'q52_bk', label: 'Siyah Polen Topla', type: 'pollen_color', targetKey: 'black', required: 25000000 },
+      { id: 'q52_bug', label: 'Mob Yen', type: 'defeat_bug', required: 22 },
+      { id: 'q52_h', label: 'Bal Üret', type: 'convert_honey', required: 120000000 },
+    ],
+    rewards: { honey: 215000000, diamondEggs: 1, royalJellies: 32, treats: 4000, tickets: 90 },
+  },
+  {
+    id: 'q53',
+    title: 'Ustalık 3/10: Okyanus Fırtınası',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '27 arıya ulaş! Ocean Field’dan 50.000.000, Cloud Field’dan 65.000.000, Lavender Field’dan 20.000.000 polen toplayıp 150.000.000 bal üret.',
+    introLines: [
+      'Okyanus dalgaları gökyüzündeki bulutlarla çarpışıyor! Fish Beetle ve Cloud Monster seni izliyor.',
+      '27 arıya sahip ol; Ocean, Cloud ve Lavender Field siparişlerini toplayıp 150.000.000 bal üret.',
+    ],
+    completionText: 'Fırtınanın ortasında bile üretimin hiç yavaşlamadı!',
+    completionLines: [
+      '260.000.000 Bal, 36 Kraliyet Jölesi, 4.500 Bisküvi ve 95 Bilet senin!',
+      'Yavaş yavaş dağın bütün tarlalarına hükmediyorsun.',
+    ],
+    objectives: [
+      { id: 'q53_bees', label: '27 Arı Sahibi Ol', type: 'own_bees', required: 27 },
+      { id: 'q53_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 50000000 },
+      { id: 'q53_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 65000000 },
+      { id: 'q53_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 20000000 },
+      { id: 'q53_h', label: 'Bal Üret', type: 'convert_honey', required: 150000000 },
+    ],
+    rewards: { honey: 260000000, royalJellies: 36, treats: 4500, tickets: 95 },
+  },
+  {
+    id: 'q54',
+    title: 'Ustalık 4/10: Kadim Kökler & Zirve',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Tree Field’dan 65.000.000, Leaf Field’dan 22.000.000, Daisy Field’dan 3.000.000 polen toplayıp 240 token yakala ve 185.000.000 bal üret.',
+    introLines: [
+      'Bir usta nereden başladığını asla unutmaz! Emektar Daisy Field ile devasa Tree Field’ı aynı siparişte buluşturuyoruz.',
+      'Tree, Leaf ve Daisy hedeflerini tamamla, 240 token kap ve 185.000.000 bal üret.',
+    ],
+    completionText: 'Başlangıçtan zirveye eşsiz bir ustalık gösterisi!',
+    completionLines: [
+      '310.000.000 Bal, 1 Altın Yumurta, 40 Kraliyet Jölesi, 5.000 Bisküvi ve 100 Bilet senin!',
+      'Sıradaki aşamada Yıldız Bisküvisi ödülü seni bekliyor!',
+    ],
+    objectives: [
+      { id: 'q54_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 65000000 },
+      { id: 'q54_lf', label: 'Leaf Field Poleni', type: 'pollen_field', targetKey: 'leaf', required: 22000000 },
+      { id: 'q54_d', label: 'Daisy Field Poleni', type: 'pollen_field', targetKey: 'daisy', required: 3000000 },
+      { id: 'q54_tok', label: 'Token Topla', type: 'collect_tokens', required: 240 },
+      { id: 'q54_h', label: 'Bal Üret', type: 'convert_honey', required: 185000000 },
+    ],
+    rewards: { honey: 310000000, goldEggs: 1, royalJellies: 40, treats: 5000, tickets: 100 },
+  },
+  {
+    id: 'q55',
+    title: 'Ustalık 5/10: Yarı Yol Yıldızı',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '28 arıya ulaş! 190.000.000 toplam polen topla, Mushroom’dan 32.000.000, Red Flower (0 Arı)’dan 3.500.000 polen getir ve 26 mob yen.',
+    introLines: [
+      'Ustalık serisinin tam yarı yolundayız! Bu görevi tamamladığında 1 Yıldız Bisküvisi kazanacaksın.',
+      '28 arıya ulaş, toplam 190.000.000 polen ile Mushroom & Red Flower siparişlerini bitir ve 26 mob yen!',
+    ],
+    completionText: 'Ustalığın yarı yolunu geçtin! Yıldız Bisküvisi senin!',
+    completionLines: [
+      '370.000.000 Bal, 1 Yıldız Bisküvisi, 45 Kraliyet Jölesi, 5.500 Bisküvi ve 110 Bilet kazandın!',
+      'Kalan 5 ustalık görevinde sayılar daha da büyüyecek!',
+    ],
+    objectives: [
+      { id: 'q55_bees', label: '28 Arı Sahibi Ol', type: 'own_bees', required: 28 },
+      { id: 'q55_p', label: 'Toplam Polen Topla', type: 'pollen_total', required: 190000000 },
+      { id: 'q55_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 32000000 },
+      { id: 'q55_dr', label: 'Red Flower Field (0 Arı) Poleni', type: 'pollen_field', targetKey: 'daisy_red', required: 3500000 },
+      { id: 'q55_bug', label: 'Mob Yen', type: 'defeat_bug', required: 26 },
+    ],
+    rewards: { honey: 370000000, starTreats: 1, royalJellies: 45, treats: 5500, tickets: 110 },
+  },
+  {
+    id: 'q56',
+    title: 'Ustalık 6/10: Gökkuşağı Spektrumu',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '100.000.000 Beyaz, 75.000.000 Mavi, 75.000.000 Yeşil polen topla ve 240.000.000 bal üret.',
+    introLines: [
+      'Bulutların beyazı, okyanusun mavisi ve ormanın yeşili... Üç ana zirve rengini dev ölçekte birleştir!',
+      '100M Beyaz, 75M Mavi, 75M Yeşil polen topla ve 240.000.000 bal üret.',
+    ],
+    completionText: 'Gökkuşağı gibi parlayan bir bal hasadı!',
+    completionLines: [
+      '440.000.000 Bal, 50 Kraliyet Jölesi, 6.200 Bisküvi ve 120 Bilet senin!',
+      'Bir sonraki görevde seni yeni bir Elmas Yumurta bekliyor!',
+    ],
+    objectives: [
+      { id: 'q56_w', label: 'Beyaz Polen Topla', type: 'pollen_color', targetKey: 'white', required: 100000000 },
+      { id: 'q56_b', label: 'Mavi Polen Topla', type: 'pollen_color', targetKey: 'blue', required: 75000000 },
+      { id: 'q56_g', label: 'Yeşil Polen Topla', type: 'pollen_color', targetKey: 'green', required: 75000000 },
+      { id: 'q56_h', label: 'Bal Üret', type: 'convert_honey', required: 240000000 },
+    ],
+    rewards: { honey: 440000000, royalJellies: 50, treats: 6200, tickets: 120 },
+  },
+  {
+    id: 'q57',
+    title: 'Ustalık 7/10: Yirmi Dokuz Arı Ordusu',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '29 arıya ulaş! Cloud Field’dan 110.000.000, Tree’den 85.000.000, Spider’dan 12.000.000 polen topla ve 280 token yakala.',
+    introLines: [
+      '29 arılı kovan artık tüm çayırı tek başına titretecek güçte!',
+      '29 arıya ulaş; Cloud, Tree ve Spider Field siparişlerini tamamlayıp 280 token yakala.',
+    ],
+    completionText: '29 arıyla Cloud Kalesini fethettin!',
+    completionLines: [
+      '520.000.000 Bal, 1 Elmas Yumurta, 55 Kraliyet Jölesi, 7.000 Bisküvi ve 130 Bilet senin!',
+      'Son 3 ustalık görevine hazır mısın?',
+    ],
+    objectives: [
+      { id: 'q57_bees', label: '29 Arı Sahibi Ol', type: 'own_bees', required: 29 },
+      { id: 'q57_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 110000000 },
+      { id: 'q57_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 85000000 },
+      { id: 'q57_sp', label: 'Spider Field Poleni', type: 'pollen_field', targetKey: 'spider', required: 12000000 },
+      { id: 'q57_tok', label: 'Token Topla', type: 'collect_tokens', required: 280 },
+    ],
+    rewards: { honey: 520000000, diamondEggs: 1, royalJellies: 55, treats: 7000, tickets: 130 },
+  },
+  {
+    id: 'q58',
+    title: 'Ustalık 8/10: Kanyon & Highland Hakimiyeti',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Ocean Field’dan 105.000.000, Lavender Field’dan 45.000.000, Strawberry (5 Arı)’dan 14.000.000 polen topla, 30 mob yen ve 310.000.000 bal üret.',
+    introLines: [
+      'Alt vadiden zirveye kadar bütün harita aynı anda senin arılarını bekliyor!',
+      'Ocean, Lavender ve Strawberry hedeflerini topla, 30 mob alt et ve 310.000.000 bal üret.',
+    ],
+    completionText: 'Haritanın her katmanı önünde eğiliyor!',
+    completionLines: [
+      '640.000.000 Bal, 60 Kraliyet Jölesi, 8.000 Bisküvi ve 145 Bilet kazandın!',
+      'Artık 30 arılı büyük finalin eşiğindesin!',
+    ],
+    objectives: [
+      { id: 'q58_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 105000000 },
+      { id: 'q58_lv', label: 'Lavender Field Poleni', type: 'pollen_field', targetKey: 'lavender', required: 45000000 },
+      { id: 'q58_st', label: 'Strawberry Field (5 Arı) Poleni', type: 'pollen_field', targetKey: 'strawberry', required: 14000000 },
+      { id: 'q58_bug', label: 'Mob Yen', type: 'defeat_bug', required: 30 },
+      { id: 'q58_h', label: 'Bal Üret', type: 'convert_honey', required: 310000000 },
+    ],
+    rewards: { honey: 640000000, royalJellies: 60, treats: 8000, tickets: 145 },
+  },
+  {
+    id: 'q59',
+    title: 'Ustalık 9/10: Altın Kovan İmparatorluğu',
+    giver: 'Siyah Ayı',
+    dialogue:
+      '30 arıya ulaş! Cloud’dan 150.000.000, Pine’dan 40.000.000, Mushroom’dan 50.000.000 polen toplayıp 380.000.000 bal üret.',
+    introLines: [
+      '30 arıya ulaştığın gün çayırda yeni bir imparatorluk çağını başlatacaksın!',
+      '30 arıya sahip ol, Cloud, Pine ve Mushroom Field siparişlerini tamamlayıp 380.000.000 bal üret.',
+    ],
+    completionText: '30 arılı dev kovan kuruldu! Muhteşem başarı!',
+    completionLines: [
+      '780.000.000 Bal, 1 Elmas Yumurta, 70 Kraliyet Jölesi, 9.000 Bisküvi ve 160 Bilet senin!',
+      'Şimdi Siyah Ayı Ustalık Serisinin 10. ve en efsanevi final görevine hazır ol!',
+    ],
+    objectives: [
+      { id: 'q59_bees', label: '30 Arı Sahibi Ol', type: 'own_bees', required: 30 },
+      { id: 'q59_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 150000000 },
+      { id: 'q59_pn', label: 'Pine Field Poleni', type: 'pollen_field', targetKey: 'pine', required: 40000000 },
+      { id: 'q59_ms', label: 'Mushroom Field Poleni', type: 'pollen_field', targetKey: 'mushroom', required: 50000000 },
+      { id: 'q59_h', label: 'Bal Üret', type: 'convert_honey', required: 380000000 },
+    ],
+    rewards: { honey: 780000000, diamondEggs: 1, royalJellies: 70, treats: 9000, tickets: 160 },
+  },
+  {
+    id: 'q60',
+    title: 'Ustalık 10/10: Siyah Ayı Büyük Efsanesi',
+    giver: 'Siyah Ayı',
+    dialogue:
+      'Cloud’dan 200.000.000, Tree ve Ocean’dan 130.000.000’ar polen toplayıp 350 token yakala ve 460.000.000 bal üret!',
+    introLines: [
+      'İşte Siyah Ayı Ustalık Görevlerinin 10. ve zirve sınavı! Tüm çayırdaki en yüksek rakamlar seni bekliyor.',
+      'Cloud, Tree ve Ocean Field hedeflerini tamamla, 350 token yakala ve 460.000.000 bal üreterek adını altın harflerle yazdır!',
+    ],
+    completionText: '10/10 Ustalık Tamamlandı! 1.1B Bal, 2 Elmas Yumurta ve 2 Yıldız Bisküvisi senin!',
+    completionLines: [
+      'İnanılmazsın! Siyah Ayı’nın tüm 60 görevini ve 10 Ustalık Sınavını eksiksiz tamamladın!',
+      'İşte büyük ödülün: 1.100.000.000 Bal, 2 Elmas Yumurta, 2 Yıldız Bisküvisi, 100 Kraliyet Jölesi, 12.000 Bisküvi ve 220 Bilet! Artık çayırdaki gerçek Büyük Usta Arıcısın.',
+    ],
+    objectives: [
+      { id: 'q60_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 200000000 },
+      { id: 'q60_tr', label: 'Tree Field Poleni', type: 'pollen_field', targetKey: 'tree', required: 130000000 },
+      { id: 'q60_oc', label: 'Ocean Field Poleni', type: 'pollen_field', targetKey: 'ocean', required: 130000000 },
+      { id: 'q60_tok', label: 'Token Topla', type: 'collect_tokens', required: 350 },
+      { id: 'q60_h', label: 'Bal Üret', type: 'convert_honey', required: 460000000 },
     ],
     rewards: {
-      honey: Math.round(90_000_000 * scale),
-      royalJellies: 20 + step * 3,
-      treats: 2000 + step * 250,
-      tickets: 50 + step * 5,
-      ...(step % 5 === 0 ? { starTreats: 1 } : {}),
+      honey: 1100000000,
+      diamondEggs: 2,
+      starTreats: 2,
+      royalJellies: 100,
+      treats: 12000,
+      tickets: 220,
     },
-  };
-}
+  },
+];
 
-export function getQuestAt(index: number): QuestDef {
-  return QUEST_LINE[index] ?? generateEndlessQuest(index);
+export const BLACK_BEAR_STORY_QUEST_COUNT = 50;
+
+export function getQuestAt(index: number): QuestDef | null {
+  return QUEST_LINE[index] ?? null;
 }
 
 const RARE_BEES = ['red', 'blue', 'green', 'white', 'bomber'];
@@ -4343,10 +4548,13 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
         ? parsed.maskId
         : null,
     unlockedSlots: Math.min(MAX_TOTAL_SLOTS, Math.max(25, Number(parsed.unlockedSlots) || 25)),
+    questIndex: Math.min(QUEST_LINE.length, safeNum(parsed.questIndex)),
     questAccepted:
-      typeof parsed.questAccepted === 'boolean'
-        ? parsed.questAccepted
-        : Object.keys(parsed.questProgress ?? {}).length > 0,
+      safeNum(parsed.questIndex) >= QUEST_LINE.length
+        ? false
+        : typeof parsed.questAccepted === 'boolean'
+          ? parsed.questAccepted
+          : Object.keys(parsed.questProgress ?? {}).length > 0,
     questProgress: parsed.questProgress ?? {},
     completedQuestIds: Array.isArray(parsed.completedQuestIds) ? parsed.completedQuestIds : [],
     hiveUpgradeLevel: safeNum(parsed.hiveUpgradeLevel),

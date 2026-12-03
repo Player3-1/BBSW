@@ -5,6 +5,7 @@ import {
   BagDef,
   BEE_CATALOG,
   BeeRarity,
+  BLACK_BEAR_STORY_QUEST_COUNT,
   BOOTS_CATALOG,
   BugStatus,
   COLOR_BEE_QUESTS,
@@ -31,7 +32,6 @@ import {
   PollenColor,
   PollenCounts,
   PotionDef,
-  QUEST_LINE,
   SaveState,
   ShopTabId,
   TokenType,
@@ -4789,6 +4789,7 @@ export class BeeSwarm2DEngine {
   private isActiveQuestComplete(): boolean {
     if (!this.saveState.questAccepted) return false;
     const q = getQuestAt(this.saveState.questIndex);
+    if (!q) return false;
     return q.objectives.every((obj) => {
       const cur =
         obj.type === 'own_bees'
@@ -4799,7 +4800,8 @@ export class BeeSwarm2DEngine {
   }
 
   private drawBearNpc(ctx: CanvasRenderingContext2D) {
-    const accepted = Boolean(this.saveState.questAccepted);
+    const allDone = !getQuestAt(this.saveState.questIndex);
+    const accepted = Boolean(this.saveState.questAccepted) && !allDone;
     const readyToTurnIn = this.isActiveQuestComplete();
 
     ctx.save();
@@ -4891,8 +4893,8 @@ export class BeeSwarm2DEngine {
 
     // Quest Status Indicator above head
     const bob = Math.sin(this.elapsed * 3.5) * 0.13;
-    const badgeColor = readyToTurnIn ? '#4ade80' : !accepted ? '#facc15' : '#94a3b8';
-    const badgeSymbol = readyToTurnIn ? '?' : !accepted ? '!' : '…';
+    const badgeColor = allDone || readyToTurnIn ? '#4ade80' : !accepted ? '#facc15' : '#94a3b8';
+    const badgeSymbol = allDone ? '✓' : readyToTurnIn ? '?' : !accepted ? '!' : '…';
 
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.beginPath();
@@ -7050,16 +7052,19 @@ export class BeeSwarm2DEngine {
             : 'Eşyalar’dan (📦) Yumurta, Jöle veya Bisküviyi peteğe sürükle!',
       };
     } else if (Math.hypot(this.playerX - BEAR_POS.x, this.playerZ - BEAR_POS.z) <= 5.0) {
-      const accepted = Boolean(this.saveState.questAccepted);
+      const allDone = !getQuestAt(this.saveState.questIndex);
+      const accepted = Boolean(this.saveState.questAccepted) && !allDone;
       const ready = this.isActiveQuestComplete();
       nearby = {
         type: 'bear',
         label: '[E] Siyah Ayı ile Konuş',
-        sublabel: !accepted
-          ? 'Yeni görev almak için Siyah Ayı ile konuş'
-          : ready
-            ? 'Görev tamamlandı! Ödülünü teslim al'
-            : 'Aktif görev ilerlemesini konuş',
+        sublabel: allDone
+          ? 'Tüm Siyah Ayı görevlerini (60/60) tamamladın!'
+          : !accepted
+            ? 'Yeni görev almak için Siyah Ayı ile konuş'
+            : ready
+              ? 'Görev tamamlandı! Ödülünü teslim al'
+              : 'Aktif görev ilerlemesini konuş',
       };
     } else if (
       Math.hypot(this.playerX - HIGHLAND_NPC_POS.x, this.playerZ - HIGHLAND_NPC_POS.z) <= 5.0
@@ -7084,7 +7089,7 @@ export class BeeSwarm2DEngine {
       const chosen = this.saveState.colorBeeChosenColor;
       const completed = Boolean(this.saveState.colorBeeCompleted);
       const step = Math.max(0, Math.floor(this.saveState.colorBeeQuestStep ?? 0));
-      const blackBearDone = this.saveState.questIndex >= QUEST_LINE.length;
+      const blackBearDone = this.saveState.questIndex >= BLACK_BEAR_STORY_QUEST_COUNT;
       nearby = {
         type: 'color_bee',
         label: '[E] Color Bee ile Konuş',
@@ -7092,7 +7097,7 @@ export class BeeSwarm2DEngine {
           ? 'Renk Kalkanı ve kalıcı Kovan Boost aktif!'
           : !chosen
             ? !blackBearDone
-              ? `Önce Siyah Ayı görevlerini bitir (${Math.min(this.saveState.questIndex, QUEST_LINE.length)}/${QUEST_LINE.length})`
+              ? `Önce Siyah Ayı görevlerini bitir (${Math.min(this.saveState.questIndex, BLACK_BEAR_STORY_QUEST_COUNT)}/${BLACK_BEAR_STORY_QUEST_COUNT})`
               : '25 Arı Bölgesi · Kalıcı Kovan Rengi & 10 Görev Seç!'
             : `Görev ${step + 1}/10 · Saf Renk Poleni Topla`,
       };

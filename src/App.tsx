@@ -17,6 +17,7 @@ import {
   BEE_CATALOG,
   BerryFeedKind,
   BerryInventoryKey,
+  BLACK_BEAR_STORY_QUEST_COUNT,
   BOOTS_CATALOG,
   BootMaterialKey,
   BugStatus,
@@ -56,7 +57,6 @@ import {
   normalizeSaveState,
   POTION_CATALOG,
   PotionDef,
-  QUEST_LINE,
   rollSpeciesFromEgg,
   ROYAL_JELLY_BEE_IDS,
   SaveState,
@@ -265,29 +265,31 @@ export default function App() {
             const nextProgress = { ...prev.questProgress };
             if (prev.questAccepted) {
               const q = getQuestAt(prev.questIndex);
-              for (const obj of q.objectives) {
-                if (obj.type === 'pollen_total') {
-                  nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + grandPollenTotal;
-                } else if (obj.type === 'pollen_field' && obj.targetKey) {
-                  const bagFieldGain = Math.floor((fieldCounts[obj.targetKey] ?? 0) * scale);
-                  const instFieldGain = instantFieldCounts?.[obj.targetKey] ?? 0;
-                  const totalFieldGain = bagFieldGain + instFieldGain;
-                  if (totalFieldGain > 0) {
-                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + totalFieldGain;
-                  }
-                } else if (obj.type === 'pollen_color') {
-                  const amt =
-                    obj.targetKey === 'red'
-                      ? addR + instR
-                      : obj.targetKey === 'blue'
-                        ? addB + instB
-                        : obj.targetKey === 'black'
-                          ? addBk + instBk
-                          : obj.targetKey === 'green'
-                            ? addG + instG
-                            : addW + instW;
-                  if (amt > 0) {
-                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + amt;
+              if (q) {
+                for (const obj of q.objectives) {
+                  if (obj.type === 'pollen_total') {
+                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + grandPollenTotal;
+                  } else if (obj.type === 'pollen_field' && obj.targetKey) {
+                    const bagFieldGain = Math.floor((fieldCounts[obj.targetKey] ?? 0) * scale);
+                    const instFieldGain = instantFieldCounts?.[obj.targetKey] ?? 0;
+                    const totalFieldGain = bagFieldGain + instFieldGain;
+                    if (totalFieldGain > 0) {
+                      nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + totalFieldGain;
+                    }
+                  } else if (obj.type === 'pollen_color') {
+                    const amt =
+                      obj.targetKey === 'red'
+                        ? addR + instR
+                        : obj.targetKey === 'blue'
+                          ? addB + instB
+                          : obj.targetKey === 'black'
+                            ? addBk + instBk
+                            : obj.targetKey === 'green'
+                              ? addG + instG
+                              : addW + instW;
+                    if (amt > 0) {
+                      nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + amt;
+                    }
                   }
                 }
               }
@@ -366,9 +368,11 @@ export default function App() {
             const nextProgress = { ...prev.questProgress };
             if (prev.questAccepted && honeyGained > 0) {
               const q = getQuestAt(prev.questIndex);
-              for (const obj of q.objectives) {
-                if (obj.type === 'convert_honey') {
-                  nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + honeyGained;
+              if (q) {
+                for (const obj of q.objectives) {
+                  if (obj.type === 'convert_honey') {
+                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + honeyGained;
+                  }
                 }
               }
             }
@@ -421,9 +425,11 @@ export default function App() {
               const nextProgress = { ...prev.questProgress };
               if (prev.questAccepted) {
                 const q = getQuestAt(prev.questIndex);
-                for (const obj of q.objectives) {
-                  if (obj.type === 'collect_tokens') {
-                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + 1;
+                if (q) {
+                  for (const obj of q.objectives) {
+                    if (obj.type === 'collect_tokens') {
+                      nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + 1;
+                    }
                   }
                 }
               }
@@ -519,9 +525,11 @@ export default function App() {
             const nextProgress = { ...prev.questProgress };
             if (prev.questAccepted) {
               const q = getQuestAt(prev.questIndex);
-              for (const obj of q.objectives) {
-                if (obj.type === 'defeat_bug') {
-                  nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + 1;
+              if (q) {
+                for (const obj of q.objectives) {
+                  if (obj.type === 'defeat_bug') {
+                    nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + 1;
+                  }
                 }
               }
             }
@@ -1716,9 +1724,11 @@ export default function App() {
       const nextProgress = { ...prev.questProgress };
       if (prev.questAccepted && gain > 0) {
         const q = getQuestAt(prev.questIndex);
-        for (const obj of q.objectives) {
-          if (obj.type === 'convert_honey') {
-            nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + gain;
+        if (q) {
+          for (const obj of q.objectives) {
+            if (obj.type === 'convert_honey') {
+              nextProgress[obj.id] = (nextProgress[obj.id] ?? 0) + gain;
+            }
           }
         }
       }
@@ -1954,7 +1964,7 @@ export default function App() {
 
   const handleAcceptQuest = () => {
     const q = getQuestAt(save.questIndex);
-    if (save.questAccepted) return;
+    if (!q || save.questAccepted) return;
     sound.playFanfare();
     showToast(`Görev Kabul Edildi: ${q.title}!`);
     setSave((prev) => ({
@@ -1967,6 +1977,7 @@ export default function App() {
   const handleClaimQuest = () => {
     if (!save.questAccepted) return;
     const q = getQuestAt(save.questIndex);
+    if (!q) return;
     const ready = q.objectives.every((obj) => {
       const cur =
         obj.type === 'own_bees' ? save.bees.length : Math.floor(save.questProgress[obj.id] ?? 0);
@@ -1975,7 +1986,12 @@ export default function App() {
     if (!ready) return;
 
     sound.playFanfare();
-    showToast(`Görev Teslim Edildi: ${q.title}! Yeni görev için Siyah Ayı ile konuş.`);
+    const hasNextQuest = Boolean(getQuestAt(save.questIndex + 1));
+    showToast(
+      hasNextQuest
+        ? `Görev Teslim Edildi: ${q.title}! Yeni görev için Siyah Ayı ile konuş.`
+        : `Tebrikler! ${q.title} tamamlandı — Siyah Ayı’nın tüm görevlerini bitirdin!`,
+    );
 
     if (q.rewards.honey) pushLootLog('🍯', `+${q.rewards.honey.toLocaleString('tr-TR')} Bal geldi`, '#fde047');
     if (q.rewards.basicEggs) pushLootLog('🥚', `+${q.rewards.basicEggs} Basic Egg geldi`, '#fef3c7');
@@ -2076,9 +2092,9 @@ export default function App() {
       showToast('Color Bee için en az 25 arı gerekli!');
       return;
     }
-    if (cur.questIndex < QUEST_LINE.length) {
+    if (cur.questIndex < BLACK_BEAR_STORY_QUEST_COUNT) {
       showToast(
-        `Color Bee için önce Siyah Ayı’nın tüm (${QUEST_LINE.length}) görevini bitirmelisin! (${cur.questIndex}/${QUEST_LINE.length})`,
+        `Color Bee için önce Siyah Ayı’nın ilk ${BLACK_BEAR_STORY_QUEST_COUNT} görevini bitirmelisin! (${cur.questIndex}/${BLACK_BEAR_STORY_QUEST_COUNT})`,
       );
       return;
     }
@@ -2161,7 +2177,8 @@ export default function App() {
   const activeQuest = getQuestAt(save.questIndex);
   const questReadyToClaim =
     Boolean(save.questAccepted) &&
-    activeQuest.objectives.every((obj) => {
+    Boolean(activeQuest) &&
+    activeQuest!.objectives.every((obj) => {
       const cur =
         obj.type === 'own_bees' ? save.bees.length : Math.floor(save.questProgress[obj.id] ?? 0);
       return cur >= obj.required;

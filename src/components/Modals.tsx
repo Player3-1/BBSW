@@ -22,6 +22,7 @@ import {
   BAG_CATALOG,
   BEE_CATALOG,
   BeeRarity,
+  BLACK_BEAR_STORY_QUEST_COUNT,
   BOOTS_CATALOG,
   BootMaterialKey,
   COLOR_BEE_QUESTS,
@@ -515,10 +516,11 @@ export const Modals: React.FC<ModalsProps> = ({
     activeModal !== 'color_bee';
 
   const activeQuest = getQuestAt(save.questIndex);
-  const questAccepted = Boolean(save.questAccepted);
+  const questAccepted = Boolean(save.questAccepted) && Boolean(activeQuest);
   const questComplete =
+    Boolean(activeQuest) &&
     questAccepted &&
-    activeQuest.objectives.every((obj) => {
+    activeQuest!.objectives.every((obj) => {
       const cur =
         obj.type === 'own_bees' ? save.bees.length : Math.floor(save.questProgress[obj.id] ?? 0);
       return cur >= obj.required;
@@ -546,8 +548,8 @@ export const Modals: React.FC<ModalsProps> = ({
     { id: 'settings', label: 'Ayarlar', emoji: '⚙️' },
   ];
 
-  const introLines = activeQuest.introLines ?? [activeQuest.dialogue];
-  const completionLines = activeQuest.completionLines ?? [activeQuest.completionText];
+  const introLines = activeQuest ? (activeQuest.introLines ?? [activeQuest.dialogue]) : [];
+  const completionLines = activeQuest ? (activeQuest.completionLines ?? [activeQuest.completionText]) : [];
 
   const inventoryItems: Array<{
     id: BssItemIconId;
@@ -686,6 +688,56 @@ export const Modals: React.FC<ModalsProps> = ({
 
   // BLACK BEAR WORLD DIALOGUE OVERLAY (Triggered on [E] near Black Bear)
   if (activeModal === 'bear') {
+    if (!activeQuest) {
+      return (
+        <div className="pointer-events-none fixed inset-x-0 bottom-3 sm:bottom-5 z-30 flex justify-center px-2.5 sm:px-3">
+          <div className="pointer-events-auto max-h-[82dvh] w-full max-w-xl overflow-y-auto custom-scroll rounded-3xl border-[4px] border-[#14100c] bss-wood-frame text-amber-50">
+            <div className="bss-gloss flex items-center justify-between border-b-[3.5px] border-[#14100c] bg-gradient-to-b from-[#ffe259] via-[#fbbf24] to-[#d97706] px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm sm:text-base font-bold text-white bss-cartoon-stroke-sm">
+                  Siyah Ayı
+                </span>
+                <span className="rounded-lg border-2 border-[#14100c] bg-emerald-400 px-2 py-0.5 text-[10px] font-extrabold text-[#052e16] shadow-[0_2px_0_#14100c]">
+                  {QUEST_LINE.length}/{QUEST_LINE.length} Tamamlandı!
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Kapat"
+                className="bss-gloss flex h-7 w-7 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition"
+              >
+                <X className="h-3.5 w-3.5 stroke-[3]" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="flex items-start gap-3.5">
+                <BlackBearPortrait mood="happy" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="font-display text-xs sm:text-sm font-bold text-[#ffe259] bss-cartoon-stroke-sm">
+                    🏆 Siyah Ayı Büyük Efsanesi ({QUEST_LINE.length}/{QUEST_LINE.length})
+                  </div>
+                  <div className="rounded-2xl border-[3px] border-[#14100c] bss-parchment px-3.5 py-2.5 text-xs sm:text-sm font-bold leading-relaxed text-[#2b1603]">
+                    “Harikasın arıcı! 50 ana görevimi ve 10 Ustalık görevimi eksiksiz bitirip tüm 60 siparişimi tamamladın. Artık benden başka görev yok — çayırın tadını çıkar!”
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-5 py-2 text-xs font-extrabold text-[#052e16] shadow-[0_2px_0_#14100c] hover:brightness-105 active:translate-y-0.5 active:border-b-2 transition"
+                >
+                  Tamam
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     const mood: 'idle' | 'happy' | 'wait' = questComplete
       ? 'happy'
       : !questAccepted
@@ -998,7 +1050,7 @@ export const Modals: React.FC<ModalsProps> = ({
   // COLOR BEE DIALOGUE OVERLAY (25-Bee Zone NPC - Permanent Hive Color Questline + Shield)
   if (activeModal === 'color_bee') {
     const needsBees = save.bees.length < 25;
-    const needsBlackBear = save.questIndex < QUEST_LINE.length;
+    const needsBlackBear = save.questIndex < BLACK_BEAR_STORY_QUEST_COUNT;
     const chosenColor = save.colorBeeChosenColor ?? null;
     const locked = !chosenColor && (needsBees || needsBlackBear);
     const colorDef = chosenColor ? HIVE_COLOR_CATALOG.find((c) => c.id === chosenColor) : null;
@@ -1067,7 +1119,7 @@ export const Modals: React.FC<ModalsProps> = ({
                   </div>
                   <div className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${needsBlackBear ? 'border-rose-700/70 bg-rose-950/30 text-rose-200' : 'border-emerald-600/70 bg-emerald-950/30 text-emerald-300'}`}>
                     <span>🐻 Siyah Ayı Görevleri</span>
-                    <span>{Math.min(save.questIndex, QUEST_LINE.length)}/{QUEST_LINE.length} {needsBlackBear ? '' : '✓'}</span>
+                    <span>{Math.min(save.questIndex, BLACK_BEAR_STORY_QUEST_COUNT)}/{BLACK_BEAR_STORY_QUEST_COUNT} {needsBlackBear ? '' : '✓'}</span>
                   </div>
                 </div>
               </div>
@@ -2042,7 +2094,26 @@ export const Modals: React.FC<ModalsProps> = ({
           {/* QUESTS TAB - Clean BSS Parchment Quest Log (No Black Bear inside GUI) */}
           {activeModal === 'quests' && (
             <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 custom-scroll">
-              {!questAccepted ? (
+              {!activeQuest ? (
+                <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bss-parchment text-[#2b1908]">
+                  <div className="bss-gloss flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-3.5 py-2">
+                    <div className="font-display text-xs font-bold text-[#052e16]">
+                      Siyah Ayı · {QUEST_LINE.length}/{QUEST_LINE.length}
+                    </div>
+                    <span className="rounded-lg border border-[#14100c]/40 bg-[#052e16] px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                      Tamamlandı
+                    </span>
+                  </div>
+                  <div className="p-3 space-y-1.5">
+                    <div className="font-display text-xs font-bold text-[#2b1603]">
+                      🏆 Tüm Siyah Ayı Görevleri Bitirildi!
+                    </div>
+                    <p className="text-[11px] font-bold leading-snug text-[#4a2e12]">
+                      50 ana görev ve 10 Ustalık görevi dahil toplam {QUEST_LINE.length} Siyah Ayı görevini tamamladın.
+                    </p>
+                  </div>
+                </div>
+              ) : !questAccepted ? (
                 <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bss-parchment text-[#2b1908]">
                   <div className="bss-gloss flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#ffe259] to-[#f59e0b] px-3.5 py-2">
                     <div className="font-display text-xs font-bold text-[#2b1603]">
@@ -2197,7 +2268,7 @@ export const Modals: React.FC<ModalsProps> = ({
                   <div className="space-y-1">
                     {save.completedQuestIds.slice(-6).reverse().map((qid) => {
                       const q = QUEST_LINE.find((item) => item.id === qid);
-                      const label = q ? q.title : qid.replace('endless_', 'Siyah Ayı Usta Görevi #');
+                      const label = q ? q.title : qid;
                       return (
                         <div key={qid} className="flex items-center gap-2 text-xs font-bold text-emerald-300">
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -2307,11 +2378,11 @@ export const Modals: React.FC<ModalsProps> = ({
                     <div className="p-3 space-y-2">
                       {!chosen ? (
                         <p className="text-[11px] text-amber-100/80">
-                          {save.questIndex < QUEST_LINE.length ? (
+                          {save.questIndex < BLACK_BEAR_STORY_QUEST_COUNT ? (
                             <>
                               Color Bee’nin 10 görevini açmak için önce{' '}
-                              <strong>Siyah Ayı’nın tüm ({QUEST_LINE.length}) görevini</strong> bitir (
-                              {save.questIndex}/{QUEST_LINE.length}) ve 25 Arı Bölgesine ulaş!
+                              <strong>Siyah Ayı’nın ilk {BLACK_BEAR_STORY_QUEST_COUNT} görevini</strong> bitir (
+                              {save.questIndex}/{BLACK_BEAR_STORY_QUEST_COUNT}) ve 25 Arı Bölgesine ulaş!
                             </>
                           ) : (
                             <>
