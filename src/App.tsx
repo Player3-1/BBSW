@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AdminPanelModal } from './components/AdminPanelModal';
 import { GameHUD, MenuModalType } from './components/GameHUD';
-import { GameMenuSystem, LoggedUser } from './components/GameMenuSystem';
-import { db } from './firebase';
+import { GameMenuSystem, LoggedUser, isAdminAccount } from './components/GameMenuSystem';
+import { db, handleFirestoreError, OperationType, sanitizeFirestoreData } from './firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import {
   Modals,
@@ -34,8 +35,7 @@ import {
   addXpToAllBees,
   getEggPrice,
   getHiveUpgradePrice,
-  getJellyPrice,
-  getSingleTreatPrice,
+  getMaxHiveUpgradeAffordable,
   getQuestAt,
   getSlotPrice,
   getXpForNextLevel,
@@ -58,7 +58,6 @@ import {
   POTION_CATALOG,
   PotionDef,
   rollSpeciesFromEgg,
-  ROYAL_JELLY_BEE_IDS,
   SaveState,
   ShopTabId,
   TOOL_CATALOG,
@@ -140,13 +139,34 @@ export default function App() {
   const [loggedUser, setLoggedUser] = useState<LoggedUser | null>(() => {
     try {
       const raw = localStorage.getItem('bss_logged_user');
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as LoggedUser;
+      const admin = isAdminAccount(parsed.username);
+      return {
+        userId: parsed.userId,
+        username: parsed.username,
+        role: admin ? 'admin' : 'player',
+        isAdmin: admin,
+      };
     } catch {
       return null;
     }
   });
   const loggedUserRef = useRef<LoggedUser | null>(loggedUser);
   loggedUserRef.current = loggedUser;
+
+  const isDgoaAdmin = Boolean(loggedUser && isAdminAccount(loggedUser.username) && loggedUser.isAdmin);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const adminModalOpenRef = useRef(adminModalOpen);
+  adminModalOpenRef.current = adminModalOpen;
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isDgoaAdmin) {
+      setAdminModalOpen(false);
+      setAdminToken(null);
+    }
+  }, [isDgoaAdmin]);
 
   const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
   const activeSlotIdRef = useRef<string | null>(activeSlotId);
@@ -160,43 +180,60 @@ export default function App() {
   activeModalRef.current = activeModal;
 
   useEffect(() => {
-    if (activeModal !== null || inMenu) {
+    if (activeModal !== null || adminModalOpen || inMenu) {
       engineRef.current?.setTouchSwing(false);
       engineRef.current?.setTouchControls(0, 0);
     }
-  }, [activeModal, inMenu]);
+  }, [activeModal, adminModalOpen, inMenu]);
 
   const flushSaveToCloud = useCallback(
     async (targetSave: SaveState, slotId: string | null, user: LoggedUser | null) => {
       if (!slotId || !user) return;
       try {
         const nowIso = new Date().toISOString();
+        const safeSave = sanitizeFirestoreData(targetSave);
         await setDoc(doc(db, 'users', user.userId, 'saves', slotId), {
           slotId,
           userId: user.userId,
           username: user.username,
-          honey: targetSave.honey,
-          totalHoneyEarned: targetSave.totalHoneyEarned,
-          unlockedSlots: targetSave.unlockedSlots,
-          bagId: targetSave.bagId,
-          toolId: targetSave.toolId,
-          save: targetSave,
+          honey: safeSave.honey,
+          totalHoneyEarned: safeSave.totalHoneyEarned,
+          unlockedSlots: safeSave.unlockedSlots,
+          bagId: safeSave.bagId,
+          toolId: safeSave.toolId,
+          save: safeSave,
           updatedAt: nowIso,
         });
         await setDoc(doc(db, 'leaderboard', user.userId), {
           userId: user.userId,
           username: user.username,
-          totalHoneyEarned: targetSave.totalHoneyEarned,
-          beesCount: targetSave.bees.length,
-          save: targetSave,
+          totalHoneyEarned: safeSave.totalHoneyEarned,
+          beesCount: safeSave.bees.length,
+          save: safeSave,
           updatedAt: nowIso,
         });
       } catch (err) {
-        console.error('Cloud sync error:', err);
+        try {
+          handleFirestoreError(err, OperationType.WRITE, `users/${user.userId}/saves/${slotId}`);
+        } catch {
+          // Structured error logged in handleFirestoreError
+        }
       }
     },
     [],
   );
+
+  const handleAuthChange = useCallback((user: LoggedUser | null) => {
+    setLoggedUser(user);
+    if (!user || !isAdminAccount(user.username)) {
+      setAdminModalOpen(false);
+      setAdminToken(null);
+    }
+    if (!user) {
+      setActiveSlotId(null);
+      setInMenu(true);
+    }
+  }, []);
 
   const handleOpenMenu = useCallback(() => {
     flushSaveToCloud(saveRef.current, activeSlotIdRef.current, loggedUserRef.current);
@@ -417,6 +454,12 @@ export default function App() {
             pushLootLog('🤍', `+${fmtAmt} Whiteberry geldi`, '#f8fafc');
           } else if (kind === 'greenberry') {
             pushLootLog('🍏', `+${fmtAmt} Greenberry geldi`, '#4ade80');
+          } else if (kind === 'silver_egg') {
+            pushLootLog('🥈', `+${fmtAmt} Silver Egg geldi`, '#e2e8f0');
+          } else if (kind === 'gold_egg') {
+            pushLootLog('🥇', `+${fmtAmt} Gold Egg geldi`, '#fde047');
+          } else if (kind === 'diamond_egg') {
+            pushLootLog('💎', `+${fmtAmt} Diamond Egg geldi`, '#7dd3fc');
           }
 
           setSave((prev) => {
@@ -514,6 +557,27 @@ export default function App() {
                 inventory: { ...prev.inventory, redberries: prev.inventory.redberries + amount },
               };
             }
+            if (kind === 'silver_egg') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, silverEggs: prev.inventory.silverEggs + amount },
+              };
+            }
+            if (kind === 'gold_egg') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, goldEggs: prev.inventory.goldEggs + amount },
+              };
+            }
+            if (kind === 'diamond_egg') {
+              return {
+                ...prev,
+                bees: updatedBees,
+                inventory: { ...prev.inventory, diamondEggs: prev.inventory.diamondEggs + amount },
+              };
+            }
             return { ...prev, bees: updatedBees };
           });
         },
@@ -605,7 +669,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.key) return;
+      if (typeof e.key !== 'string' || !e.key) return;
       const activeEl = document.activeElement as HTMLElement | null;
       const isTyping =
         activeEl?.tagName === 'INPUT' ||
@@ -622,6 +686,8 @@ export default function App() {
         if (royalJellyRevealRef.current) {
           stopAutoJellyRoll();
           setRoyalJellyReveal(null);
+        } else if (adminModalOpenRef.current) {
+          setAdminModalOpen(false);
         } else if (activeModalRef.current) {
           setActiveModal(null);
         } else {
@@ -635,6 +701,7 @@ export default function App() {
       if (k === 'k') setActiveModal((m) => (m === 'hive' ? null : 'hive'));
       else if (k === 'g') setActiveModal((m) => (m === 'quests' ? null : 'quests'));
       else if (k === 'u' || k === 'y') handleUpgradeHiveRef.current();
+      else if (k === 'm') handleUpgradeHiveMaxRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -675,7 +742,7 @@ export default function App() {
 
   const handleHatchEgg = useCallback((
     slotIndex: number,
-    eggType: 'basic' | 'silver' | 'gold' | 'diamond',
+    eggType: 'basic' | 'silver' | 'gold' | 'diamond' | 'super',
   ) => {
     const current = saveRef.current;
     const key =
@@ -685,8 +752,10 @@ export default function App() {
           ? 'silverEggs'
           : eggType === 'gold'
             ? 'goldEggs'
-            : 'diamondEggs';
-    if (current.inventory[key] < 1) return;
+            : eggType === 'diamond'
+              ? 'diamondEggs'
+              : 'superEggs';
+    if ((current.inventory[key] ?? 0) < 1) return;
     if (slotIndex >= current.unlockedSlots) return;
 
     const existingBee = current.bees.find((b) => b.slotIndex === slotIndex);
@@ -696,11 +765,13 @@ export default function App() {
     }
 
     const bonuses = computeGlobalBonuses(current);
+    const otherBees = current.bees.filter((b) => b.slotIndex !== slotIndex);
     const { speciesId, gifted } = rollSpeciesFromEgg(
       eggType,
       undefined,
       bonuses.luckMult,
       bonuses.starBeeChanceMult,
+      otherBees,
     );
     const sp = BEE_CATALOG[speciesId];
     const replacedSp = existingBee ? BEE_CATALOG[existingBee.speciesId] : undefined;
@@ -712,14 +783,14 @@ export default function App() {
     );
 
     setSave((prev) => {
-      if (prev.inventory[key] < 1) return prev;
+      if ((prev.inventory[key] ?? 0) < 1) return prev;
       if (slotIndex >= prev.unlockedSlots) return prev;
       const keptBees = prev.bees.filter((b) => b.slotIndex !== slotIndex);
       return {
         ...prev,
         inventory: {
           ...prev.inventory,
-          [key]: prev.inventory[key] - 1,
+          [key]: (prev.inventory[key] ?? 0) - 1,
         },
         bees: [
           ...keptBees,
@@ -996,12 +1067,14 @@ export default function App() {
     const aj = current.autoJelly ?? DEFAULT_AUTO_JELLY_SETTINGS;
     const autoMode = isAutoJellyActive(aj);
     const bonuses1 = computeGlobalBonuses(current);
+    const otherBees1 = current.bees.filter((b) => b.uid !== beeUid);
 
     const roll1 = rollSpeciesFromEgg(
       'jelly',
       targetBee.speciesId,
       bonuses1.luckMult,
       bonuses1.starBeeChanceMult,
+      otherBees1,
     );
     const remainingAfter1 = current.inventory.royalJellies - 1;
     const matched1 = autoMode && matchesAutoJellyCondition(roll1.speciesId, aj);
@@ -1093,12 +1166,14 @@ export default function App() {
       let matched = false;
 
       const batchBonuses = computeGlobalBonuses(snap);
+      const otherBeesBatch = snap.bees.filter((b) => b.uid !== beeUid);
       for (let i = 0; i < batch && jelliesLeft > 0; i++) {
         const nextRoll = rollSpeciesFromEgg(
           'jelly',
           curSpeciesId,
           batchBonuses.luckMult,
           batchBonuses.starBeeChanceMult,
+          otherBeesBatch,
         );
         curSpeciesId = nextRoll.speciesId;
         curGifted = nextRoll.gifted;
@@ -1202,6 +1277,7 @@ export default function App() {
 
     if (!matched && jelliesLeft > 0 && isAutoJellyActive(activeAj)) {
       const bonuses = computeGlobalBonuses(snap);
+      const otherBeesSkip = snap.bees.filter((b) => b.uid !== beeUid);
       const maxIterations = Math.min(jelliesLeft, 250_000);
       for (let i = 0; i < maxIterations; i++) {
         const nextRoll = rollSpeciesFromEgg(
@@ -1209,6 +1285,7 @@ export default function App() {
           curSpeciesId,
           bonuses.luckMult,
           bonuses.starBeeChanceMult,
+          otherBeesSkip,
         );
         curSpeciesId = nextRoll.speciesId;
         curGifted = nextRoll.gifted;
@@ -1291,7 +1368,8 @@ export default function App() {
         item === 'basicEgg' ||
         item === 'silverEgg' ||
         item === 'goldEgg' ||
-        item === 'diamondEgg'
+        item === 'diamondEgg' ||
+        item === 'superEgg'
       ) {
         const eggType =
           item === 'basicEgg'
@@ -1300,7 +1378,9 @@ export default function App() {
               ? 'silver'
               : item === 'goldEgg'
                 ? 'gold'
-                : 'diamond';
+                : item === 'diamondEgg'
+                  ? 'diamond'
+                  : 'super';
         handleHatchEgg(res.slotIndex, eggType);
         engineRef.current?.playHiveSlotBurst(res.slotIndex, '#facc15', 'Yeni Arı!');
         return;
@@ -1473,6 +1553,8 @@ export default function App() {
     const mask = MASK_CATALOG.find((m) => m.id === maskId);
     if (!mask || save.ownedMasks.includes(maskId)) return;
     if (save.honey < mask.priceHoney) return;
+    if ((save.inventory.treats ?? 0) < (mask.treats ?? 0)) return;
+    if ((save.inventory.royalJellies ?? 0) < (mask.royalJellies ?? 0)) return;
     for (const [k, req] of Object.entries(mask.berries)) {
       const key = k as keyof typeof mask.berries;
       if ((save.inventory[key] ?? 0) < (req ?? 0)) return;
@@ -1480,11 +1562,17 @@ export default function App() {
     sound.playFanfare();
     showToast(`${mask.name} satın alındı ve takıldı!`);
     setSave((prev) => {
+      if (prev.ownedMasks.includes(maskId) || prev.honey < mask.priceHoney) return prev;
+      if ((prev.inventory.treats ?? 0) < (mask.treats ?? 0)) return prev;
+      if ((prev.inventory.royalJellies ?? 0) < (mask.royalJellies ?? 0)) return prev;
       const nextInv = { ...prev.inventory };
       for (const [k, req] of Object.entries(mask.berries)) {
         const key = k as keyof typeof mask.berries;
+        if ((nextInv[key] ?? 0) < (req ?? 0)) return prev;
         nextInv[key] = Math.max(0, (nextInv[key] ?? 0) - (req ?? 0));
       }
+      if (mask.treats) nextInv.treats = Math.max(0, (nextInv.treats ?? 0) - mask.treats);
+      if (mask.royalJellies) nextInv.royalJellies = Math.max(0, (nextInv.royalJellies ?? 0) - mask.royalJellies);
       return {
         ...prev,
         honey: prev.honey - mask.priceHoney,
@@ -1791,6 +1879,7 @@ export default function App() {
       | 'silverEgg'
       | 'goldEgg'
       | 'diamondEgg'
+      | 'superEgg'
       | 'royalJelly'
       | 'royalJelly5'
       | 'royalJelly10'
@@ -1847,7 +1936,7 @@ export default function App() {
         };
       });
     } else if (item === 'diamondEgg' && currency === 'tickets') {
-      const cost = 250 * qtyArg;
+      const cost = 200 * qtyArg;
       if (save.inventory.tickets < cost) return;
       sound.playTokenCollect();
       setSave((prev) => {
@@ -1858,6 +1947,22 @@ export default function App() {
             ...prev.inventory,
             tickets: prev.inventory.tickets - cost,
             diamondEggs: prev.inventory.diamondEggs + qtyArg,
+          },
+        };
+      });
+    } else if (item === 'superEgg' && currency === 'tickets') {
+      const cost = 400 * qtyArg;
+      if (save.inventory.tickets < cost) return;
+      sound.playFanfare();
+      showToast(`+${qtyArg} Super Egg satın alındı!`);
+      setSave((prev) => {
+        if (prev.inventory.tickets < cost) return prev;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            tickets: prev.inventory.tickets - cost,
+            superEggs: (prev.inventory.superEggs ?? 0) + qtyArg,
           },
         };
       });
@@ -1998,6 +2103,7 @@ export default function App() {
     if (q.rewards.silverEggs) pushLootLog('🥈', `+${q.rewards.silverEggs} Silver Egg geldi`, '#e2e8f0');
     if (q.rewards.goldEggs) pushLootLog('🥇', `+${q.rewards.goldEggs} Gold Egg geldi`, '#fde047');
     if (q.rewards.diamondEggs) pushLootLog('💎', `+${q.rewards.diamondEggs} Diamond Egg geldi`, '#7dd3fc');
+    if (q.rewards.superEggs) pushLootLog('🌌', `+${q.rewards.superEggs} Super Egg geldi`, '#fb7185');
     if (q.rewards.royalJellies) pushLootLog('🧪', `+${q.rewards.royalJellies} Royal Jelly geldi`, '#c084fc');
     if (q.rewards.treats) pushLootLog('🍪', `+${q.rewards.treats.toLocaleString('tr-TR')} Ödül Bisküvisi geldi`, '#fdba74');
     if (q.rewards.starTreats) pushLootLog('🌟', `+${q.rewards.starTreats} Yıldız Bisküvisi geldi`, '#fde047');
@@ -2013,6 +2119,7 @@ export default function App() {
         silverEggs: prev.inventory.silverEggs + (q.rewards.silverEggs ?? 0),
         goldEggs: prev.inventory.goldEggs + (q.rewards.goldEggs ?? 0),
         diamondEggs: prev.inventory.diamondEggs + (q.rewards.diamondEggs ?? 0),
+        superEggs: (prev.inventory.superEggs ?? 0) + (q.rewards.superEggs ?? 0),
         royalJellies: prev.inventory.royalJellies + (q.rewards.royalJellies ?? 0),
         treats: prev.inventory.treats + (q.rewards.treats ?? 0),
         starTreats: prev.inventory.starTreats + (q.rewards.starTreats ?? 0),
@@ -2052,9 +2159,47 @@ export default function App() {
       };
     });
     engineRef.current?.playHiveSlotBurst(12, '#4ade80', `⬆ KOVAN SV.${nextLevel}`);
-    showToast(`Kovan yükseltildi! Sv.${nextLevel}/${MAX_HIVE_UPGRADE_LEVEL} (+%${nextLevel * 10} Dönüşüm)`);
+    showToast(
+      `Kovan yükseltildi! Sv.${nextLevel}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} (+%${(nextLevel * 25).toLocaleString('tr-TR')} Dönüşüm)`,
+    );
   };
   handleUpgradeHiveRef.current = handleUpgradeHive;
+
+  const handleUpgradeHiveMax = () => {
+    const curLevel = Math.max(0, Math.floor(saveRef.current.hiveUpgradeLevel ?? 0));
+    if (curLevel >= MAX_HIVE_UPGRADE_LEVEL) {
+      showToast(`Kovan maksimum seviyede (Sv.${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')})!`);
+      return;
+    }
+    const calc = getMaxHiveUpgradeAffordable(
+      curLevel,
+      saveRef.current.honey,
+      MAX_HIVE_UPGRADE_LEVEL,
+    );
+    if (calc.count <= 0 || calc.totalCost <= 0) {
+      const nextCost = getHiveUpgradePrice(curLevel);
+      showToast(`Yetersiz Bal! Sıradaki seviye için ${nextCost.toLocaleString('tr-TR')} Bal gerekiyor.`);
+      return;
+    }
+    sound.playFanfare();
+    setSave((prev) => {
+      const lvl = Math.max(0, Math.floor(prev.hiveUpgradeLevel ?? 0));
+      if (lvl >= MAX_HIVE_UPGRADE_LEVEL) return prev;
+      const c = getMaxHiveUpgradeAffordable(lvl, prev.honey, MAX_HIVE_UPGRADE_LEVEL);
+      if (c.count <= 0) return prev;
+      return {
+        ...prev,
+        honey: prev.honey - c.totalCost,
+        hiveUpgradeLevel: c.nextLevel,
+      };
+    });
+    engineRef.current?.playHiveSlotBurst(24, '#facc15', `⚡ KOVAN +${calc.count.toLocaleString('tr-TR')} SV.!`);
+    showToast(
+      `Kovan maksimum yükseltildi! +${calc.count.toLocaleString('tr-TR')} Seviye (Sv.${calc.nextLevel.toLocaleString('tr-TR')}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} · +%${(calc.nextLevel * 25).toLocaleString('tr-TR')} Dönüşüm)`,
+    );
+  };
+  const handleUpgradeHiveMaxRef = useRef(handleUpgradeHiveMax);
+  handleUpgradeHiveMaxRef.current = handleUpgradeHiveMax;
 
   const handleAcceptHighlandQuest = () => {
     if (saveRef.current.highlandQuestAccepted || saveRef.current.highlandQuestCompleted) return;
@@ -2147,6 +2292,9 @@ export default function App() {
     if (quest.rewardStarTreat) {
       pushLootLog('🌟', `+${quest.rewardStarTreat} Yıldız Bisküvisi geldi`, '#fde047');
     }
+    if (quest.rewardSuperEgg) {
+      pushLootLog('🌌', `+${quest.rewardSuperEgg} Super Egg geldi`, '#fb7185');
+    }
 
     setSave((prev) => ({
       ...prev,
@@ -2160,9 +2308,59 @@ export default function App() {
         royalJellies: prev.inventory.royalJellies + quest.rewardRoyalJelly,
         tickets: prev.inventory.tickets + quest.rewardTickets,
         starTreats: prev.inventory.starTreats + (quest.rewardStarTreat ?? 0),
+        superEggs: (prev.inventory.superEggs ?? 0) + (quest.rewardSuperEgg ?? 0),
         [bKey]: (prev.inventory[bKey] ?? 0) + quest.rewardBerries,
       },
     }));
+  };
+
+  const handleConvertBerries = (
+    fromKey: BerryInventoryKey,
+    toKey: BerryInventoryKey,
+    amount: number,
+  ) => {
+    const cur = saveRef.current;
+    if (cur.bees.length < 30) {
+      showToast('Berry Machine için 30 Arı Bölgesine ulaşmalısın!');
+      return;
+    }
+    if (fromKey === toKey) {
+      showToast('Farklı iki meyve türü seç!');
+      return;
+    }
+    const safeAmt = Math.max(1, Math.min(1000, Math.floor(amount)));
+    if ((cur.inventory.tickets ?? 0) < 5) {
+      showToast('Berry Machine işlemi için 5 Bilet gerekli!');
+      return;
+    }
+    if ((cur.inventory[fromKey] ?? 0) < safeAmt) {
+      showToast('Yeterli kaynak meyve yok!');
+      return;
+    }
+    const labels: Record<BerryInventoryKey, string> = {
+      redberries: 'Redberry',
+      blueberries: 'Blueberry',
+      blackberries: 'Blackberry',
+      whiteberries: 'Whiteberry',
+      greenberries: 'Greenberry',
+    };
+    sound.playFanfare();
+    showToast(`${safeAmt} ${labels[fromKey]} → ${safeAmt} ${labels[toKey]} dönüştürüldü! (-5 Bilet)`);
+    pushLootLog('🍓', `${safeAmt} ${labels[fromKey]} ⇄ ${safeAmt} ${labels[toKey]}`, '#e879f9');
+    setSave((prev) => {
+      if (prev.bees.length < 30 || fromKey === toKey) return prev;
+      if ((prev.inventory.tickets ?? 0) < 5) return prev;
+      if ((prev.inventory[fromKey] ?? 0) < safeAmt) return prev;
+      return {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          tickets: prev.inventory.tickets - 5,
+          [fromKey]: (prev.inventory[fromKey] ?? 0) - safeAmt,
+          [toKey]: (prev.inventory[toKey] ?? 0) + safeAmt,
+        },
+      };
+    });
   };
 
   const handleResetSave = () => {
@@ -2198,13 +2396,7 @@ export default function App() {
           showToast(`Kayıt Yüklendi (${slotId.toUpperCase()})`);
         }}
         onResumeGame={() => setInMenu(false)}
-        onAuthChange={(user) => {
-          setLoggedUser(user);
-          if (!user) {
-            setActiveSlotId(null);
-            setInMenu(true);
-          }
-        }}
+        onAuthChange={handleAuthChange}
         showToast={showToast}
       />
 
@@ -2262,7 +2454,10 @@ export default function App() {
         onTouchJump={() => engineRef.current?.triggerJump()}
         onZoomDelta={(delta) => engineRef.current?.adjustZoom(delta)}
         onUpgradeHive={handleUpgradeHive}
+        onUpgradeHiveMax={handleUpgradeHiveMax}
         onOpenMenu={handleOpenMenu}
+        canAccessAdmin={isDgoaAdmin}
+        onOpenAdminPanel={isDgoaAdmin ? () => setAdminModalOpen(true) : undefined}
       />
 
       <Modals
@@ -2293,12 +2488,14 @@ export default function App() {
         onAcceptQuest={handleAcceptQuest}
         onClaimQuest={handleClaimQuest}
         onUpgradeHive={handleUpgradeHive}
+        onUpgradeHiveMax={handleUpgradeHiveMax}
         onAcceptHighlandQuest={handleAcceptHighlandQuest}
         onClaimHighlandQuest={handleClaimHighlandQuest}
         onChooseColorBee={handleChooseColorBee}
         onClaimColorBeeQuest={handleClaimColorBeeQuest}
         onUpdateAutoJelly={handleUpdateAutoJelly}
         onToggleAutoConverter={handleToggleAutoConverter}
+        onConvertBerries={handleConvertBerries}
       />
 
       <RoyalJellyRevealModal
@@ -2318,6 +2515,19 @@ export default function App() {
           setRoyalJellyReveal(null);
         }}
       />
+
+      {isDgoaAdmin && (
+        <AdminPanelModal
+          isOpen={adminModalOpen}
+          loggedUser={loggedUser}
+          save={save}
+          adminToken={adminToken}
+          onSetAdminToken={setAdminToken}
+          onClose={() => setAdminModalOpen(false)}
+          onUpdateSave={setSave}
+          showToast={showToast}
+        />
+      )}
         </>
       )}
     </main>

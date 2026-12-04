@@ -2,9 +2,9 @@ export type PollenColor = 'white' | 'red' | 'blue' | 'black' | 'green';
 
 export type PollenCounts = Record<PollenColor, number>;
 
-export type BeeRarity = 'Basic' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic';
+export type BeeRarity = 'Basic' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Super';
 
-export type ShopTier = 'noob' | 'pro' | 'advanced' | 'master' | 'wand';
+export type ShopTier = 'noob' | 'pro' | 'advanced' | 'master' | 'wand' | 'peak';
 
 export type TokenType =
   | 'red_boost'
@@ -21,7 +21,13 @@ export type TokenType =
   | 'bomb'
   | 'dino_love'
   | 'ice_token'
-  | 'dark_token';
+  | 'dark_token'
+  | 'hallucination'
+  | 'gama'
+  | 'demon_token'
+  | 'flower_token'
+  | 'demon_bomb'
+  | 'flower_ulti';
 
 export const TOKEN_DETAILS: Record<
   TokenType,
@@ -125,6 +131,48 @@ export const TOKEN_DETAILS: Record<
     fg: '#d8b4fe',
     effect: '12 sn boyunca +%50 Siyah Polen ve +%12 Anında Dönüşüm verir',
   },
+  hallucination: {
+    name: 'Hallucination Token',
+    symbol: '🌀',
+    bg: '#9333ea',
+    fg: '#f5d0fe',
+    effect: '14 sn (★25 sn) boyunca polenin %50’si bala dönüşür, +%50 Polen verir ve token süresi 2x yavaş azalır',
+  },
+  gama: {
+    name: 'Gama Token',
+    symbol: '⚡',
+    bg: '#7e22ce',
+    fg: '#fef08a',
+    effect: 'TV Bee baktığı yöne mor ışık saçar ve alandaki TÜM çiçek polenlerini anında toplar',
+  },
+  demon_token: {
+    name: 'Demon Token',
+    symbol: '🔥',
+    bg: '#dc2626',
+    fg: '#fef08a',
+    effect: '17 sn boyunca moblara %5/sn yanma efekti uygular, tüm arıların hasarını +%50 ve kırmızı poleni +%75 artırır',
+  },
+  demon_bomb: {
+    name: 'Demon Bomb',
+    symbol: '💥',
+    bg: '#dc2626',
+    fg: '#fef08a',
+    effect: '6×6 alandaki polenlerin %50’sini (seviye başı +%2) toplar; kırmızı polenleri %100 patlatır',
+  },
+  flower_token: {
+    name: 'Flower Boost',
+    symbol: '🌸',
+    bg: '#ec4899',
+    fg: '#fdf2f8',
+    effect: '11 sn boyunca çiçeklerden +%50 fazla polen ve ekipmandan 2x polen kazancı sağlar',
+  },
+  flower_ulti: {
+    name: 'Flower Ulti',
+    symbol: '🌺',
+    bg: '#db2777',
+    fg: '#fef08a',
+    effect: 'Tarladaki TÜM çiçeklerde patlama yaratır ve hepsinden %30 polen toplar',
+  },
 };
 
 export type HiveDraggableItem =
@@ -132,6 +180,7 @@ export type HiveDraggableItem =
   | 'silverEgg'
   | 'goldEgg'
   | 'diamondEgg'
+  | 'superEgg'
   | 'royalJelly'
   | 'treat'
   | 'starTreat'
@@ -147,7 +196,7 @@ const FAVORITE_BERRY_SPECIES: Record<BerryFeedKind, string[]> = {
   redberry: ['red', 'spicey'],
   blueberry: ['blue', 'ice'],
   blackberry: ['dash', 'blax', 'vordoculus', 'darkness'],
-  whiteberry: ['white', 'music', 'eye', 'wooo', 'bomber'],
+  whiteberry: ['white', 'music', 'eye', 'wooo', 'bomber', 'flower'],
   greenberry: ['green', 'greenbutch', 'dino'],
 };
 
@@ -171,6 +220,9 @@ const CUSTOM_BERRY_GIFTED_ODDS: Record<string, { berry: BerryFeedKind; chance: n
   dino: { berry: 'greenberry', chance: 0.0009 },
   ice: { berry: 'blueberry', chance: 0.00023 },
   darkness: { berry: 'blackberry', chance: 0.00008 },
+  tv: 'star_treat_only',
+  demon: 'star_treat_only',
+  flower: { berry: 'whiteberry', chance: 0.0006 },
 };
 
 export function getBerryFeedReward(
@@ -221,7 +273,9 @@ export type GiftedBonusEffect = {
     | 'bomb_power'
     | 'dino_love_cd'
     | 'capacity'
-    | 'black_boost_upgrade';
+    | 'black_boost_upgrade'
+    | 'tv_mastery'
+    | 'flower_boost';
   value: number;
 };
 
@@ -234,6 +288,7 @@ export interface BeeSpecies {
   wingTint: string;
   colorless?: boolean;
   starTreatRequired?: boolean;
+  maxCount?: number;
   gatherAmount: number;
   convertAmount: number; // Lv.1 Bal / saniye
   speed: number;
@@ -263,7 +318,7 @@ export type BerryInventoryKey =
   | 'whiteberries'
   | 'greenberries';
 
-export type BootMaterialKey = 'treats' | BerryInventoryKey;
+export type BootMaterialKey = 'treats' | 'royalJellies' | BerryInventoryKey;
 
 export interface ToolDef {
   id: string;
@@ -274,6 +329,8 @@ export interface ToolDef {
   materialLabel?: string;
   maxFlowers: number;
   pollenPerFlower: number;
+  flowerPollenPct?: number;
+  flowerOutputMult?: number;
   radius: number;
   cooldown: number;
   specialStrikeEvery?: number;
@@ -331,8 +388,11 @@ export interface BootsDef {
 export interface MaskDef {
   id: string;
   name: string;
+  shopTab?: 'masks' | 'peak';
   priceHoney: number;
   berries: Partial<Record<BerryInventoryKey, number>>;
+  treats?: number;
+  royalJellies?: number;
   berryLabel: string;
   primaryColor: string;
   accentColor: string;
@@ -346,6 +406,10 @@ export interface MaskDef {
     capacityMult?: number;
     damageMult?: number;
     walkSpeedMult?: number;
+    critChanceMult?: number;
+    critDamageMult?: number;
+    luckMult?: number;
+    toolPollenMult?: number;
   };
   description: string;
 }
@@ -357,7 +421,9 @@ export type MobType =
   | 'bird'
   | 'forest_dwarf'
   | 'fish_beetle'
-  | 'cloud_monster';
+  | 'cloud_monster'
+  | 'vine_monster'
+  | 'orchid_bird';
 
 export interface DensityWeight {
   level: number;
@@ -381,6 +447,9 @@ export interface FieldMobDef {
     treatMin: number;
     treatMax: number;
     starTreatChance?: number;
+    silverEggChance?: number;
+    goldEggChance?: number;
+    diamondEggChance?: number;
     dwarfBoostMs?: number;
   };
 }
@@ -431,6 +500,7 @@ export interface QuestDef {
     silverEggs?: number;
     goldEggs?: number;
     diamondEggs?: number;
+    superEggs?: number;
     royalJellies?: number;
     treats?: number;
     starTreats?: number;
@@ -482,7 +552,8 @@ export type ShopTabId =
   | 'hive_selecter'
   | 'tickets'
   | 'slot_machine'
-  | 'instant_converter';
+  | 'instant_converter'
+  | 'berry_machine';
 
 export type HiveColorId = 'blue' | 'red' | 'green' | 'white' | 'black';
 
@@ -629,7 +700,9 @@ export interface WorldShopDef {
     | 'potions'
     | 'hive_selecter'
     | 'slot_machine'
-    | 'instant_converter';
+    | 'instant_converter'
+    | 'peak'
+    | 'berry_machine';
   tab: ShopTabId;
   name: string;
   subtitle: string;
@@ -661,6 +734,7 @@ export interface BugStatus {
 }
 
 export interface AutoJellySettings {
+  untilSuper: boolean;
   untilMythic: boolean;
   untilLegendary: boolean;
   untilEpic: boolean;
@@ -669,6 +743,7 @@ export interface AutoJellySettings {
 }
 
 export const DEFAULT_AUTO_JELLY_SETTINGS: AutoJellySettings = {
+  untilSuper: false,
   untilMythic: false,
   untilLegendary: false,
   untilEpic: false,
@@ -695,6 +770,7 @@ export interface SaveState {
     silverEggs: number;
     goldEggs: number;
     diamondEggs: number;
+    superEggs: number;
     royalJellies: number;
     treats: number;
     starTreats: number;
@@ -1091,6 +1167,65 @@ export const BEE_CATALOG: Record<string, BeeSpecies> = {
     secondaryGiftedBonus: { type: 'black_boost_upgrade', value: 0.5 },
     description: 'Siyah Mitik arı. 100 bal/sn, 3 Saldırı. Black Boost ve Dark Token çıkartır. (Blackberry ile %0.008 ★ şansı)',
   },
+  tv: {
+    id: 'tv',
+    name: 'TV Bee',
+    rarity: 'Super',
+    bodyColor: '#312e81',
+    stripeColor: '#a855f7',
+    wingTint: '#e9d5ff',
+    colorless: true,
+    starTreatRequired: true,
+    maxCount: 1,
+    gatherAmount: 65,
+    convertAmount: 746,
+    speed: 20.5,
+    attack: 11,
+    maxEnergy: 80,
+    tokens: ['hallucination', 'gama'],
+    abilityLabel: 'Hallucination + Gama + Dupe',
+    giftedBonusLabel: 'Hallucination 25sn & 25-35sn · Dupe 7sn (Star Treat Zorunlu)',
+    giftedBonus: { type: 'tv_mastery', value: 1 },
+    description: 'Renksiz Super arı (Kovanda en fazla 1 adet). 746 bal/sn, 11 Saldırı. Hallucination (30-50sn) ve Gama (50-75sn) tokenleri çıkarır, en yakındaki tokeni 12sn’de bir dupelar.',
+  },
+  demon: {
+    id: 'demon',
+    name: 'Demon Bee',
+    rarity: 'Super',
+    bodyColor: '#991b1b',
+    stripeColor: '#09090b',
+    wingTint: '#fca5a5',
+    starTreatRequired: true,
+    gatherAmount: 60,
+    convertAmount: 510,
+    speed: 21,
+    attack: 96,
+    maxEnergy: 85,
+    tokens: ['demon_token', 'demon_bomb'],
+    abilityLabel: 'Demon Token + Demon Bomb',
+    giftedBonusLabel: '+%333 Kritik Vuruş Hasarı (Star Treat Zorunlu)',
+    giftedBonus: { type: 'crit_damage', value: 3.33 },
+    description: 'Kırmızı Super arı. 510 bal/sn, 96 Saldırı! Demon Token (35-45sn) ve Demon Bomb (10-16sn) çıkartır. (Star Treat Zorunlu)',
+  },
+  flower: {
+    id: 'flower',
+    name: 'Flower Bee',
+    rarity: 'Super',
+    bodyColor: '#fce7f3',
+    stripeColor: '#ec4899',
+    wingTint: '#fbcfe8',
+    colorless: true,
+    gatherAmount: 72,
+    convertAmount: 6730,
+    speed: 20,
+    attack: 1,
+    maxEnergy: 90,
+    tokens: ['flower_token', 'flower_ulti'],
+    abilityLabel: 'Flower Boost + Flower Ulti',
+    giftedBonusLabel: '+%50 Flower Token Gücü',
+    giftedBonus: { type: 'flower_boost', value: 0.5 },
+    description: 'Renksiz Super arı. 6.730 bal/sn, 1 Saldırı! Flower Boost (11-22sn) ve Flower Ulti (34-43sn) çıkartır. (Whiteberry ile %0.06 ★ şansı)',
+  },
 };
 
 export const SHOP_TIERS: Array<{ id: ShopTier; name: string; subtitle: string; requiredBees: number }> = [
@@ -1099,6 +1234,7 @@ export const SHOP_TIERS: Array<{ id: ShopTier; name: string; subtitle: string; r
   { id: 'advanced', name: '3. Advanced Shop', subtitle: '10 Arı Bölgesi · İleri Seviye Ekipmanlar', requiredBees: 10 },
   { id: 'master', name: '4. Master Shop', subtitle: '20 Arı Zirvesi · Endgame Celestial Ekipmanları', requiredBees: 20 },
   { id: 'wand', name: '5. Wand & Bag Shop', subtitle: '25 Arı Bölgesi · Asalar, Özel Vuruşlar & Çantalar', requiredBees: 25 },
+  { id: 'peak', name: '6. Peak Shop', subtitle: '30 Arı Zirvesi · Peak Kürek, Çanta & 5 Efsanevi Maske', requiredBees: 30 },
 ];
 
 export const WORLD_SHOPS: WorldShopDef[] = [
@@ -1233,6 +1369,28 @@ export const WORLD_SHOPS: WorldShopDef[] = [
     requiredBees: 25,
     primaryColor: '#06b6d4',
     accentColor: '#67e8f9',
+  },
+  {
+    id: 'peak',
+    tab: 'peak',
+    name: '6. Peak Shop',
+    subtitle: '30 Arı Bölgesi · Peak Shovel, Peak Bag & 5 Zirve Maskesi',
+    x: -13.5,
+    z: -161.5,
+    requiredBees: 30,
+    primaryColor: '#e11d48',
+    accentColor: '#fde047',
+  },
+  {
+    id: 'berry_machine',
+    tab: 'berry_machine',
+    name: 'Berry Machine',
+    subtitle: '30 Arı Bölgesi · 5 Bilet ile 1.000 adete kadar Meyve Dönüştür',
+    x: 13.5,
+    z: -161.5,
+    requiredBees: 30,
+    primaryColor: '#16a34a',
+    accentColor: '#facc15',
   },
 ];
 
@@ -1608,6 +1766,23 @@ export const TOOL_CATALOG: ToolDef[] = [
     accentColor: '#a855f7',
     description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%95 Siyah Polen.',
   },
+  {
+    id: 'peak_shovel',
+    name: 'Peak Shovel',
+    shopTier: 'peak',
+    price: 15_000_000_000,
+    materials: { treats: 1_000_000, royalJellies: 1_000_000 },
+    materialLabel: '1.000.000 Treat, 1.000.000 Royal Jelly',
+    maxFlowers: 36,
+    pollenPerFlower: 120,
+    flowerPollenPct: 0.15,
+    flowerOutputMult: 2,
+    radius: 5.6,
+    cooldown: 0.7,
+    primaryColor: '#f43f5e',
+    accentColor: '#fde047',
+    description: '36 çiçekten polenin %15’ini toplar ve buradan gelen poleni 2 ile çarpar! (1M Treat + 1M Royal Jelly)',
+  },
 ];
 
 export const BAG_CATALOG: BagDef[] = [
@@ -1790,6 +1965,19 @@ export const BAG_CATALOG: BagDef[] = [
     primaryColor: '#8b5cf6',
     accentColor: '#fde047',
     description: '96.000.000 Devasa Kapasite. %20 Instant Convert & +%50 Polen (99.999 Treat, 500 Redberry, 500 Blueberry, 500 Blackberry, 500 Whiteberry, 500 Greenberry).',
+  },
+  {
+    id: 'peak_bag',
+    name: 'Peak Bag',
+    shopTier: 'peak',
+    price: 7_777_777_777,
+    materials: { treats: 7_777_777, royalJellies: 777_777 },
+    materialLabel: '777.777 Royal Jelly, 7.777.777 Treat',
+    capacity: 7_000_000_000,
+    instantConvert: 0.25,
+    primaryColor: '#e11d48',
+    accentColor: '#fde047',
+    description: '7.000.000.000 (7B) Zirve Kapasitesi & %25 Instant Convert! (777.777 Royal Jelly, 7.777.777 Treat)',
   },
 ];
 
@@ -1978,6 +2166,7 @@ export const MASK_CATALOG: MaskDef[] = [
   {
     id: 'white_mask',
     name: 'White Mask',
+    shopTab: 'masks',
     priceHoney: 256_000_000,
     berries: { whiteberries: 500 },
     berryLabel: '500 Whiteberry',
@@ -1989,6 +2178,114 @@ export const MASK_CATALOG: MaskDef[] = [
       capacityMult: 1.5,
     },
     description: '2x White Polen · 1.5x Tüm Polen · 1.5x Çanta',
+  },
+  {
+    id: 'ocean_mask',
+    name: 'Ocean Mask',
+    shopTab: 'peak',
+    priceHoney: 25_000_000_000,
+    berries: { blueberries: 2500 },
+    treats: 2_500_000,
+    berryLabel: '2.500 Blueberry · 2.500.000 Treat',
+    primaryColor: '#0284c7',
+    accentColor: '#38bdf8',
+    bonuses: {
+      bluePollen: 2.5,
+      allPollen: 2.0,
+      capacityMult: 2.5,
+      walkSpeedMult: 1.1,
+      damageMult: 1.2,
+      critChanceMult: 1.1,
+      critDamageMult: 1.5,
+    },
+    description: '2.5x Blue Polen · 2x Tüm Polen · 2.5x Depolama · 1.1x Hız · 1.2x Hasar · 1.1x Kritik Şans · 1.5x Kritik Hasar',
+  },
+  {
+    id: 'demon_mask',
+    name: 'Demon Mask',
+    shopTab: 'peak',
+    priceHoney: 15_000_000_000,
+    berries: { redberries: 2500 },
+    treats: 7_500_000,
+    berryLabel: '2.500 Redberry · 7.500.000 Treat',
+    primaryColor: '#b91c1c',
+    accentColor: '#facc15',
+    bonuses: {
+      redPollen: 2.5,
+      allPollen: 1.7,
+      capacityMult: 1.5,
+      walkSpeedMult: 1.1,
+      damageMult: 3.0,
+      critChanceMult: 1.7,
+      critDamageMult: 2.5,
+    },
+    description: '2.5x Red Polen · 1.7x Tüm Polen · 1.5x Depolama · 1.1x Hız · 3x Hasar · 1.7x Kritik Şans · 2.5x Kritik Hasar',
+  },
+  {
+    id: 'ginger_mask',
+    name: 'Ginger Mask',
+    shopTab: 'peak',
+    priceHoney: 20_000_000_000,
+    berries: { greenberries: 2500 },
+    treats: 3_500_000,
+    berryLabel: '2.500 Greenberry · 3.500.000 Treat',
+    primaryColor: '#15803d',
+    accentColor: '#fde047',
+    bonuses: {
+      greenPollen: 2.5,
+      allPollen: 1.8,
+      capacityMult: 1.5,
+      walkSpeedMult: 1.1,
+      damageMult: 1.1,
+      critChanceMult: 1.5,
+      critDamageMult: 2.0,
+      luckMult: 2.0,
+    },
+    description: '2.5x Green Polen · 1.8x Tüm Polen · 1.5x Depolama · 1.1x Hız · 1.1x Hasar · 1.5x Kritik Şans · 2x Kritik Hasar · 2x Şans',
+  },
+  {
+    id: 'obsidian_mask',
+    name: 'Obsidian Mask',
+    shopTab: 'peak',
+    priceHoney: 35_000_000_000,
+    berries: { blackberries: 2500 },
+    treats: 15_000_000,
+    berryLabel: '2.500 Blackberry · 15.000.000 Treat',
+    primaryColor: '#18181b',
+    accentColor: '#a855f7',
+    bonuses: {
+      blackPollen: 2.5,
+      allPollen: 1.7,
+      capacityMult: 2.0,
+      walkSpeedMult: 1.1,
+      damageMult: 1.3,
+      critChanceMult: 1.3,
+      critDamageMult: 1.7,
+      toolPollenMult: 1.2,
+    },
+    description: '2.5x Black Polen · 1.7x Tüm Polen · 2x Depolama · 1.1x Hız · 1.3x Hasar · 1.3x Kritik Şans · 1.7x Kritik Hasar · 1.2x Tool Poleni',
+  },
+  {
+    id: 'cloud_mask',
+    name: 'Cloud Mask',
+    shopTab: 'peak',
+    priceHoney: 77_000_000_000,
+    berries: { whiteberries: 2500 },
+    treats: 78_500_000,
+    berryLabel: '2.500 Whiteberry · 78.500.000 Treat',
+    primaryColor: '#e2e8f0',
+    accentColor: '#38bdf8',
+    bonuses: {
+      whitePollen: 3.0,
+      allPollen: 2.0,
+      capacityMult: 2.5,
+      walkSpeedMult: 1.1,
+      damageMult: 1.4,
+      critChanceMult: 1.4,
+      critDamageMult: 1.4,
+      toolPollenMult: 1.1,
+    },
+    description: '3x White Polen · 2x Tüm Polen · 2.5x Depolama · 1.1x Hız · 1.4x Hasar · 1.4x Kritik Şans · 1.4x Kritik Hasar · 1.1x Tool Poleni',
   },
 ];
 
@@ -2294,6 +2591,70 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
         berryMax: 200,
         treatMin: 1000,
         treatMax: 6000,
+        starTreatChance: 0.01,
+      },
+    },
+  },
+  // 30 Bee Zone (Peak Citadel Wings)
+  {
+    id: 'rose',
+    name: 'Rose Field',
+    subtitle: '30 Arı · %100 Kırmızı · Yoğunluk 9 · Vine Monster (Lv.16)',
+    centerX: -48,
+    centerZ: -154,
+    width: 24,
+    depth: 20,
+    weights: { white: 0.0, red: 1.0, blue: 0.0, black: 0.0, green: 0.0 },
+    densityWeights: [{ level: 9, weight: 1.0 }],
+    pollenMultiplier: 12.0,
+    requiredBees: 30,
+    accentColor: '#f43f5e',
+    mob: {
+      type: 'vine_monster',
+      name: 'Vine Monster',
+      count: 1,
+      level: 16,
+      hp: 250000,
+      respawnSeconds: 600,
+      drops: {
+        berryKind: 'redberry',
+        berryMin: 100,
+        berryMax: 300,
+        treatMin: 10000,
+        treatMax: 100000,
+        diamondEggChance: 0.04,
+        goldEggChance: 0.06,
+        silverEggChance: 0.09,
+      },
+    },
+  },
+  {
+    id: 'orchid',
+    name: 'Orchid Field',
+    subtitle: '30 Arı · %100 Siyah · Yoğunluk 10 · Orchid Bird (Lv.18)',
+    centerX: 48,
+    centerZ: -154,
+    width: 24,
+    depth: 20,
+    weights: { white: 0.0, red: 0.0, blue: 0.0, black: 1.0, green: 0.0 },
+    densityWeights: [{ level: 10, weight: 1.0 }],
+    pollenMultiplier: 14.0,
+    requiredBees: 30,
+    accentColor: '#a855f7',
+    mob: {
+      type: 'orchid_bird',
+      name: 'Orchid Bird',
+      count: 1,
+      level: 18,
+      hp: 500000,
+      respawnSeconds: 900,
+      drops: {
+        berryKind: 'blackberry',
+        berryMin: 250,
+        berryMax: 500,
+        treatMin: 0,
+        treatMax: 0,
+        diamondEggChance: 0.1,
         starTreatChance: 0.01,
       },
     },
@@ -3745,10 +4106,10 @@ export const QUEST_LINE: QuestDef[] = [
       'İşte Siyah Ayı Ustalık Görevlerinin 10. ve zirve sınavı! Tüm çayırdaki en yüksek rakamlar seni bekliyor.',
       'Cloud, Tree ve Ocean Field hedeflerini tamamla, 350 token yakala ve 460.000.000 bal üreterek adını altın harflerle yazdır!',
     ],
-    completionText: '10/10 Ustalık Tamamlandı! 1.1B Bal, 2 Elmas Yumurta ve 2 Yıldız Bisküvisi senin!',
+    completionText: '10/10 Ustalık Tamamlandı! 1.1B Bal, 1 Super Egg, 2 Elmas Yumurta ve 2 Yıldız Bisküvisi senin!',
     completionLines: [
       'İnanılmazsın! Siyah Ayı’nın tüm 60 görevini ve 10 Ustalık Sınavını eksiksiz tamamladın!',
-      'İşte büyük ödülün: 1.100.000.000 Bal, 2 Elmas Yumurta, 2 Yıldız Bisküvisi, 100 Kraliyet Jölesi, 12.000 Bisküvi ve 220 Bilet! Artık çayırdaki gerçek Büyük Usta Arıcısın.',
+      'İşte büyük ödülün: 1.100.000.000 Bal, 1 Super Egg, 2 Elmas Yumurta, 2 Yıldız Bisküvisi, 100 Kraliyet Jölesi, 12.000 Bisküvi ve 220 Bilet! Artık çayırdaki gerçek Büyük Usta Arıcısın.',
     ],
     objectives: [
       { id: 'q60_cl', label: 'Cloud Field Poleni', type: 'pollen_field', targetKey: 'cloud', required: 200000000 },
@@ -3760,6 +4121,7 @@ export const QUEST_LINE: QuestDef[] = [
     rewards: {
       honey: 1100000000,
       diamondEggs: 2,
+      superEggs: 1,
       starTreats: 2,
       royalJellies: 100,
       treats: 12000,
@@ -3778,18 +4140,21 @@ const RARE_BEES = ['red', 'blue', 'green', 'white', 'bomber'];
 const EPIC_BEES = ['greenbutch', 'dash', 'blax'];
 const LEGENDARY_BEES = ['music', 'attacker', 'vordoculus', 'honey'];
 const MYTHIC_BEES = ['spicey', 'eye', 'wooo', 'dino', 'ice', 'darkness'];
+const SUPER_BEES = ['tv', 'demon', 'flower'];
 
 export const ROYAL_JELLY_BEE_IDS: string[] = [
   ...RARE_BEES,
   ...EPIC_BEES,
   ...LEGENDARY_BEES,
   ...MYTHIC_BEES,
+  ...SUPER_BEES,
 ];
 
 export function isAutoJellyActive(settings?: AutoJellySettings | null): boolean {
   if (!settings) return false;
   return Boolean(
-    settings.untilMythic ||
+    settings.untilSuper ||
+      settings.untilMythic ||
       settings.untilLegendary ||
       settings.untilEpic ||
       (settings.untilBeeType && settings.targetBeeSpeciesId),
@@ -3804,13 +4169,17 @@ export function matchesAutoJellyCondition(
   const sp = BEE_CATALOG[speciesId];
   if (!sp) return false;
   if (settings.untilBeeType && settings.targetBeeSpeciesId === speciesId) return true;
-  if (settings.untilMythic && sp.rarity === 'Mythic') return true;
-  if (settings.untilLegendary && (sp.rarity === 'Legendary' || sp.rarity === 'Mythic')) {
+  if (settings.untilSuper && sp.rarity === 'Super') return true;
+  if (settings.untilMythic && (sp.rarity === 'Mythic' || sp.rarity === 'Super')) return true;
+  if (
+    settings.untilLegendary &&
+    (sp.rarity === 'Legendary' || sp.rarity === 'Mythic' || sp.rarity === 'Super')
+  ) {
     return true;
   }
   if (
     settings.untilEpic &&
-    (sp.rarity === 'Epic' || sp.rarity === 'Legendary' || sp.rarity === 'Mythic')
+    (sp.rarity === 'Epic' || sp.rarity === 'Legendary' || sp.rarity === 'Mythic' || sp.rarity === 'Super')
   ) {
     return true;
   }
@@ -3826,23 +4195,29 @@ export function formatAutoJellySummary(settings?: AutoJellySettings | null): str
   }
   if (settings.untilEpic) parts.push('Epic+');
   if (settings.untilLegendary) parts.push('Legendary+');
-  if (settings.untilMythic) parts.push('Mythic');
+  if (settings.untilMythic) parts.push('Mythic+');
+  if (settings.untilSuper) parts.push('Super');
   return parts.join(' / ');
 }
 
 export function rollSpeciesFromEgg(
-  eggType: 'basic' | 'silver' | 'gold' | 'diamond' | 'jelly',
+  eggType: 'basic' | 'silver' | 'gold' | 'diamond' | 'super' | 'jelly',
   excludeSpeciesId?: string,
   luckMult = 1,
   starBeeChanceMult = 1,
+  ownedBeesOtherSlots?: OwnedBee[],
 ): { speciesId: string; gifted: boolean } {
   const r = Math.random();
   const starMult = luckMult * starBeeChanceMult;
   let gifted = Math.random() < 0.04 * starMult;
 
+  const hasTvElsewhere = Boolean(ownedBeesOtherSlots?.some((b) => b.speciesId === 'tv'));
+
   const pickDifferent = (pool: string[]): string => {
-    const filtered = excludeSpeciesId ? pool.filter((id) => id !== excludeSpeciesId) : pool;
-    return pick(filtered.length > 0 ? filtered : pool);
+    const maxFiltered = pool.filter((id) => !(id === 'tv' && hasTvElsewhere));
+    const usable = maxFiltered.length > 0 ? maxFiltered : pool;
+    const filtered = excludeSpeciesId ? usable.filter((id) => id !== excludeSpeciesId) : usable;
+    return pick(filtered.length > 0 ? filtered : usable);
   };
 
   const finalize = (speciesId: string, isGifted: boolean) => ({
@@ -3853,42 +4228,41 @@ export function rollSpeciesFromEgg(
   if (eggType === 'basic') {
     return finalize('basic', gifted);
   }
+  if (eggType === 'super') {
+    gifted = Math.random() < 0.35 * starMult;
+    return finalize(pickDifferent(SUPER_BEES), gifted);
+  }
   if (eggType === 'silver') {
+    // Silver Egg: %90 Epic, %10 Legendary
     gifted = Math.random() < 0.08 * starMult;
-    const mChance = 0.01 * luckMult;
-    const lChance = 0.09 * luckMult;
-    const eChance = 0.3 * luckMult;
-    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
-    if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
-    if (r < mChance + lChance + eChance) return finalize(pickDifferent(EPIC_BEES), gifted);
-    return finalize(pickDifferent(RARE_BEES), gifted);
-  }
-  if (eggType === 'gold') {
-    gifted = Math.random() < 0.14 * starMult;
-    const mChance = 0.04 * luckMult;
-    const lChance = 0.24 * luckMult;
-    const eChance = 0.42 * luckMult;
-    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
-    if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
-    if (r < mChance + lChance + eChance) return finalize(pickDifferent(EPIC_BEES), gifted);
-    return finalize(pickDifferent(RARE_BEES), gifted);
-  }
-  if (eggType === 'diamond') {
-    gifted = Math.random() < 0.25 * starMult;
-    const mChance = 0.17 * luckMult;
-    const lChance = 0.58 * luckMult;
-    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
-    if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+    const lChance = Math.min(0.95, 0.1 * luckMult);
+    if (r < lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
     return finalize(pickDifferent(EPIC_BEES), gifted);
   }
-  // Royal Jelly exact rates: %88 Rare, %9.45 Epic, %2.5 Legendary, %0.05 Mythic, %1 Gifted
+  if (eggType === 'gold') {
+    // Gold Egg: %99.6 Legendary, %0.4 Mythic
+    gifted = Math.random() < 0.14 * starMult;
+    const mChance = Math.min(0.95, 0.004 * luckMult);
+    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
+    return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+  }
+  if (eggType === 'diamond') {
+    // Diamond Egg: %50 Mythic, %50 Legendary
+    gifted = Math.random() < 0.25 * starMult;
+    const mChance = Math.min(0.95, 0.5 * luckMult);
+    if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
+    return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+  }
+  // Royal Jelly exact rates: %0.002 Super, %0.05 Mythic, %2.5 Legendary, %9.45 Epic, ~%88 Rare, %1 Gifted
   gifted = Math.random() < 0.01 * starMult;
+  const sChance = 0.00002 * luckMult;
   const mChance = 0.0005 * luckMult;
   const lChance = 0.025 * luckMult;
   const eChance = 0.0945 * luckMult;
-  if (r < mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
-  if (r < mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
-  if (r < mChance + lChance + eChance) return finalize(pickDifferent(EPIC_BEES), gifted);
+  if (r < sChance) return finalize(pickDifferent(SUPER_BEES), gifted);
+  if (r < sChance + mChance) return finalize(pickDifferent(MYTHIC_BEES), gifted);
+  if (r < sChance + mChance + lChance) return finalize(pickDifferent(LEGENDARY_BEES), gifted);
+  if (r < sChance + mChance + lChance + eChance) return finalize(pickDifferent(EPIC_BEES), gifted);
   return finalize(pickDifferent(RARE_BEES), gifted);
 }
 
@@ -4008,6 +4382,7 @@ export interface ColorBeeQuestDef {
   rewardTickets: number;
   rewardBerries: number;
   rewardStarTreat?: number;
+  rewardSuperEgg?: number;
 }
 
 export const COLOR_BEE_QUESTS: ColorBeeQuestDef[] = [
@@ -4105,21 +4480,55 @@ export const COLOR_BEE_QUESTS: ColorBeeQuestDef[] = [
     step: 10,
     targetPollen: 10_000_000_000,
     title: 'Büyük Renk Uyanışı X (Büyük Final)',
-    dialogue: 'Efsanevi zirve! 10 Milyar renk poleni getir; Renk Kalkanı ve ebedi kovan güçlendirmen açılsın!',
+    dialogue: 'Efsanevi zirve! 10 Milyar renk poleni getir; Renk Kalkanı, Super Egg ve ebedi kovan güçlendirmen açılsın!',
     rewardHoney: 15_000_000_000,
     rewardRoyalJelly: 500,
     rewardTickets: 100,
     rewardBerries: 1000,
     rewardStarTreat: 1,
+    rewardSuperEgg: 1,
   },
 ];
 
-export const MAX_HIVE_UPGRADE_LEVEL = 200;
+export const MAX_HIVE_UPGRADE_LEVEL = 10_000;
 
 export function getHiveUpgradePrice(level: number): number {
   if (level >= MAX_HIVE_UPGRADE_LEVEL) return Infinity;
   if (level >= 50) return 1_000_000;
   return Math.min(1_000_000, Math.floor(1000 * Math.pow(1.145, Math.max(0, level))));
+}
+
+export function getMaxHiveUpgradeAffordable(
+  currentLevel: number,
+  currentHoney: number,
+  maxLevel = MAX_HIVE_UPGRADE_LEVEL,
+): { count: number; totalCost: number; nextLevel: number } {
+  let lvl = Math.max(0, Math.floor(currentLevel));
+  let honeyLeft = Math.max(0, currentHoney);
+  let count = 0;
+  let totalCost = 0;
+
+  // Level < 50 scales with exponential formula
+  while (lvl < 50 && lvl < maxLevel) {
+    const price = getHiveUpgradePrice(lvl);
+    if (honeyLeft < price) break;
+    honeyLeft -= price;
+    totalCost += price;
+    lvl++;
+    count++;
+  }
+
+  // Level >= 50 costs constant 1,000,000 honey per level
+  if (lvl >= 50 && lvl < maxLevel && honeyLeft >= 1_000_000) {
+    const remainingLevels = maxLevel - lvl;
+    const affordableLevels = Math.min(remainingLevels, Math.floor(honeyLeft / 1_000_000));
+    const costForConstant = affordableLevels * 1_000_000;
+    count += affordableLevels;
+    totalCost += costForConstant;
+    lvl += affordableLevels;
+  }
+
+  return { count, totalCost, nextLevel: lvl };
 }
 
 export function getBadgeStat(save: SaveState, statKey: BadgeDef['statKey']): number {
@@ -4144,6 +4553,8 @@ export function computeGlobalBonuses(save: SaveState) {
   let attackMult = 1;
   let critChanceBonus = 0;
   let critDamageBonus = 0;
+  let critChanceMult = 1;
+  let critDamageMult = 1;
   let instantConvert = 0;
   const colorInstantConvert: Record<PollenColor, number> = {
     white: 0,
@@ -4156,6 +4567,8 @@ export function computeGlobalBonuses(save: SaveState) {
   let bombPower = 1;
   let dinoLoveFast = false;
   let blackBoost15x = false;
+  let giftedTv = false;
+  let giftedFlower = false;
   let luckMult = 1;
   let starBeeChanceMult = 1;
   let toolPollenMult = 1;
@@ -4277,6 +4690,12 @@ export function computeGlobalBonuses(save: SaveState) {
         case 'black_boost_upgrade':
           blackBoost15x = true;
           break;
+        case 'tv_mastery':
+          giftedTv = true;
+          break;
+        case 'flower_boost':
+          giftedFlower = true;
+          break;
       }
     }
   }
@@ -4307,6 +4726,10 @@ export function computeGlobalBonuses(save: SaveState) {
     if (mask.bonuses.capacityMult) capacityMult *= mask.bonuses.capacityMult;
     if (mask.bonuses.damageMult) attackMult *= mask.bonuses.damageMult;
     if (mask.bonuses.walkSpeedMult) playerSpeed *= mask.bonuses.walkSpeedMult;
+    if (mask.bonuses.critChanceMult) critChanceMult *= mask.bonuses.critChanceMult;
+    if (mask.bonuses.critDamageMult) critDamageMult *= mask.bonuses.critDamageMult;
+    if (mask.bonuses.luckMult) luckMult *= mask.bonuses.luckMult;
+    if (mask.bonuses.toolPollenMult) toolPollenMult *= mask.bonuses.toolPollenMult;
   }
 
   // Selected Hive Color (+50% matching color pollen + unique hive perk)
@@ -4327,10 +4750,10 @@ export function computeGlobalBonuses(save: SaveState) {
     toolPollenMult *= 1.2;
   }
 
-  // Hive Upgrade (+10% Convert Rate per level)
-  const hiveUpgradeLvl = Math.max(0, Math.floor(save.hiveUpgradeLevel ?? 0));
+  // Hive Upgrade (+25% Convert Rate per level, max Sv.10,000)
+  const hiveUpgradeLvl = Math.min(MAX_HIVE_UPGRADE_LEVEL, Math.max(0, Math.floor(save.hiveUpgradeLevel ?? 0)));
   if (hiveUpgradeLvl > 0) {
-    convertRate += hiveUpgradeLvl * 0.1;
+    convertRate += hiveUpgradeLvl * 0.25;
   }
 
   // Front-worn Pouch (+1.5x Bag Capacity)
@@ -4375,12 +4798,16 @@ export function computeGlobalBonuses(save: SaveState) {
     attackMult,
     critChanceBonus,
     critDamageBonus,
+    critChanceMult,
+    critDamageMult,
     instantConvert,
     colorInstantConvert,
     treatXpMult,
     bombPower,
     dinoLoveFast,
     blackBoost15x,
+    giftedTv,
+    giftedFlower,
     luckMult,
     starBeeChanceMult,
     toolPollenMult,
@@ -4421,6 +4848,7 @@ export const INITIAL_SAVE_STATE: SaveState = {
     silverEggs: 0,
     goldEggs: 0,
     diamondEggs: 0,
+    superEggs: 0,
     royalJellies: 0,
     treats: 5,
     starTreats: 0,
@@ -4479,6 +4907,37 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
   const rawInv = { ...INITIAL_SAVE_STATE.inventory, ...(parsed.inventory ?? {}) } as Record<string, unknown>;
   const safeNum = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
 
+  let seenTv = false;
+  const normalizedBees: OwnedBee[] =
+    Array.isArray(parsed.bees) && parsed.bees.length > 0
+      ? parsed.bees.map((b, idx) => {
+          let speciesId = BEE_CATALOG[b.speciesId] ? b.speciesId : 'basic';
+          if (speciesId === 'tv') {
+            if (seenTv) {
+              speciesId = 'demon';
+            } else {
+              seenTv = true;
+            }
+          }
+          return {
+            ...b,
+            uid: typeof b.uid === 'string' && b.uid.length > 0 ? b.uid : `bee_loaded_${idx}_${Date.now()}`,
+            slotIndex: Number.isFinite(Number(b.slotIndex)) ? Math.max(0, Math.floor(Number(b.slotIndex))) : idx,
+            speciesId,
+            level: Number.isFinite(Number(b.level))
+              ? Math.min(MAX_BEE_LEVEL, Math.max(1, Math.floor(Number(b.level))))
+              : 1,
+            xp:
+              (Number.isFinite(Number(b.level)) ? Math.floor(Number(b.level)) : 1) >= MAX_BEE_LEVEL
+                ? 0
+                : Number.isFinite(Number(b.xp))
+                  ? Math.max(0, Math.floor(Number(b.xp)))
+                  : 0,
+            gifted: Boolean(b.gifted),
+          };
+        })
+      : INITIAL_SAVE_STATE.bees;
+
   return {
     ...INITIAL_SAVE_STATE,
     ...parsed,
@@ -4500,6 +4959,7 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
       silverEggs: safeNum(rawInv.silverEggs),
       goldEggs: safeNum(rawInv.goldEggs),
       diamondEggs: safeNum(rawInv.diamondEggs),
+      superEggs: safeNum(rawInv.superEggs),
       royalJellies: safeNum(rawInv.royalJellies),
       treats: safeNum(rawInv.treats),
       starTreats: safeNum(rawInv.starTreats),
@@ -4518,25 +4978,7 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
       instantConverters: safeNum(rawInv.instantConverters),
     },
     stats: { ...INITIAL_SAVE_STATE.stats, ...(parsed.stats ?? {}) },
-    bees:
-      Array.isArray(parsed.bees) && parsed.bees.length > 0
-        ? parsed.bees.map((b, idx) => ({
-            ...b,
-            uid: typeof b.uid === 'string' && b.uid.length > 0 ? b.uid : `bee_loaded_${idx}_${Date.now()}`,
-            slotIndex: Number.isFinite(Number(b.slotIndex)) ? Math.max(0, Math.floor(Number(b.slotIndex))) : idx,
-            speciesId: BEE_CATALOG[b.speciesId] ? b.speciesId : 'basic',
-            level: Number.isFinite(Number(b.level))
-              ? Math.min(MAX_BEE_LEVEL, Math.max(1, Math.floor(Number(b.level))))
-              : 1,
-            xp:
-              (Number.isFinite(Number(b.level)) ? Math.floor(Number(b.level)) : 1) >= MAX_BEE_LEVEL
-                ? 0
-                : Number.isFinite(Number(b.xp))
-                  ? Math.max(0, Math.floor(Number(b.xp)))
-                  : 0,
-            gifted: Boolean(b.gifted),
-          }))
-        : INITIAL_SAVE_STATE.bees,
+    bees: normalizedBees,
     ownedTools: Array.isArray(parsed.ownedTools) ? parsed.ownedTools : INITIAL_SAVE_STATE.ownedTools,
     ownedBags: Array.isArray(parsed.ownedBags) ? parsed.ownedBags : INITIAL_SAVE_STATE.ownedBags,
     ownedBoots: Array.isArray(parsed.ownedBoots)
@@ -4563,6 +5005,7 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
     highlandQuestProgress: parsed.highlandQuestProgress ?? {},
     hasFrontPouch: Boolean(parsed.hasFrontPouch),
     autoJelly: {
+      untilSuper: Boolean(parsed.autoJelly?.untilSuper),
       untilMythic: Boolean(parsed.autoJelly?.untilMythic),
       untilLegendary: Boolean(parsed.autoJelly?.untilLegendary),
       untilEpic: Boolean(parsed.autoJelly?.untilEpic),

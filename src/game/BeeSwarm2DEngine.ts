@@ -7,6 +7,7 @@ import {
   BeeRarity,
   BLACK_BEAR_STORY_QUEST_COUNT,
   BOOTS_CATALOG,
+  BootsDef,
   BugStatus,
   COLOR_BEE_QUESTS,
   computeGlobalBonuses,
@@ -16,7 +17,6 @@ import {
   FieldMobDef,
   FloatingPopup,
   getEffectiveBagCapacity,
-  getHiveUpgradePrice,
   getQuestAt,
   HIGHLAND_QUEST_FIELDS,
   HIGHLAND_QUEST_TARGET,
@@ -52,13 +52,13 @@ const COLOR_BEE_POS = { x: -24.5, z: -119.5 };
 
 const WORLD_MIN_X = -73;
 const WORLD_MAX_X = 73;
-const WORLD_MIN_Z = -130;
+const WORLD_MIN_Z = -170;
 const WORLD_MAX_Z = 36;
 
 const MINIMAP_MIN_X = -76;
 const MINIMAP_SPAN_X = 152;
-const MINIMAP_MIN_Z = -134;
-const MINIMAP_SPAN_Z = 172;
+const MINIMAP_MIN_Z = -175;
+const MINIMAP_SPAN_Z = 213;
 
 interface CliffRect {
   x1: number;
@@ -84,6 +84,7 @@ const ZONE_GATES: GateDef[] = [
   { id: 'g15', x: 0, z: -23, orientation: 'horizontal', halfSpan: 3.8, req: 15, color: '#c084fc', label: '15 Arı Kapısı' },
   { id: 'g20', x: 0, z: -65, orientation: 'horizontal', halfSpan: 3.8, req: 20, color: '#22c55e', label: '20 Arı Kapısı' },
   { id: 'g25', x: 0, z: -97, orientation: 'horizontal', halfSpan: 3.8, req: 25, color: '#a855f7', label: '25 Arı Kapısı' },
+  { id: 'g30', x: 0, z: -134, orientation: 'horizontal', halfSpan: 3.8, req: 30, color: '#f43f5e', label: '30 Arı Kapısı' },
 ];
 
 const CLIFF_WALLS: CliffRect[] = [
@@ -103,8 +104,15 @@ const CLIFF_WALLS: CliffRect[] = [
   { x1: -75, z1: -98.5, x2: -3.8, z2: -95.5 },
   { x1: 3.8, z1: -98.5, x2: 75, z2: -95.5 },
   // Sky citadel tapered side cliffs
-  { x1: -36.5, z1: -132, x2: -33.5, z2: -97 },
-  { x1: 33.5, z1: -132, x2: 36.5, z2: -97 },
+  { x1: -36.5, z1: -134, x2: -33.5, z2: -97 },
+  { x1: 33.5, z1: -134, x2: 36.5, z2: -97 },
+  // North 30-Bee Peak Citadel divider (opening at x = -3.8 .. +3.8)
+  { x1: -75, z1: -135.5, x2: -3.8, z2: -132.5 },
+  { x1: 3.8, z1: -135.5, x2: 75, z2: -132.5 },
+  // 30-Bee Peak Citadel outer perimeter (widened for Rose & Orchid wing fields)
+  { x1: -76, z1: -174, x2: -73, z2: -134 },
+  { x1: 73, z1: -174, x2: 76, z2: -134 },
+  { x1: -76, z1: -174, x2: 76, z2: -171 },
 ];
 
 interface Flower2D {
@@ -132,7 +140,10 @@ type TokenKind =
   | 'blueberry'
   | 'blackberry'
   | 'whiteberry'
-  | 'greenberry';
+  | 'greenberry'
+  | 'silver_egg'
+  | 'gold_egg'
+  | 'diamond_egg';
 
 interface Token2D {
   id: number;
@@ -159,6 +170,13 @@ interface Bee2D {
   timer: number;
   abilityCooldown: number;
   dinoLoveCooldown: number;
+  hallucinationCooldown: number;
+  gamaCooldown: number;
+  dupeCooldown: number;
+  demonTokenCooldown: number;
+  demonBombCooldown: number;
+  flowerTokenCooldown: number;
+  flowerUltiCooldown: number;
   tokenFlashTimer: number;
   tokenFlashColor: string;
   wingPhase: number;
@@ -191,6 +209,8 @@ interface Bug2D {
   hitFlash: number;
   attackCooldown: number;
   aggro: boolean;
+  burnTimer: number;
+  burnTickTimer: number;
 }
 
 interface Particle2D {
@@ -209,6 +229,16 @@ interface RingEffect2D {
   z: number;
   maxRadius: number;
   color: string;
+  age: number;
+  duration: number;
+}
+
+interface GamaBeamEffect2D {
+  x: number;
+  z: number;
+  angle: number;
+  length: number;
+  width: number;
   age: number;
   duration: number;
 }
@@ -254,6 +284,12 @@ const TOKEN_META: Record<TokenKind, { symbol: string; bg: string; fg?: string }>
   dino_love: { symbol: '🦖', bg: '#16a34a', fg: '#fef08a' },
   ice_token: { symbol: '❄️', bg: '#0ea5e9', fg: '#f8fafc' },
   dark_token: { symbol: '🌑', bg: '#18181b', fg: '#d8b4fe' },
+  hallucination: { symbol: '◈', bg: '#6d28d9', fg: '#5eead4' },
+  gama: { symbol: 'Γ', bg: '#9333ea', fg: '#f3e8ff' },
+  demon_token: { symbol: '🔥', bg: '#dc2626', fg: '#fef08a' },
+  demon_bomb: { symbol: '💣', bg: '#dc2626', fg: '#fef08a' },
+  flower_token: { symbol: '✿', bg: '#ec4899', fg: '#fef08a' },
+  flower_ulti: { symbol: '🌺', bg: '#db2777', fg: '#fef08a' },
   honey: { symbol: '⬡', bg: '#f59e0b' },
   treat: { symbol: '★', bg: '#a16207' },
   star_treat: { symbol: '★', bg: '#eab308', fg: '#ffffff' },
@@ -264,6 +300,9 @@ const TOKEN_META: Record<TokenKind, { symbol: string; bg: string; fg?: string }>
   blackberry: { symbol: '●', bg: '#18181b', fg: '#a855f7' },
   whiteberry: { symbol: '●', bg: '#475569', fg: '#f8fafc' },
   greenberry: { symbol: '●', bg: '#052e16', fg: '#22c55e' },
+  silver_egg: { symbol: '🥚', bg: '#cbd5e1', fg: '#334155' },
+  gold_egg: { symbol: '🥚', bg: '#facc15', fg: '#78350f' },
+  diamond_egg: { symbol: '🥚', bg: '#38bdf8', fg: '#0c4a6e' },
 };
 
 const MAX_PARTICLES = 160;
@@ -340,6 +379,7 @@ export class BeeSwarm2DEngine {
   private tokens: Token2D[] = [];
   private particles: Particle2D[] = [];
   private rings: RingEffect2D[] = [];
+  private gamaBeams: GamaBeamEffect2D[] = [];
   private trees: Array<{ x: number; z: number; scale: number; kind: 'pine' | 'oak' }> = [];
   private bushes: Array<{ x: number; z: number; scale: number }> = [];
   private rocks: Array<{ x: number; z: number; scale: number; rot: number }> = [];
@@ -430,7 +470,7 @@ export class BeeSwarm2DEngine {
     this.highlandPattern = makeGrass('#428a48', '#397b3e', '#4d9c53', '#59aa5f');
     this.summitPattern = makeGrass('#356e46', '#2c603c', '#3e7f52', '#4c8e60');
 
-    // 2. Flower Sprites (48x48) across Density Tiers 1..9
+    // 2. Flower Sprites (48x48) across Density Tiers 1..10
     const variants: Array<{ key: string; petal: string; inner: string; center: string }> = [
       { key: 'white', petal: '#f8fafc', inner: '#e2e8f0', center: '#f59e0b' },
       { key: 'yellow', petal: '#fde047', inner: '#facc15', center: '#b45309' },
@@ -440,7 +480,7 @@ export class BeeSwarm2DEngine {
       { key: 'green', petal: '#4ade80', inner: '#16a34a', center: '#14532d' },
     ];
     for (const v of variants) {
-      for (let tier = 1; tier <= 9; tier++) {
+      for (let tier = 1; tier <= 10; tier++) {
         const fc = document.createElement('canvas');
         fc.width = 48;
         fc.height = 48;
@@ -453,9 +493,9 @@ export class BeeSwarm2DEngine {
         fctx.arc(2, 2.5, outerR + 1.5, 0, Math.PI * 2);
         fctx.fill();
 
-        const petalCount = tier <= 1 ? 4 : tier <= 3 ? 5 : tier <= 5 ? 6 : tier >= 9 ? 10 : 8;
-        const petalDist = 7.5 + tier * 0.4;
-        const petalRadius = 5.8 + tier * 0.26;
+        const petalCount = tier <= 1 ? 4 : tier <= 3 ? 5 : tier <= 5 ? 6 : tier === 10 ? 12 : tier >= 9 ? 10 : 8;
+        const petalDist = 7.5 + tier * 0.38;
+        const petalRadius = 5.6 + tier * 0.24;
 
         fctx.fillStyle = v.petal;
         for (let p = 0; p < petalCount; p++) {
@@ -468,9 +508,9 @@ export class BeeSwarm2DEngine {
         // Extra inner petal ring for higher flower densities (Tier 3+)
         if (tier >= 3) {
           fctx.fillStyle = v.inner;
-          const innerCount = tier >= 6 ? 8 : 5;
-          const innerDist = 4.6 + tier * 0.22;
-          const innerRad = 3.8 + tier * 0.16;
+          const innerCount = tier === 10 ? 10 : tier >= 6 ? 8 : 5;
+          const innerDist = 4.6 + tier * 0.21;
+          const innerRad = 3.8 + tier * 0.15;
           for (let p = 0; p < innerCount; p++) {
             const a = (p / innerCount) * Math.PI * 2 + Math.PI / innerCount;
             fctx.beginPath();
@@ -480,20 +520,25 @@ export class BeeSwarm2DEngine {
         }
 
         if (tier >= 6) {
-          fctx.strokeStyle = tier >= 9 ? 'rgba(125, 211, 252, 0.92)' : 'rgba(254, 240, 138, 0.72)';
+          fctx.strokeStyle =
+            tier === 10
+              ? 'rgba(232, 121, 249, 0.96)'
+              : tier >= 9
+                ? 'rgba(125, 211, 252, 0.92)'
+                : 'rgba(254, 240, 138, 0.72)';
           fctx.lineWidth = tier >= 8 ? 2.2 : 1.4;
           fctx.beginPath();
-          fctx.arc(0, 0, tier >= 9 ? 8.6 : 7.6, 0, Math.PI * 2);
+          fctx.arc(0, 0, tier >= 10 ? 9.4 : tier >= 9 ? 8.6 : 7.6, 0, Math.PI * 2);
           fctx.stroke();
         }
 
         fctx.fillStyle = v.center;
         fctx.beginPath();
-        fctx.arc(0, 0, 5.2 + tier * 0.2, 0, Math.PI * 2);
+        fctx.arc(0, 0, 5.2 + tier * 0.19, 0, Math.PI * 2);
         fctx.fill();
 
         if (tier >= 7) {
-          fctx.fillStyle = tier >= 9 ? '#ffffff' : '#fef9c3';
+          fctx.fillStyle = tier === 10 ? '#fde047' : tier >= 9 ? '#ffffff' : '#fef9c3';
           fctx.beginPath();
           fctx.arc(-1.2, -1.2, tier >= 9 ? 2.6 : 2.2, 0, Math.PI * 2);
           fctx.fill();
@@ -932,6 +977,145 @@ export class BeeSwarm2DEngine {
         kctx.beginPath();
         kctx.arc(18, 12, 3, 0, Math.PI * 2);
         kctx.fill();
+      } else if (kind === 'hallucination') {
+        // Psychedelic teal/violet vortex spiral eye
+        kctx.strokeStyle = '#5eead4';
+        kctx.lineWidth = 5;
+        kctx.beginPath();
+        kctx.arc(0, 0, 24, 0, Math.PI * 1.65);
+        kctx.stroke();
+        kctx.strokeStyle = '#e879f9';
+        kctx.lineWidth = 4;
+        kctx.beginPath();
+        kctx.arc(0, 0, 14, Math.PI * 0.4, Math.PI * 2.05);
+        kctx.stroke();
+        kctx.fillStyle = '#fef08a';
+        kctx.beginPath();
+        kctx.arc(0, 0, 6, 0, Math.PI * 2);
+        kctx.fill();
+      } else if (kind === 'gama') {
+        // Violet gamma beam waves & core
+        kctx.strokeStyle = '#e9d5ff';
+        kctx.lineWidth = 4;
+        kctx.beginPath();
+        kctx.moveTo(-24, 14);
+        kctx.lineTo(14, -18);
+        kctx.stroke();
+        kctx.fillStyle = '#f3e8ff';
+        kctx.beginPath();
+        kctx.moveTo(28, -26);
+        kctx.lineTo(20, -4);
+        kctx.lineTo(6, -18);
+        kctx.closePath();
+        kctx.fill();
+        kctx.strokeStyle = '#c084fc';
+        kctx.lineWidth = 3.5;
+        kctx.beginPath();
+        kctx.arc(-14, 12, 11, -Math.PI * 0.8, Math.PI * 0.3);
+        kctx.stroke();
+      } else if (kind === 'demon_token') {
+        // Fiery crimson & gold blazing flame
+        kctx.fillStyle = '#fef08a';
+        kctx.strokeStyle = '#450a0a';
+        kctx.lineWidth = 3;
+        kctx.beginPath();
+        kctx.moveTo(0, -30);
+        kctx.bezierCurveTo(22, -10, 24, 18, 0, 27);
+        kctx.bezierCurveTo(-24, 18, -22, -10, 0, -30);
+        kctx.fill();
+        kctx.stroke();
+        kctx.fillStyle = '#f97316';
+        kctx.beginPath();
+        kctx.moveTo(0, -14);
+        kctx.bezierCurveTo(12, 0, 12, 16, 0, 22);
+        kctx.bezierCurveTo(-12, 16, -12, 0, 0, -14);
+        kctx.fill();
+      } else if (kind === 'flower_token') {
+        // Vibrant 5-petal blossom with gold core
+        kctx.fillStyle = '#fbcfe8';
+        kctx.strokeStyle = '#831843';
+        kctx.lineWidth = 2.6;
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2 - Math.PI / 2;
+          kctx.beginPath();
+          kctx.arc(Math.cos(a) * 15, Math.sin(a) * 15, 11, 0, Math.PI * 2);
+          kctx.fill();
+          kctx.stroke();
+        }
+        kctx.fillStyle = '#fde047';
+        kctx.beginPath();
+        kctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        kctx.fill();
+        kctx.stroke();
+      } else if (kind === 'demon_bomb') {
+        // Fiery explosive demon bomb with demonic horns and flame fuse
+        kctx.fillStyle = '#18181b';
+        kctx.strokeStyle = '#450a0a';
+        kctx.lineWidth = 3.5;
+        kctx.beginPath();
+        kctx.arc(0, 4, 21, 0, Math.PI * 2);
+        kctx.fill();
+        kctx.stroke();
+
+        // Demonic fiery horns
+        kctx.fillStyle = '#dc2626';
+        kctx.strokeStyle = '#450a0a';
+        kctx.lineWidth = 2.5;
+        kctx.beginPath();
+        kctx.moveTo(-12, -10);
+        kctx.quadraticCurveTo(-22, -26, -18, -32);
+        kctx.quadraticCurveTo(-10, -22, -4, -15);
+        kctx.closePath();
+        kctx.fill();
+        kctx.stroke();
+        kctx.beginPath();
+        kctx.moveTo(12, -10);
+        kctx.quadraticCurveTo(22, -26, 18, -32);
+        kctx.quadraticCurveTo(10, -22, 4, -15);
+        kctx.closePath();
+        kctx.fill();
+        kctx.stroke();
+
+        // Fuse + flame spark
+        kctx.strokeStyle = '#f59e0b';
+        kctx.lineWidth = 3;
+        kctx.beginPath();
+        kctx.moveTo(0, -17);
+        kctx.quadraticCurveTo(6, -24, 0, -28);
+        kctx.stroke();
+        kctx.fillStyle = '#fef08a';
+        kctx.beginPath();
+        kctx.arc(0, -28, 4, 0, Math.PI * 2);
+        kctx.fill();
+
+        // Glowing red eyes
+        kctx.fillStyle = '#ef4444';
+        kctx.beginPath();
+        kctx.ellipse(-7, 2, 4, 3, -0.3, 0, Math.PI * 2);
+        kctx.ellipse(7, 2, 4, 3, 0.3, 0, Math.PI * 2);
+        kctx.fill();
+      } else if (kind === 'flower_ulti') {
+        // Radiant blooming lotus / cosmic flower ulti
+        kctx.fillStyle = '#f472b6';
+        kctx.strokeStyle = '#831843';
+        kctx.lineWidth = 2.5;
+        for (let p = 0; p < 8; p++) {
+          const a = (p / 8) * Math.PI * 2;
+          kctx.beginPath();
+          kctx.arc(Math.cos(a) * 17, Math.sin(a) * 17, 10, 0, Math.PI * 2);
+          kctx.fill();
+          kctx.stroke();
+        }
+        kctx.fillStyle = '#fde047';
+        kctx.strokeStyle = '#b45309';
+        kctx.lineWidth = 2;
+        kctx.beginPath();
+        kctx.arc(0, 0, 11, 0, Math.PI * 2);
+        kctx.fill();
+        kctx.stroke();
+        kctx.fillStyle = '#ffffff';
+        drawFivePointStar(kctx, 0, 0, 7, 3);
+        kctx.fill();
       } else if (kind === 'honey') {
         // Golden honey drop + mini hex cell
         kctx.fillStyle = '#fef3c7';
@@ -1013,6 +1197,30 @@ export class BeeSwarm2DEngine {
         kctx.lineTo(0, 14);
         kctx.lineTo(-11, -5);
         kctx.closePath();
+        kctx.fill();
+      } else if (kind === 'silver_egg' || kind === 'gold_egg' || kind === 'diamond_egg') {
+        const eggFill =
+          kind === 'diamond_egg' ? '#e0f2fe' : kind === 'gold_egg' ? '#fef08a' : '#f1f5f9';
+        const eggStroke =
+          kind === 'diamond_egg' ? '#0284c7' : kind === 'gold_egg' ? '#b45309' : '#475569';
+        const eggBand =
+          kind === 'diamond_egg' ? '#38bdf8' : kind === 'gold_egg' ? '#f59e0b' : '#94a3b8';
+        kctx.fillStyle = eggFill;
+        kctx.strokeStyle = eggStroke;
+        kctx.lineWidth = 4;
+        kctx.beginPath();
+        kctx.moveTo(0, -28);
+        kctx.bezierCurveTo(22, -24, 24, 24, 0, 26);
+        kctx.bezierCurveTo(-24, 24, -22, -24, 0, -28);
+        kctx.fill();
+        kctx.stroke();
+        kctx.fillStyle = eggBand;
+        kctx.beginPath();
+        kctx.ellipse(-6, -4, 6, 12, -0.25, 0, Math.PI * 2);
+        kctx.fill();
+        kctx.fillStyle = '#ffffff';
+        kctx.beginPath();
+        kctx.arc(8, -11, 4.5, 0, Math.PI * 2);
         kctx.fill();
       } else {
         kctx.fillStyle = meta.fg ?? '#ffffff';
@@ -1176,6 +1384,11 @@ export class BeeSwarm2DEngine {
     // Zone 25: Sky Cloud Citadel
     mctx.fillStyle = '#1e293b';
     mctx.fillRect(mapX(-35), mapZ(-134), ((70) / MINIMAP_SPAN_X) * size, ((37) / MINIMAP_SPAN_Z) * size);
+    // Zone 30: Peak Citadel (full width with Rose & Orchid wings)
+    mctx.fillStyle = '#1e293b';
+    mctx.fillRect(mapX(-76), mapZ(-174), ((152) / MINIMAP_SPAN_X) * size, ((40) / MINIMAP_SPAN_Z) * size);
+    mctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+    mctx.fillRect(mapX(-76), mapZ(-174), ((152) / MINIMAP_SPAN_X) * size, ((40) / MINIMAP_SPAN_Z) * size);
 
     // Winding road network preview on minimap
     mctx.strokeStyle = 'rgba(212, 180, 131, 0.42)';
@@ -1196,6 +1409,10 @@ export class BeeSwarm2DEngine {
       [[0, -39], [0, -78]],
       [[-38, -81], [0, -78], [38, -81]],
       [[0, -78], [0, -119]],
+      [[0, -119], [0, -152]],
+      [[-48, -152], [48, -152]],
+      [[-13.5, -152], [-13.5, -161.5]],
+      [[13.5, -152], [13.5, -161.5]],
     ];
     for (const seg of roadPaths) {
       mctx.beginPath();
@@ -1420,12 +1637,23 @@ export class BeeSwarm2DEngine {
           hitFlash: 0,
           attackCooldown: 0,
           aggro: false,
+          burnTimer: 0,
+          burnTickTimer: 1.0,
         });
       }
     });
 
     // Perimeter & Scenic Trees, Bushes, Rocks, Lanterns across the multi-wing mountain
     this.trees = [
+      // Zone 30 Peak Citadel framing (Rose & Orchid Wings)
+      { x: -67, z: -165, scale: 1.4, kind: 'pine' },
+      { x: 67, z: -165, scale: 1.4, kind: 'pine' },
+      { x: -67, z: -141, scale: 1.35, kind: 'pine' },
+      { x: 67, z: -141, scale: 1.35, kind: 'pine' },
+      { x: -29, z: -165, scale: 1.3, kind: 'pine' },
+      { x: 29, z: -165, scale: 1.3, kind: 'pine' },
+      { x: -29, z: -141, scale: 1.25, kind: 'pine' },
+      { x: 29, z: -141, scale: 1.25, kind: 'pine' },
       // Zone 25 Sky Peak framing
       { x: -29, z: -126, scale: 1.35, kind: 'pine' },
       { x: 29, z: -126, scale: 1.35, kind: 'pine' },
@@ -1493,6 +1721,10 @@ export class BeeSwarm2DEngine {
       { x: 11, z: -92, scale: 1.25, rot: -0.4 },
       { x: 52.5, z: -72, scale: 1.2, rot: 0.2 },
       { x: 52.5, z: -89, scale: 1.3, rot: -0.3 },
+      { x: -24, z: -144, scale: 1.25, rot: 0.2 },
+      { x: 24, z: -144, scale: 1.25, rot: -0.25 },
+      { x: -65, z: -152, scale: 1.3, rot: 0.3 },
+      { x: 65, z: -152, scale: 1.3, rot: -0.35 },
     ];
 
     this.lanterns = [
@@ -1514,6 +1746,10 @@ export class BeeSwarm2DEngine {
       { x: 3.6, z: -93.5 },
       { x: -3.6, z: -102 },
       { x: 3.6, z: -102 },
+      { x: -3.6, z: -140 },
+      { x: 3.6, z: -140 },
+      { x: -3.6, z: -160 },
+      { x: 3.6, z: -160 },
     ];
   }
 
@@ -1531,17 +1767,26 @@ export class BeeSwarm2DEngine {
     next.bees.forEach((owned, idx) => {
       const sp = BEE_CATALOG[owned.speciesId] ?? BEE_CATALOG.basic;
       const dinoRange: [number, number] = this.bonuses.dinoLoveFast ? [40, 60] : [60, 80];
+      const halRange: [number, number] = owned.gifted ? [25, 35] : [30, 50];
+      const dupeBase = owned.gifted ? 7 : 12;
       const existing = this.bees.find((b) => b.owned.uid === owned.uid);
       if (existing) {
         const speciesChanged = existing.owned.speciesId !== owned.speciesId;
         existing.owned = owned;
         if (speciesChanged) {
-          existing.abilityCooldown = this.rollStaggeredTokenCooldown(
+          existing.abilityCooldown = this.rollSpeciesTokenCooldown(
+            sp.id,
             sp.rarity,
             idx,
-            next.bees.length,
           );
           existing.dinoLoveCooldown = dinoRange[0] + Math.random() * (dinoRange[1] - dinoRange[0]);
+          existing.hallucinationCooldown = halRange[0] + Math.random() * (halRange[1] - halRange[0]);
+          existing.gamaCooldown = 50 + Math.random() * 25;
+          existing.dupeCooldown = dupeBase;
+          existing.demonTokenCooldown = 35 + Math.random() * 10;
+          existing.demonBombCooldown = 10 + Math.random() * 6;
+          existing.flowerTokenCooldown = 11 + Math.random() * 11;
+          existing.flowerUltiCooldown = 34 + Math.random() * 9;
         } else if (this.bonuses.dinoLoveFast && existing.dinoLoveCooldown > 60) {
           existing.dinoLoveCooldown = 40 + Math.random() * 20;
         }
@@ -1560,8 +1805,15 @@ export class BeeSwarm2DEngine {
           energy: sp.maxEnergy,
           sleepTimer: 0,
           timer: Math.random() * 0.6,
-          abilityCooldown: this.rollStaggeredTokenCooldown(sp.rarity, idx, next.bees.length),
+          abilityCooldown: this.rollSpeciesTokenCooldown(sp.id, sp.rarity, idx),
           dinoLoveCooldown: dinoRange[0] + Math.random() * (dinoRange[1] - dinoRange[0]),
+          hallucinationCooldown: 10 + Math.random() * (halRange[1] - 10),
+          gamaCooldown: 20 + Math.random() * 35,
+          dupeCooldown: 4 + Math.random() * dupeBase,
+          demonTokenCooldown: 8 + Math.random() * 12,
+          demonBombCooldown: 5 + Math.random() * 7,
+          flowerTokenCooldown: 5 + Math.random() * 8,
+          flowerUltiCooldown: 12 + Math.random() * 15,
           tokenFlashTimer: 0,
           tokenFlashColor: '#facc15',
           wingPhase: Math.random() * 10,
@@ -1577,7 +1829,13 @@ export class BeeSwarm2DEngine {
     });
   }
 
-  private getRarityTokenRange(rarity: BeeRarity): [number, number] {
+  private hasGiftedSpecies(speciesId: string): boolean {
+    return this.saveState.bees.some((b) => b.speciesId === speciesId && b.gifted);
+  }
+
+  private getRarityTokenRange(rarity: BeeRarity, speciesId?: string): [number, number] {
+    if (speciesId === 'demon') return [35, 45];
+    if (speciesId === 'flower') return [11, 22];
     switch (rarity) {
       case 'Basic':
         return [20, 30];
@@ -1589,18 +1847,21 @@ export class BeeSwarm2DEngine {
         return [20, 30];
       case 'Mythic':
         return [15, 20];
+      case 'Super':
+        return [15, 25];
     }
   }
 
-  private rollBeeTokenCooldown(rarity: BeeRarity): number {
-    const [min, max] = this.getRarityTokenRange(rarity);
+  private rollBeeTokenCooldown(rarity: BeeRarity, speciesId?: string): number {
+    const [min, max] = this.getRarityTokenRange(rarity, speciesId);
     return min + Math.random() * (max - min);
   }
 
-  private rollStaggeredTokenCooldown(rarity: BeeRarity, index: number, _total: number): number {
-    const [, max] = this.getRarityTokenRange(rarity);
+  private rollSpeciesTokenCooldown(speciesId: string, rarity: BeeRarity, index: number): number {
+    const [min, max] = this.getRarityTokenRange(rarity, speciesId);
     const frac = (index * 0.61803398875 + Math.random() * 0.12) % 1;
-    return 3 + frac * (max - 3);
+    const low = Math.min(min, 3);
+    return low + frac * (max - low);
   }
 
   public setAutoDig(enabled: boolean) {
@@ -1841,8 +2102,9 @@ export class BeeSwarm2DEngine {
 
   private getInstantConvertRate(color?: PollenColor): number {
     const darkTokenBonus = this.getBuffMultiplier('dark_token') > 0 ? 0.12 : 0;
+    const hallucinationBonus = this.getBuffMultiplier('hallucination') > 0 ? 0.5 : 0;
     const colorBonus = color ? (this.bonuses.colorInstantConvert?.[color] ?? 0) : 0;
-    return Math.min(0.9, Math.max(0, (this.bonuses.instantConvert ?? 0) + colorBonus + darkTokenBonus));
+    return Math.min(1.0, Math.max(0, (this.bonuses.instantConvert ?? 0) + colorBonus + darkTokenBonus + hallucinationBonus));
   }
 
   private getColorPollenMult(color: PollenColor): number {
@@ -1857,11 +2119,24 @@ export class BeeSwarm2DEngine {
     const iceColorMult = iceActive && (color === 'blue' || color === 'white') ? 1.33 : 1.0;
     const darkActive = this.getBuffMultiplier('dark_token') > 0;
     const darkBlackMult = darkActive && color === 'black' ? 1.5 : 1.0;
+    const hallucinationMult = this.getBuffMultiplier('hallucination') > 0 ? 1.5 : 1.0;
+    const flowerTokenMult =
+      this.getBuffMultiplier('flower_token') > 0
+        ? (this.hasGiftedSpecies('flower') ? 1.75 : 1.5)
+        : 1.0;
     const blackBoostBase = this.bonuses.blackBoost15x ? 1.5 : 1.25;
     const potionMult = this.getBuffMultiplier(`${color}_potion`) > 0 ? 1.25 : 1.0;
     const superPotionMult = this.getBuffMultiplier('super_potion') > 0 ? 2.0 : 1.0;
-    const allMult = this.bonuses.allPollen * eyeMult * dwarfAllMult * dinoAllMult * superPotionMult;
-    if (color === 'red') return Math.pow(1.25, this.getBuffMultiplier('red_boost')) * this.bonuses.redPollen * potionMult * allMult;
+    const demonRedMult = this.getBuffMultiplier('demon_token') > 0 ? 1.75 : 1.0;
+    const allMult =
+      this.bonuses.allPollen *
+      eyeMult *
+      dwarfAllMult *
+      dinoAllMult *
+      superPotionMult *
+      hallucinationMult *
+      flowerTokenMult;
+    if (color === 'red') return Math.pow(1.25, this.getBuffMultiplier('red_boost')) * this.bonuses.redPollen * potionMult * allMult * demonRedMult;
     if (color === 'blue') return Math.pow(1.25, this.getBuffMultiplier('blue_boost')) * this.bonuses.bluePollen * iceColorMult * potionMult * allMult;
     if (color === 'black') return Math.pow(blackBoostBase, this.getBuffMultiplier('black_boost')) * this.bonuses.blackPollen * darkBlackMult * potionMult * allMult;
     if (color === 'green') return Math.pow(1.25, this.getBuffMultiplier('green_boost')) * this.bonuses.greenPollen * dwarfGreenMult * dinoGreenMult * potionMult * allMult;
@@ -1931,10 +2206,14 @@ export class BeeSwarm2DEngine {
 
     const critMult = isCrit ? damageMult : 1.0;
     const toolPollenMult = this.bonuses.toolPollenMult ?? 1;
+    const flowerTokenActive = this.getBuffMultiplier('flower_token') > 0;
+    const flowerToolMult = flowerTokenActive ? (this.hasGiftedSpecies('flower') ? 3.0 : 2.0) : 1.0;
     const basePollen =
       (isSpecialStrike ? tool.pollenPerFlower * 2.0 : tool.pollenPerFlower) *
       critMult *
-      toolPollenMult;
+      toolPollenMult *
+      flowerToolMult *
+      (tool.flowerOutputMult ?? 1);
 
     const tag = isSpecialStrike
       ? (isCrit ? '★ ÖZEL KRİTİK!' : '★ ÖZEL VURUŞ!')
@@ -1948,6 +2227,7 @@ export class BeeSwarm2DEngine {
       basePollen,
       curField.field,
       tag,
+      tool.flowerPollenPct,
     );
   }
 
@@ -1959,6 +2239,7 @@ export class BeeSwarm2DEngine {
     basePollenPerFlower: number,
     field: FieldDef,
     tag?: string,
+    flowerPollenPct?: number,
   ) {
     const cap = this.getBagCapacity();
     let remaining = cap - this.getTotalPollen();
@@ -2002,7 +2283,9 @@ export class BeeSwarm2DEngine {
     for (let i = 0; i < pickCount; i++) {
       if (remaining <= 0) break;
       const fl = candidates[i].fl;
-      const take = Math.min(fl.pollen, 0.34 / Math.sqrt(fl.density));
+      const take = flowerPollenPct
+        ? Math.min(fl.pollen, Math.max(0.01, fl.pollen * flowerPollenPct))
+        : Math.min(fl.pollen, 0.34 / Math.sqrt(fl.density));
       fl.pollen = Math.max(0, fl.pollen - take);
 
       const mult = this.getColorPollenMult(fl.colorType) * this.getFlowerDensityMult(fl.density);
@@ -2211,6 +2494,7 @@ export class BeeSwarm2DEngine {
 
   private bindEvents() {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (typeof e.key !== 'string' || !e.key) return;
       sound.unlock();
       const k = e.key.toLowerCase();
       this.keys.add(k);
@@ -2225,6 +2509,7 @@ export class BeeSwarm2DEngine {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (typeof e.key !== 'string' || !e.key) return;
       this.keys.delete(e.key.toLowerCase());
     };
 
@@ -2701,10 +2986,13 @@ export class BeeSwarm2DEngine {
         bee.gatherOrbiting = false;
         bee.gatherOrbitTimer = 0;
         bee.state = 'attack';
-        if (bee.owned.speciesId === 'attacker' || bee.owned.speciesId === 'music') {
+        if (
+          bee.owned.speciesId === 'attacker' ||
+          bee.owned.speciesId === 'music'
+        ) {
           bee.abilityCooldown -= dt;
           if (bee.abilityCooldown <= 0 && sp.tokens.length > 0) {
-            bee.abilityCooldown = this.rollBeeTokenCooldown(sp.rarity);
+            bee.abilityCooldown = this.rollBeeTokenCooldown(sp.rarity, bee.owned.speciesId);
             const chosen = sp.tokens[Math.floor(Math.random() * sp.tokens.length)];
             const meta = TOKEN_META[chosen];
             const flashColor = meta.fg && meta.bg === '#18181b' ? meta.fg : meta.bg;
@@ -2713,12 +3001,29 @@ export class BeeSwarm2DEngine {
             this.spawnToken(chosen, bee.x, bee.z, 1, true);
             this.spawnPopupAtWorld(bee.x, bee.z - 0.8, `${meta.symbol} Token!`, flashColor, true);
           }
+        } else if (bee.owned.speciesId === 'demon') {
+          bee.demonBombCooldown -= dt;
+          bee.demonTokenCooldown -= dt;
+          if (bee.demonBombCooldown <= 0) {
+            bee.demonBombCooldown = 10 + Math.random() * 6;
+            bee.tokenFlashTimer = 0.85;
+            bee.tokenFlashColor = '#f97316';
+            this.spawnToken('demon_bomb', bee.x, bee.z, bee.owned.level, true);
+            this.spawnPopupAtWorld(bee.x, bee.z - 0.85, '💣 Demon Bomb!', '#f97316', true);
+          } else if (bee.demonTokenCooldown <= 0) {
+            bee.demonTokenCooldown = 35 + Math.random() * 10;
+            bee.tokenFlashTimer = 0.85;
+            bee.tokenFlashColor = '#ef4444';
+            this.spawnToken('demon_token', bee.x, bee.z, 1, true);
+            this.spawnPopupAtWorld(bee.x, bee.z - 0.85, '🔥 Demon Token!', '#ef4444', true);
+          }
         }
         if (this.steerBee(bee, activeBug.x, activeBug.z, beeSpeed * 1.15, dt) < 1.15 && bee.timer <= 0) {
           bee.timer = 1.0;
           const attackBoostMult = Math.pow(1.1, this.getBuffMultiplier('attack_boost'));
+          const demonTokenMult = this.getBuffMultiplier('demon_token') > 0 ? 1.5 : 1.0;
           const baseAtk = sp.attack + (bee.owned.level - 1) + this.bonuses.attackBonus;
-          let rawDmg = baseAtk * giftedMult * attackBoostMult * this.bonuses.attackMult;
+          let rawDmg = baseAtk * giftedMult * attackBoostMult * demonTokenMult * this.bonuses.attackMult;
 
           const { chance, damageMult } = this.getCritInfo();
           const isCrit = Math.random() < chance;
@@ -2729,7 +3034,7 @@ export class BeeSwarm2DEngine {
           const lvlFactor = this.getLevelDamageFactor(bee.owned.level, activeBug.level);
           const finalDmg = Math.max(1, Math.round(rawDmg * lvlFactor));
 
-          this.damageBug(activeBug, finalDmg, isCrit);
+          this.damageBug(activeBug, finalDmg, isCrit, true);
           bee.energy -= 1;
           if (bee.energy <= 0 && sp.maxEnergy < 900) {
             bee.state = 'sleep';
@@ -2739,7 +3044,25 @@ export class BeeSwarm2DEngine {
         continue;
       }
 
-      // Priority 3: Gather pollen in field (4.5s orbit on flower) & drop tokens by rarity interval
+      // Priority 3: Gather pollen in field & dedicated Super Bee timers
+      if (curField) {
+        if (bee.owned.speciesId === 'tv') {
+          bee.hallucinationCooldown -= dt;
+          bee.gamaCooldown -= dt;
+          bee.dupeCooldown -= dt;
+          if (bee.dupeCooldown <= 0) {
+            const duped = this.duplicateNearestFieldToken(bee);
+            bee.dupeCooldown = duped ? (bee.owned.gifted ? 7 : 12) : 1.5;
+          }
+        } else if (bee.owned.speciesId === 'demon') {
+          bee.demonTokenCooldown -= dt;
+          bee.demonBombCooldown -= dt;
+        } else if (bee.owned.speciesId === 'flower') {
+          bee.flowerTokenCooldown -= dt;
+          bee.flowerUltiCooldown -= dt;
+        }
+      }
+
       if (curField && beeRemaining > 0) {
         bee.abilityCooldown -= dt;
         if (bee.owned.speciesId === 'dino') {
@@ -2834,8 +3157,50 @@ export class BeeSwarm2DEngine {
                 bee.tokenFlashColor = '#16a34a';
                 this.spawnToken('dino_love', fl.x, fl.z, 1, true);
                 this.spawnPopupAtWorld(fl.x, fl.z - 0.85, `${meta.symbol} Dino Love!`, '#4ade80', true);
-              } else if (bee.abilityCooldown <= 0) {
-                bee.abilityCooldown = this.rollBeeTokenCooldown(sp.rarity);
+              } else if (bee.owned.speciesId === 'tv' && bee.hallucinationCooldown <= 0) {
+                const [minCd, maxCd] = bee.owned.gifted ? [25, 35] : [30, 50];
+                bee.hallucinationCooldown = minCd + Math.random() * (maxCd - minCd);
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#5eead4';
+                this.spawnToken('hallucination', fl.x, fl.z, 1, true);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '◈ Hallucination!', '#5eead4', true);
+              } else if (bee.owned.speciesId === 'tv' && bee.gamaCooldown <= 0) {
+                bee.gamaCooldown = 50 + Math.random() * 25;
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#a855f7';
+                this.spawnToken('gama', fl.x, fl.z, 1, true);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, 'Γ Gama Token!', '#c084fc', true);
+              } else if (bee.owned.speciesId === 'demon' && bee.demonBombCooldown <= 0) {
+                bee.demonBombCooldown = 10 + Math.random() * 6;
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#f97316';
+                this.spawnToken('demon_bomb', fl.x, fl.z, bee.owned.level, true);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '💣 Demon Bomb!', '#f97316', true);
+              } else if (bee.owned.speciesId === 'demon' && bee.demonTokenCooldown <= 0) {
+                bee.demonTokenCooldown = 35 + Math.random() * 10;
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#ef4444';
+                this.spawnToken('demon_token', fl.x, fl.z, 1, true);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '🔥 Demon Token!', '#ef4444', true);
+              } else if (bee.owned.speciesId === 'flower' && bee.flowerTokenCooldown <= 0) {
+                bee.flowerTokenCooldown = 11 + Math.random() * 11;
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#ec4899';
+                this.spawnToken('flower_token', fl.x, fl.z, 1, true);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '✿ Flower Boost!', '#ec4899', true);
+              } else if (bee.owned.speciesId === 'flower' && bee.flowerUltiCooldown <= 0) {
+                bee.flowerUltiCooldown = 34 + Math.random() * 9;
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#db2777';
+                this.spawnToken('flower_ulti', fl.x, fl.z, 1, true);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '🌺 Flower Ulti!', '#db2777', true);
+              } else if (
+                bee.owned.speciesId !== 'tv' &&
+                bee.owned.speciesId !== 'demon' &&
+                bee.owned.speciesId !== 'flower' &&
+                bee.abilityCooldown <= 0
+              ) {
+                bee.abilityCooldown = this.rollBeeTokenCooldown(sp.rarity, bee.owned.speciesId);
                 const pool = bee.owned.speciesId === 'dino'
                   ? sp.tokens.filter((t) => t !== 'dino_love')
                   : sp.tokens;
@@ -2913,6 +3278,8 @@ export class BeeSwarm2DEngine {
 
   private getBugChaseSpeed(type: MobType): number {
     switch (type) {
+      case 'orchid_bird':
+        return 7.8;
       case 'bird':
         return 7.4;
       case 'fish_beetle':
@@ -2921,6 +3288,7 @@ export class BeeSwarm2DEngine {
         return 6.7;
       case 'forest_dwarf':
         return 6.5;
+      case 'vine_monster':
       case 'spider':
         return 6.4;
       case 'larva':
@@ -2932,8 +3300,11 @@ export class BeeSwarm2DEngine {
 
   private getBugHitRadius(type: MobType): number {
     switch (type) {
+      case 'vine_monster':
       case 'cloud_monster':
         return 1.85;
+      case 'orchid_bird':
+        return 1.75;
       case 'forest_dwarf':
         return 1.55;
       case 'fish_beetle':
@@ -2951,6 +3322,8 @@ export class BeeSwarm2DEngine {
       if (!bug.alive) {
         bug.aggro = false;
         bug.attackCooldown = 0;
+        bug.burnTimer = 0;
+        bug.burnTickTimer = 1.0;
         bug.respawnTimer -= dt;
         if (bug.respawnTimer <= 0) {
           bug.alive = true;
@@ -2963,6 +3336,17 @@ export class BeeSwarm2DEngine {
 
       bug.hitFlash = Math.max(0, bug.hitFlash - dt);
       bug.attackCooldown = Math.max(0, bug.attackCooldown - dt);
+
+      if (bug.burnTimer > 0) {
+        bug.burnTimer = Math.max(0, bug.burnTimer - dt);
+        bug.burnTickTimer -= dt;
+        if (bug.burnTickTimer <= 0) {
+          bug.burnTickTimer += 1.0;
+          const burnDmg = Math.max(1, Math.round(bug.maxHp * 0.05));
+          this.damageBug(bug, burnDmg, false, false, true);
+          if (!bug.alive) continue;
+        }
+      }
 
       const inFieldAggro =
         bug.fieldIdx === activeFieldIdx ||
@@ -3003,7 +3387,10 @@ export class BeeSwarm2DEngine {
 
         const hitRadius = this.getBugHitRadius(bug.type);
         const airborneDodge =
-          this.hopTimer > 0.1 && bug.type !== 'bird' && bug.type !== 'cloud_monster';
+          this.hopTimer > 0.1 &&
+          bug.type !== 'bird' &&
+          bug.type !== 'cloud_monster' &&
+          bug.type !== 'orchid_bird';
 
         if (
           dist <= hitRadius &&
@@ -3087,17 +3474,29 @@ export class BeeSwarm2DEngine {
     }
   }
 
-  private damageBug(bug: Bug2D, dmg: number, isCrit = false) {
+  private damageBug(
+    bug: Bug2D,
+    dmg: number,
+    isCrit = false,
+    applyDemonBurn = false,
+    fromBurn = false,
+  ) {
     if (!bug.alive) return;
+    if (applyDemonBurn && this.getBuffMultiplier('demon_token') > 0) {
+      if (bug.burnTimer <= 0) {
+        bug.burnTickTimer = 1.0;
+      }
+      bug.burnTimer = Math.max(bug.burnTimer, 8.0);
+    }
     bug.hp = Math.max(0, bug.hp - dmg);
     bug.hitFlash = 0.16;
-    sound.playBugHit();
+    if (!fromBurn) sound.playBugHit();
     this.spawnPopupAtWorld(
       bug.x,
       bug.z - 0.9,
-      isCrit ? `KRİTİK -${dmg}!` : `-${dmg}`,
-      isCrit ? '#fde047' : '#f87171',
-      isCrit,
+      fromBurn ? `🔥 -${dmg}` : isCrit ? `KRİTİK -${dmg}!` : `-${dmg}`,
+      fromBurn ? '#fb923c' : isCrit ? '#fde047' : '#f87171',
+      isCrit || fromBurn,
     );
 
     if (bug.hp <= 0) {
@@ -3135,6 +3534,24 @@ export class BeeSwarm2DEngine {
       if (drops.starTreatChance && Math.random() < drops.starTreatChance * luck) {
         this.spawnToken('star_treat', bug.x, bug.z - 0.3, 1, true, true);
         this.spawnPopupAtWorld(bug.x, bug.z - 2.1, '★ YILDIZ BİSKÜVİSİ DÜŞTÜ!', '#fde047', true);
+      }
+
+      if (drops.diamondEggChance) {
+        const guaranteed = drops.diamondEggChance >= 1;
+        if (guaranteed || Math.random() < drops.diamondEggChance * luck) {
+          this.spawnToken('diamond_egg', bug.x - 1.2, bug.z - 0.5, 1, true, true);
+          this.spawnPopupAtWorld(bug.x - 1.2, bug.z - 2.2, '💎 DIAMOND EGG DÜŞTÜ!', '#7dd3fc', true);
+        }
+      }
+
+      if (drops.goldEggChance && Math.random() < drops.goldEggChance * luck) {
+        this.spawnToken('gold_egg', bug.x + 1.2, bug.z - 0.5, 1, true, true);
+        this.spawnPopupAtWorld(bug.x + 1.2, bug.z - 2.2, '🥇 GOLD EGG DÜŞTÜ!', '#fde047', true);
+      }
+
+      if (drops.silverEggChance && Math.random() < drops.silverEggChance * luck) {
+        this.spawnToken('silver_egg', bug.x, bug.z + 1.3, 1, true, true);
+        this.spawnPopupAtWorld(bug.x, bug.z - 2.0, '🥈 SILVER EGG DÜŞTÜ!', '#e2e8f0', true);
       }
 
       if (drops.dwarfBoostMs && drops.dwarfBoostMs > 0) {
@@ -3199,8 +3616,41 @@ export class BeeSwarm2DEngine {
     this.spawnToken(kind, bx, bz, 1, true);
   }
 
+  private duplicateNearestFieldToken(tvBee: Bee2D): boolean {
+    if (this.tokens.length === 0 || this.tokens.length >= 44) return false;
+    let best: Token2D | null = null;
+    let bestDistSq = 28 * 28;
+    for (let i = 0; i < this.tokens.length; i++) {
+      const tok = this.tokens[i];
+      const dSq = (tok.x - tvBee.x) ** 2 + (tok.z - tvBee.z) ** 2;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = tok;
+      }
+    }
+    if (!best) return false;
+    const dx = best.x + (Math.random() - 0.5) * 1.3;
+    const dz = best.z + (Math.random() - 0.5) * 1.3;
+    this.spawnToken(best.kind, dx, dz, best.amount, true, true);
+    tvBee.tokenFlashTimer = 0.85;
+    tvBee.tokenFlashColor = '#e879f9';
+    if (this.rings.length < MAX_RINGS) {
+      this.rings.push({
+        x: dx,
+        z: dz,
+        maxRadius: 1.9,
+        color: '#e879f9',
+        age: 0,
+        duration: 0.36,
+      });
+    }
+    this.spawnPopupAtWorld(dx, dz - 0.9, '📺 Token Kopyalandı!', '#e879f9', true);
+    return true;
+  }
+
   private updateTokens(dt: number) {
     const now = performance.now();
+    const slowDecay = this.getBuffMultiplier('hallucination') > 0;
     for (let i = this.tokens.length - 1; i >= 0; i--) {
       if (i >= this.tokens.length) {
         i = this.tokens.length - 1;
@@ -3208,6 +3658,9 @@ export class BeeSwarm2DEngine {
       }
       const tok = this.tokens[i];
       if (!tok) continue;
+      if (slowDecay) {
+        tok.expiresAt += dt * 500;
+      }
       if (now >= tok.expiresAt) {
         this.tokens.splice(i, 1);
         continue;
@@ -3304,6 +3757,22 @@ export class BeeSwarm2DEngine {
     } else if (tok.kind === 'dark_token') {
       this.addBuff('dark_token', 'Dark Token (+%50 S, +%12 Anında)', '#a855f7', 1, 12000);
       this.spawnPopupAtWorld(tok.x, tok.z - 0.6, '🌑 Dark Token! +%50S +%12⚡', '#d8b4fe', true);
+    } else if (tok.kind === 'hallucination') {
+      const durMs = this.hasGiftedSpecies('tv') ? 25000 : 14000;
+      this.addBuff('hallucination', 'Hallucination (+%50 Polen & Bal)', '#5eead4', 1, durMs);
+      this.spawnPopupAtWorld(tok.x, tok.z - 0.7, '◈ HALLUCINATION!', '#5eead4', true);
+    } else if (tok.kind === 'gama') {
+      this.executeGamaToken(tok);
+    } else if (tok.kind === 'demon_token') {
+      this.addBuff('demon_token', 'Demon Gücü (+%50 Hasar, +%75 Kırmızı, Yanma)', '#ef4444', 1, 17000);
+      this.spawnPopupAtWorld(tok.x, tok.z - 0.7, '🔥 DEMON GÜCÜ (+%50 Hasar, +%75 Kırmızı)!', '#fb7185', true);
+    } else if (tok.kind === 'demon_bomb') {
+      this.executeDemonBombToken(tok);
+    } else if (tok.kind === 'flower_token') {
+      this.addBuff('flower_token', 'Flower Boost (+Polen & 2x Item)', '#ec4899', 1, 11000);
+      this.spawnPopupAtWorld(tok.x, tok.z - 0.7, '✿ FLOWER BOOST!', '#f472b6', true);
+    } else if (tok.kind === 'flower_ulti') {
+      this.executeFlowerUltiToken(tok);
     } else if (tok.kind === 'bomb') {
       this.executeBombToken(tok);
     } else if (tok.kind === 'dash') {
@@ -3351,6 +3820,18 @@ export class BeeSwarm2DEngine {
     } else if (tok.kind === 'greenberry') {
       this.callbacks.onTokenReward('greenberry', tok.amount);
       this.spawnPopupAtWorld(tok.x, tok.z - 0.6, `+${tok.amount} Greenberry`, '#4ade80', true);
+    } else if (tok.kind === 'silver_egg') {
+      sound.playFanfare();
+      this.callbacks.onTokenReward('silver_egg', tok.amount);
+      this.spawnPopupAtWorld(tok.x, tok.z - 0.8, `+${tok.amount} 🥈 Silver Egg!`, '#e2e8f0', true);
+    } else if (tok.kind === 'gold_egg') {
+      sound.playFanfare();
+      this.callbacks.onTokenReward('gold_egg', tok.amount);
+      this.spawnPopupAtWorld(tok.x, tok.z - 0.8, `+${tok.amount} 🥇 Gold Egg!`, '#fde047', true);
+    } else if (tok.kind === 'diamond_egg') {
+      sound.playFanfare();
+      this.callbacks.onTokenReward('diamond_egg', tok.amount);
+      this.spawnPopupAtWorld(tok.x, tok.z - 0.8, `+${tok.amount} 💎 Diamond Egg!`, '#7dd3fc', true);
     }
     this.callbacks.onTokenReward('stat_only', 1);
   }
@@ -3717,6 +4198,354 @@ export class BeeSwarm2DEngine {
     this.spawnPopupAtWorld(tok.x, tok.z - 0.9, bombLabel, '#fb923c', true);
   }
 
+  private executeDemonBombToken(tok: Token2D) {
+    const beeLevel = Math.max(1, tok.amount || 1);
+    const baseCollectPct = Math.min(0.95, 0.5 + (beeLevel - 1) * 0.02);
+    const bombPower = this.bonuses.bombPower ?? 1.0;
+
+    sound.playFanfare();
+    if (this.rings.length < MAX_RINGS) {
+      this.rings.push({
+        x: tok.x,
+        z: tok.z,
+        maxRadius: 5.2,
+        color: '#dc2626',
+        age: 0,
+        duration: 0.48,
+      });
+    }
+    if (this.rings.length < MAX_RINGS) {
+      this.rings.push({
+        x: tok.x,
+        z: tok.z,
+        maxRadius: 3.4,
+        color: '#f97316',
+        age: 0,
+        duration: 0.35,
+      });
+    }
+    for (let p = 0; p < 24 && this.particles.length < MAX_PARTICLES; p++) {
+      const a = (p / 24) * Math.PI * 2 + Math.random() * 0.2;
+      const spd = 3.2 + Math.random() * 4.2;
+      this.particles.push({
+        x: tok.x,
+        z: tok.z,
+        vx: Math.cos(a) * spd,
+        vz: Math.sin(a) * spd,
+        radius: 4.8 + Math.random() * 2.5,
+        color: p % 3 === 0 ? '#fef08a' : p % 3 === 1 ? '#ef4444' : '#7f1d1d',
+        age: 0,
+        maxAge: 0.52,
+      });
+    }
+
+    // 6x6 flower area (spacing = 1.3 -> half-extent = 3.9 meters, max 36 flowers)
+    const halfExtent = 3.9;
+    const minCx = Math.floor((tok.x - halfExtent) / CELL_SIZE);
+    const maxCx = Math.floor((tok.x + halfExtent) / CELL_SIZE);
+    const minCz = Math.floor((tok.z - halfExtent) / CELL_SIZE);
+    const maxCz = Math.floor((tok.z + halfExtent) / CELL_SIZE);
+
+    const candidates: Array<{ fl: Flower2D; distSq: number }> = [];
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const list = this.flowerGrid.get(this.gridKey(cx, cz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const fl = this.flowers[list[i]];
+          if (Math.abs(fl.x - tok.x) <= halfExtent && Math.abs(fl.z - tok.z) <= halfExtent) {
+            const field = FIELD_DEFINITIONS[fl.fieldIdx];
+            if (this.saveState.bees.length < field.requiredBees) continue;
+            const dSq = (fl.x - tok.x) ** 2 + (fl.z - tok.z) ** 2;
+            candidates.push({ fl, distSq: dSq });
+          }
+        }
+      }
+    }
+
+    candidates.sort((a, b) => a.distSq - b.distSq);
+    const targetFlowers = candidates.slice(0, 36);
+
+    const cap = this.getBagCapacity();
+    let remaining = cap - this.getTotalPollen();
+    let totalGain = 0;
+    let totalInstant = 0;
+
+    if (remaining > 0) {
+      const tool = TOOL_CATALOG.find((t) => t.id === this.saveState.toolId) ?? TOOL_CATALOG[0];
+      const baseStrength = Math.max(16, tool.pollenPerFlower * 2.6) * bombPower;
+
+      for (let i = 0; i < targetFlowers.length; i++) {
+        if (remaining <= 0) break;
+        const fl = targetFlowers[i].fl;
+        const isRed = fl.colorType === 'red';
+        const collectPct = isRed ? 1.0 : baseCollectPct;
+        const takeFraction = fl.pollen * collectPct;
+        if (takeFraction <= 0.01) continue;
+        fl.pollen = Math.max(0.02, fl.pollen - takeFraction);
+
+        const field = FIELD_DEFINITIONS[fl.fieldIdx];
+        const mult =
+          field.pollenMultiplier *
+          this.getFlowerDensityMult(fl.density) *
+          this.getColorPollenMult(fl.colorType);
+        const rawGain = Math.max(1, Math.round(takeFraction * baseStrength * mult));
+        const instantRate = this.getInstantConvertRate(fl.colorType);
+        const instantAmt = instantRate > 0 ? Math.max(1, Math.round(rawGain * instantRate)) : 0;
+        const bagAmt = Math.max(0, rawGain - instantAmt);
+        const actual = Math.min(remaining, bagAmt);
+
+        if (actual > 0) {
+          this.pendingPollen[fl.colorType] += actual;
+          this.pendingFieldCounts[field.id] = (this.pendingFieldCounts[field.id] ?? 0) + actual;
+          remaining -= actual;
+          totalGain += actual;
+        }
+        if (instantAmt > 0) {
+          this.pendingConvertHoney += instantAmt;
+          this.pendingInstantPollen[fl.colorType] += instantAmt;
+          this.pendingInstantFieldCounts[field.id] =
+            (this.pendingInstantFieldCounts[field.id] ?? 0) + instantAmt;
+          totalInstant += instantAmt;
+        }
+      }
+    }
+
+    const pctShown = Math.round(baseCollectPct * 100);
+    const bombLabel =
+      totalGain > 0 || totalInstant > 0
+        ? [
+            '💣 DEMON BOMB!',
+            totalGain > 0 ? `+${totalGain.toLocaleString('tr-TR')}` : null,
+            totalInstant > 0 ? `⚡+${totalInstant.toLocaleString('tr-TR')} Bal` : null,
+            `(%${pctShown} / Kırmızı %100)`,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : `💣 DEMON BOMB! (%${pctShown})`;
+    this.spawnPopupAtWorld(tok.x, tok.z - 0.9, bombLabel, '#ef4444', true);
+  }
+
+  private executeFlowerUltiToken(tok: Token2D) {
+    const curField = this.getCurrentField();
+    const targetFieldIdx = curField
+      ? curField.index
+      : (FIELD_DEFINITIONS.findIndex(
+          (f) =>
+            tok.x >= f.centerX - f.width / 2 &&
+            tok.x <= f.centerX + f.width / 2 &&
+            tok.z >= f.centerZ - f.depth / 2 &&
+            tok.z <= f.centerZ + f.depth / 2,
+        ) ?? -1);
+
+    if (targetFieldIdx < 0) return;
+    const field = FIELD_DEFINITIONS[targetFieldIdx];
+    if (this.saveState.bees.length < field.requiredBees) return;
+
+    sound.playFanfare();
+
+    // Field-wide visual blast
+    if (this.rings.length < MAX_RINGS) {
+      this.rings.push({
+        x: field.centerX,
+        z: field.centerZ,
+        maxRadius: Math.max(field.width, field.depth) * 0.75,
+        color: '#f472b6',
+        age: 0,
+        duration: 0.65,
+      });
+    }
+    if (this.rings.length < MAX_RINGS) {
+      this.rings.push({
+        x: tok.x,
+        z: tok.z,
+        maxRadius: 4.5,
+        color: '#fde047',
+        age: 0,
+        duration: 0.45,
+      });
+    }
+
+    // Sparkle particles across the field
+    for (let p = 0; p < 28 && this.particles.length < MAX_PARTICLES; p++) {
+      const fx = field.centerX + (Math.random() - 0.5) * field.width;
+      const fz = field.centerZ + (Math.random() - 0.5) * field.depth;
+      this.particles.push({
+        x: fx,
+        z: fz,
+        vx: (Math.random() - 0.5) * 1.5,
+        vz: -2.0 - Math.random() * 2.0,
+        radius: 3.8 + Math.random() * 2.2,
+        color: p % 3 === 0 ? '#fde047' : p % 3 === 1 ? '#f472b6' : '#ec4899',
+        age: 0,
+        maxAge: 0.55,
+      });
+    }
+
+    const cap = this.getBagCapacity();
+    let remaining = cap - this.getTotalPollen();
+    let totalGain = 0;
+    let totalInstant = 0;
+
+    const tool = TOOL_CATALOG.find((t) => t.id === this.saveState.toolId) ?? TOOL_CATALOG[0];
+    const baseStrength = Math.max(16, tool.pollenPerFlower * 2.4);
+
+    for (let i = 0; i < this.flowers.length; i++) {
+      const fl = this.flowers[i];
+      if (fl.fieldIdx !== targetFieldIdx) continue;
+      const takeFraction = fl.pollen * 0.3; // %30 polen toplar
+      if (takeFraction <= 0.01) continue;
+      fl.pollen = Math.max(0.05, fl.pollen - takeFraction);
+
+      if (remaining <= 0) continue;
+
+      const mult =
+        field.pollenMultiplier *
+        this.getFlowerDensityMult(fl.density) *
+        this.getColorPollenMult(fl.colorType);
+      const rawGain = Math.max(1, Math.round(takeFraction * baseStrength * mult));
+      const instantRate = this.getInstantConvertRate(fl.colorType);
+      const instantAmt = instantRate > 0 ? Math.max(1, Math.round(rawGain * instantRate)) : 0;
+      const bagAmt = Math.max(0, rawGain - instantAmt);
+      const actual = Math.min(remaining, bagAmt);
+
+      if (actual > 0) {
+        this.pendingPollen[fl.colorType] += actual;
+        this.pendingFieldCounts[field.id] = (this.pendingFieldCounts[field.id] ?? 0) + actual;
+        remaining -= actual;
+        totalGain += actual;
+      }
+      if (instantAmt > 0) {
+        this.pendingConvertHoney += instantAmt;
+        this.pendingInstantPollen[fl.colorType] += instantAmt;
+        this.pendingInstantFieldCounts[field.id] =
+          (this.pendingInstantFieldCounts[field.id] ?? 0) + instantAmt;
+        totalInstant += instantAmt;
+      }
+    }
+
+    const ultiLabel =
+      totalGain > 0 || totalInstant > 0
+        ? [
+            '🌺 FLOWER ULTİ!',
+            totalGain > 0 ? `+${totalGain.toLocaleString('tr-TR')}` : null,
+            totalInstant > 0 ? `⚡+${totalInstant.toLocaleString('tr-TR')} Bal` : null,
+            '(%30 Tüm Tarla)',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : '🌺 FLOWER ULTİ! (%30 Tüm Tarla)';
+    this.spawnPopupAtWorld(field.centerX, field.centerZ - 1.2, ultiLabel, '#ec4899', true);
+  }
+
+  private executeGamaToken(tok: Token2D) {
+    const tvBee = this.bees.find((b) => b.owned.speciesId === 'tv');
+    const originX = tvBee ? tvBee.x : tok.x;
+    const originZ = tvBee ? tvBee.z : tok.z;
+    const beamAngle = tvBee ? tvBee.angle : this.playerAngle;
+    const dirX = Math.cos(beamAngle);
+    const dirZ = Math.sin(beamAngle);
+    const beamLength = 15;
+    const halfWidth = 2.6;
+
+    sound.playFanfare();
+    this.gamaBeams.push({
+      x: originX,
+      z: originZ,
+      angle: beamAngle,
+      length: beamLength,
+      width: halfWidth * 2,
+      age: 0,
+      duration: 0.95,
+    });
+
+    const minX = Math.min(originX, originX + dirX * beamLength) - halfWidth - 1;
+    const maxX = Math.max(originX, originX + dirX * beamLength) + halfWidth + 1;
+    const minZ = Math.min(originZ, originZ + dirZ * beamLength) - halfWidth - 1;
+    const maxZ = Math.max(originZ, originZ + dirZ * beamLength) + halfWidth + 1;
+
+    const minCx = Math.floor(minX / CELL_SIZE);
+    const maxCx = Math.floor(maxX / CELL_SIZE);
+    const minCz = Math.floor(minZ / CELL_SIZE);
+    const maxCz = Math.floor(maxZ / CELL_SIZE);
+
+    const cap = this.getBagCapacity();
+    let remaining = cap - this.getTotalPollen();
+    let totalGain = 0;
+    let totalInstant = 0;
+    const tool = TOOL_CATALOG.find((t) => t.id === this.saveState.toolId) ?? TOOL_CATALOG[0];
+    const baseStrength = Math.max(18, tool.pollenPerFlower * 2.8);
+
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const list = this.flowerGrid.get(this.gridKey(cx, cz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const fl = this.flowers[list[i]];
+          const rx = fl.x - originX;
+          const rz = fl.z - originZ;
+          const forward = rx * dirX + rz * dirZ;
+          const lateral = Math.abs(-rx * dirZ + rz * dirX);
+          if (forward < -0.8 || forward > beamLength || lateral > halfWidth) continue;
+
+          const field = FIELD_DEFINITIONS[fl.fieldIdx];
+          if (this.saveState.bees.length < field.requiredBees) continue;
+
+          const take = fl.pollen;
+          if (take <= 0.02) continue;
+          fl.pollen = 0;
+
+          if (this.particles.length < MAX_PARTICLES && Math.random() < 0.45) {
+            this.particles.push({
+              x: fl.x,
+              z: fl.z,
+              vx: (Math.random() - 0.5) * 2.4,
+              vz: -1.5 - Math.random() * 1.5,
+              radius: 3.4,
+              color: '#c084fc',
+              age: 0,
+              maxAge: 0.48,
+            });
+          }
+
+          if (remaining <= 0) continue;
+          const mult =
+            field.pollenMultiplier *
+            this.getFlowerDensityMult(fl.density) *
+            this.getColorPollenMult(fl.colorType);
+          const rawGain = Math.max(1, Math.round(take * baseStrength * mult));
+          const instantRate = this.getInstantConvertRate(fl.colorType);
+          const instantAmt = instantRate > 0 ? Math.max(1, Math.round(rawGain * instantRate)) : 0;
+          const bagAmt = Math.max(0, rawGain - instantAmt);
+          const actual = Math.min(remaining, bagAmt);
+
+          if (actual > 0) {
+            this.pendingPollen[fl.colorType] += actual;
+            this.pendingFieldCounts[field.id] = (this.pendingFieldCounts[field.id] ?? 0) + actual;
+            remaining -= actual;
+            totalGain += actual;
+          }
+          if (instantAmt > 0) {
+            this.pendingConvertHoney += instantAmt;
+            this.pendingInstantPollen[fl.colorType] += instantAmt;
+            this.pendingInstantFieldCounts[field.id] =
+              (this.pendingInstantFieldCounts[field.id] ?? 0) + instantAmt;
+            totalInstant += instantAmt;
+          }
+        }
+      }
+    }
+
+    const label = [
+      'Γ GAMA IŞINI!',
+      totalGain > 0 ? `+${totalGain.toLocaleString('tr-TR')}` : null,
+      totalInstant > 0 ? `⚡+${totalInstant.toLocaleString('tr-TR')} Bal` : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    this.spawnPopupAtWorld(originX + dirX * 4, originZ + dirZ * 4 - 0.8, label, '#d8b4fe', true);
+  }
+
   private updateEffects(dt: number) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -3729,6 +4558,11 @@ export class BeeSwarm2DEngine {
       const r = this.rings[i];
       r.age += dt;
       if (r.age >= r.duration) this.rings.splice(i, 1);
+    }
+    for (let i = this.gamaBeams.length - 1; i >= 0; i--) {
+      const b = this.gamaBeams[i];
+      b.age += dt;
+      if (b.age >= b.duration) this.gamaBeams.splice(i, 1);
     }
   }
 
@@ -3814,7 +4648,8 @@ export class BeeSwarm2DEngine {
       item === 'basicEgg' ||
       item === 'silverEgg' ||
       item === 'goldEgg' ||
-      item === 'diamondEgg';
+      item === 'diamondEgg' ||
+      item === 'superEgg';
     if (isEgg) {
       if (bee) {
         const sp = BEE_CATALOG[bee.speciesId];
@@ -3961,7 +4796,7 @@ export class BeeSwarm2DEngine {
       }
     };
 
-    fillZonePattern(this.summitPattern, '#255236', -150, -65);
+    fillZonePattern(this.summitPattern, '#255236', -180, -65);
     fillZonePattern(this.highlandPattern, '#387d41', -65, -23);
     fillZonePattern(this.grassPattern, '#52a447', -23, 60);
 
@@ -3980,10 +4815,14 @@ export class BeeSwarm2DEngine {
       }
     }
 
-    // Sky Citadel misty rim around Cloud Field (Zone 25)
+    // Sky Citadel misty rim around Cloud Field (Zone 25) & Peak Sanctuary (Zone 30)
     if (minZ < -97) {
       ctx.fillStyle = 'rgba(226, 232, 240, 0.14)';
-      ctx.fillRect(-35, -133, 70, 35);
+      ctx.fillRect(-35, -134, 70, 37);
+    }
+    if (minZ < -134) {
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.08)';
+      ctx.fillRect(-75, -172, 150, 38);
     }
 
     // 2. Rounded Stone Pathways & Cobblestone Plaza
@@ -4017,7 +4856,7 @@ export class BeeSwarm2DEngine {
           ? '#204231'
           : f.id === 'lavender'
             ? '#332544'
-            : f.id === 'mushroom'
+            : f.id === 'mushroom' || f.id === 'rose'
               ? '#4a2626'
               : f.id === 'spider'
                 ? '#28302c'
@@ -4027,7 +4866,9 @@ export class BeeSwarm2DEngine {
                     ? '#164e63'
                     : f.id === 'cloud'
                       ? '#475569'
-                      : '#36602a';
+                      : f.id === 'orchid'
+                        ? '#1e1b2e'
+                        : '#36602a';
       ctx.beginPath();
       ctx.roundRect(left, top, f.width, f.depth, 0.45);
       ctx.fill();
@@ -4080,7 +4921,26 @@ export class BeeSwarm2DEngine {
       }
     }
 
-    // 4. Rings
+    // 4. Rings & Purple Gama Light Beams
+    for (const beam of this.gamaBeams) {
+      const alpha = Math.max(0, 1 - beam.age / beam.duration);
+      ctx.save();
+      ctx.translate(beam.x, beam.z);
+      ctx.rotate(beam.angle);
+      const grad = ctx.createLinearGradient(0, 0, beam.length, 0);
+      grad.addColorStop(0, `rgba(192, 132, 252, ${(0.72 * alpha).toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(168, 85, 247, ${(0.48 * alpha).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(-0.5, -beam.width / 2, beam.length + 0.5, beam.width, beam.width / 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(243, 232, 255, ${(0.8 * alpha).toFixed(3)})`;
+      ctx.lineWidth = 0.16;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const r of this.rings) {
       const t = r.age / r.duration;
       ctx.save();
@@ -4340,6 +5200,11 @@ export class BeeSwarm2DEngine {
       [[0, -78], [0, -97]],
       // Zone 25 Sky Citadel path up to Cloud Field (Wand Shop sits aside to the right)
       [[0, -97], [0, -119]],
+      // Zone 30 Peak Citadel main road (Rose <-> Orchid) + side spurs to Peak Shop & Berry Machine
+      [[0, -119], [0, -152]],
+      [[-48, -152], [48, -152]],
+      [[-13.5, -152], [-13.5, -161.5]],
+      [[13.5, -152], [13.5, -161.5]],
     ];
 
     // Road curb shadow
@@ -4379,6 +5244,26 @@ export class BeeSwarm2DEngine {
     ctx.fillStyle = '#7c3aed';
     ctx.beginPath();
     ctx.roundRect(8.3, -105.9, 10.4, 4.8, 1.1);
+    ctx.fill();
+
+    // 30 Bee Peak Shop golden crimson terrace (placed off-road at -13.5, -161.5)
+    ctx.fillStyle = '#881337';
+    ctx.beginPath();
+    ctx.roundRect(-19.2, -164.5, 11.4, 6.0, 1.5);
+    ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(-18.7, -164.0, 10.4, 5.0, 1.2);
+    ctx.fill();
+
+    // 30 Bee Berry Machine terrace (placed off-road at +13.5, -161.5)
+    ctx.fillStyle = '#4c1d95';
+    ctx.beginPath();
+    ctx.roundRect(7.8, -164.5, 11.4, 6.0, 1.5);
+    ctx.fill();
+    ctx.fillStyle = '#9333ea';
+    ctx.beginPath();
+    ctx.roundRect(8.3, -164.0, 10.4, 5.0, 1.2);
     ctx.fill();
 
     // Gezgin Arıcı (15 Bee Zone west lawn pad at -23.5, -28.5)
@@ -5409,6 +6294,57 @@ export class BeeSwarm2DEngine {
       return;
     }
 
+    if (shop.id === 'berry_machine') {
+      ctx.fillStyle = '#2e1065';
+      ctx.beginPath();
+      ctx.roundRect(-2.8, -1.6, 5.6, 3.6, 0.5);
+      ctx.fill();
+      ctx.fillStyle = '#1e1b4b';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 0.14;
+      ctx.beginPath();
+      ctx.roundRect(-2.4, -1.3, 4.8, 2.5, 0.35);
+      ctx.fill();
+      ctx.stroke();
+
+      // Central Mixer Chamber + 5 Berry Nodes
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, -0.05, 0.68, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 0.08;
+      ctx.stroke();
+
+      const berryDots = ['#fb7185', '#3b82f6', '#22c55e', '#a855f7', '#f8fafc'];
+      for (let i = 0; i < berryDots.length; i++) {
+        const bx = -1.65 + (i >= 3 ? i - 3 : i) * (i >= 3 ? 0.65 : 0.45) + (i >= 3 ? 0.9 : 0);
+        const by = i >= 3 ? 0.35 : -0.45;
+        ctx.fillStyle = berryDots[i];
+        ctx.beginPath();
+        ctx.arc(bx, by, 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 0.56px Outfit, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⇄', 0, -0.04);
+
+      const tag = locked ? `${shop.name} (${shop.requiredBees} Arı)` : shop.name;
+      ctx.font = 'bold 0.52px Outfit, sans-serif';
+      const tw = ctx.measureText(tag).width;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2 - 0.4, 1.35, tw + 0.8, 0.85, 0.25);
+      ctx.fill();
+      ctx.fillStyle = locked ? '#94a3b8' : '#e9d5ff';
+      ctx.fillText(tag, 0, 1.78);
+      ctx.textBaseline = 'alphabetic';
+      ctx.restore();
+      return;
+    }
+
     // Dedicated Stone & Wood Foundation Pad under Booth
     ctx.fillStyle = '#573a1b';
     ctx.beginPath();
@@ -5433,8 +6369,8 @@ export class BeeSwarm2DEngine {
       ctx.fillRect(-2.6 + i * stripeW, -1.35, stripeW + 0.03, 2.5);
     }
 
-    ctx.lineWidth = shop.id === 'master' ? 0.18 : 0.12;
-    ctx.strokeStyle = shop.id === 'master' ? '#38bdf8' : '#451a03';
+    ctx.lineWidth = shop.id === 'master' || shop.id === 'peak' ? 0.18 : 0.12;
+    ctx.strokeStyle = shop.id === 'peak' ? '#facc15' : shop.id === 'master' ? '#38bdf8' : '#451a03';
     ctx.beginPath();
     ctx.roundRect(-2.6, -1.35, 5.2, 2.5, 0.3);
     ctx.stroke();
@@ -5463,7 +6399,9 @@ export class BeeSwarm2DEngine {
                   ? '♛'
                   : shop.id === 'wand'
                     ? '🪄'
-                    : '✦';
+                    : shop.id === 'peak'
+                      ? '♦'
+                      : '✦';
     ctx.fillStyle = shop.accentColor;
     ctx.font = 'bold 0.68px Outfit, sans-serif';
     ctx.textAlign = 'center';
@@ -5530,17 +6468,19 @@ export class BeeSwarm2DEngine {
     ctx.translate(bug.x, bug.z);
 
     const sizeMult =
-      bug.type === 'cloud_monster'
-        ? 1.85
-        : bug.type === 'forest_dwarf'
-          ? 1.55
-          : bug.type === 'fish_beetle'
-            ? 1.25
-            : bug.type === 'bird'
-              ? 1.15
-              : bug.level >= 7
-                ? 1.12
-                : 1.0;
+      bug.type === 'vine_monster'
+        ? 1.9
+        : bug.type === 'orchid_bird' || bug.type === 'cloud_monster'
+          ? 1.85
+          : bug.type === 'forest_dwarf'
+            ? 1.55
+            : bug.type === 'fish_beetle'
+              ? 1.25
+              : bug.type === 'bird'
+                ? 1.15
+                : bug.level >= 7
+                  ? 1.12
+                  : 1.0;
 
     if (bug.aggro) {
       const pulse = 0.3 + Math.sin(this.elapsed * 9) * 0.14;
@@ -5549,6 +6489,14 @@ export class BeeSwarm2DEngine {
       ctx.beginPath();
       ctx.arc(0, 0, 1.32 * sizeMult, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    if (bug.burnTimer > 0) {
+      const flamePulse = 0.45 + 0.25 * Math.sin(this.elapsed * 14);
+      ctx.fillStyle = `rgba(249, 115, 22, ${flamePulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.24 * sizeMult, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -5733,6 +6681,105 @@ export class BeeSwarm2DEngine {
       ctx.lineTo(0.02, -0.02);
       ctx.closePath();
       ctx.fill();
+    } else if (bug.type === 'vine_monster') {
+      // Thorny Crimson Vine Aura
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.2)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.48, 0, Math.PI * 2);
+      ctx.fill();
+      // Writhing thorny vine tentacles
+      const sway = Math.sin(this.elapsed * 5.2 + bug.patrolAngle) * 0.16;
+      ctx.strokeStyle = '#15803d';
+      ctx.lineWidth = 0.2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + sway * (i % 2 === 0 ? 1 : -1);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(
+          Math.cos(a + 0.3) * 0.72,
+          Math.sin(a + 0.3) * 0.72,
+          Math.cos(a) * 1.25,
+          Math.sin(a) * 1.25,
+        );
+        ctx.stroke();
+        // Crimson rose thorn tips
+        ctx.fillStyle = '#e11d48';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 1.22, Math.sin(a) * 1.22, 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Core thorny stalk & crimson rose crown
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#be123c';
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 0.32, Math.sin(a) * 0.32, 0.34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      // Glowing fierce yellow eyes
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(0.42, -0.22, 0.11, 0, Math.PI * 2);
+      ctx.arc(0.42, 0.22, 0.11, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (bug.type === 'orchid_bird') {
+      const wingFlap = Math.sin(this.elapsed * 13 + bug.patrolAngle) * 0.38;
+      // Dark amethyst sky aura
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.45, 0, Math.PI * 2);
+      ctx.fill();
+      // Sweeping obsidian-orchid wings
+      ctx.fillStyle = '#581c87';
+      ctx.beginPath();
+      ctx.ellipse(-0.08, -0.92 + wingFlap, 0.56, 0.85, -0.28, 0, Math.PI * 2);
+      ctx.ellipse(-0.08, 0.92 - wingFlap, 0.56, 0.85, 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.ellipse(-0.12, -0.82 + wingFlap, 0.34, 0.52, -0.28, 0, Math.PI * 2);
+      ctx.ellipse(-0.12, 0.82 - wingFlap, 0.34, 0.52, 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      // Long forked orchid tail plumes
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 0.16;
+      ctx.beginPath();
+      ctx.moveTo(-0.7, -0.1);
+      ctx.lineTo(-1.42, -0.34);
+      ctx.moveTo(-0.7, 0.1);
+      ctx.lineTo(-1.42, 0.34);
+      ctx.stroke();
+      // Sleek body & crest
+      ctx.fillStyle = '#1e1b2e';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.96, 0.58, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e879f9';
+      ctx.beginPath();
+      ctx.ellipse(-0.1, 0, 0.48, 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Sharp gold-magenta beak & glowing eyes
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(0.88, -0.18);
+      ctx.lineTo(1.48, 0);
+      ctx.lineTo(0.88, 0.18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(0.62, -0.2, 0.11, 0, Math.PI * 2);
+      ctx.arc(0.62, 0.2, 0.11, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // Forest Dwarf Boss
       ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
@@ -5785,7 +6832,6 @@ export class BeeSwarm2DEngine {
 
   private drawPlayer(ctx: CanvasRenderingContext2D) {
     const bagDef = BAG_CATALOG.find((b) => b.id === this.saveState.bagId) ?? BAG_CATALOG[0];
-    const bagPrimary = bagDef.primaryColor;
     const tool = TOOL_CATALOG.find((t) => t.id === this.saveState.toolId) ?? TOOL_CATALOG[0];
     const boots = this.saveState.bootsId
       ? BOOTS_CATALOG.find((b) => b.id === this.saveState.bootsId)
@@ -5838,18 +6884,14 @@ export class BeeSwarm2DEngine {
     ctx.translate(0, -hopOffset);
     ctx.rotate(this.playerAngle);
 
-    // Boots subtle rim peeking
-    ctx.fillStyle = boots?.color ?? '#44403c';
-    ctx.beginPath();
-    ctx.arc(0.28, -0.34, 0.18, 0, Math.PI * 2);
-    ctx.arc(0.28, 0.34, 0.18, 0, Math.PI * 2);
-    ctx.fill();
+    // Equipped Boots clearly visible on both feet with animated stride
+    this.renderPlayerBoots(ctx, boots);
 
-    // Backpack - Custom silhouette & visual for every bag
+    // Backpack - Exact shop visual for every bag
     const pollenRatio = Math.min(1, this.getTotalPollen() / this.getBagCapacity());
     this.renderPlayerBackpack(ctx, bagDef, pollenRatio);
 
-    // Tool Arm - Custom handle, head & effects for every tool
+    // Tool Arm - Exact shop visual for every shovel & wand
     const swingAngle =
       this.swingTimer > 0 ? Math.sin((this.swingTimer / 0.22) * Math.PI) * 0.9 * this.swingDir : 0;
     this.renderPlayerTool(ctx, tool, swingAngle);
@@ -5904,7 +6946,7 @@ export class BeeSwarm2DEngine {
     ctx.arc(0, 0, 0.32, 0, Math.PI * 2);
     ctx.fill();
 
-    // Equipped Mask Visual on Beekeeper Head
+    // Equipped Mask Visual on Beekeeper Head - Exact shop visual
     const maskDef = this.saveState.maskId
       ? MASK_CATALOG.find((m) => m.id === this.saveState.maskId)
       : undefined;
@@ -5913,387 +6955,701 @@ export class BeeSwarm2DEngine {
     ctx.restore();
   }
 
+  private renderPlayerBoots(
+    ctx: CanvasRenderingContext2D,
+    boots?: BootsDef,
+  ) {
+    const moveSpeed = Math.hypot(this.playerVx, this.playerVz);
+    const stride = moveSpeed > 0.25 ? Math.sin(this.elapsed * 14) * 0.2 : 0;
+
+    if (!boots) {
+      // Bare/default shoes slightly tucked under brim
+      ctx.fillStyle = '#44403c';
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 0.05;
+      for (const side of [-1, 1]) {
+        const sx = 0.22 + (side === -1 ? stride : -stride);
+        ctx.beginPath();
+        ctx.roundRect(sx, side * 0.42 - 0.14, 0.36, 0.28, 0.12);
+        ctx.fill();
+        ctx.stroke();
+      }
+      return;
+    }
+
+    const palette: Record<
+      string,
+      { main: string; outline: string; cuff: string; sole: string; accent: string }
+    > = {
+      old_boots: {
+        main: '#78350f',
+        outline: '#292524',
+        cuff: '#57534e',
+        sole: '#44403c',
+        accent: '#d6d3d1',
+      },
+      beekeeper_boots: {
+        main: '#d97706',
+        outline: '#451a03',
+        cuff: '#fef08a',
+        sole: '#78350f',
+        accent: '#fef3c7',
+      },
+      pollen_boots: {
+        main: '#eab308',
+        outline: '#713f12',
+        cuff: '#fef9c3',
+        sole: '#854d0e',
+        accent: '#fef08a',
+      },
+      red_boots: {
+        main: '#dc2626',
+        outline: '#450a0a',
+        cuff: '#fca5a5',
+        sole: '#7f1d1d',
+        accent: '#fef08a',
+      },
+      blue_boots: {
+        main: '#2563eb',
+        outline: '#172554',
+        cuff: '#7dd3fc',
+        sole: '#1e3a8a',
+        accent: '#bae6fd',
+      },
+      green_boots: {
+        main: '#16a34a',
+        outline: '#052e16',
+        cuff: '#86efac',
+        sole: '#14532d',
+        accent: '#bbf7d0',
+      },
+      white_boots: {
+        main: '#f8fafc',
+        outline: '#64748b',
+        cuff: '#e2e8f0',
+        sole: '#94a3b8',
+        accent: '#facc15',
+      },
+      black_boots: {
+        main: '#18181b',
+        outline: '#9333ea',
+        cuff: '#581c87',
+        sole: '#3b0764',
+        accent: '#d8b4fe',
+      },
+      shiny_boots: {
+        main: '#fde047',
+        outline: '#b45309',
+        cuff: '#ffffff',
+        sole: '#ca8a04',
+        accent: '#ffffff',
+      },
+    };
+    const p = palette[boots.id] ?? {
+      main: boots.color,
+      outline: '#14100c',
+      cuff: '#fef3c7',
+      sole: '#18181b',
+      accent: '#ffffff',
+    };
+
+    for (const side of [-1, 1]) {
+      const sx = 0.08 + (side === -1 ? stride : -stride);
+      const sy = side * 0.56;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(side * 0.14);
+
+      // Thick dark sole around toe
+      ctx.fillStyle = p.sole;
+      ctx.beginPath();
+      ctx.roundRect(0.02, -0.17, 0.72, 0.34, 0.14);
+      ctx.fill();
+
+      // Main boot upper extending well past the 0.60 hat brim
+      ctx.fillStyle = p.main;
+      ctx.strokeStyle = p.outline;
+      ctx.lineWidth = 0.055;
+      ctx.beginPath();
+      ctx.roundRect(0.0, -0.15, 0.66, 0.3, 0.13);
+      ctx.fill();
+      ctx.stroke();
+
+      // Top cuff band near ankle
+      ctx.fillStyle = p.cuff;
+      ctx.strokeStyle = p.outline;
+      ctx.lineWidth = 0.04;
+      ctx.beginPath();
+      ctx.roundRect(0.02, -0.16, 0.2, 0.32, 0.06);
+      ctx.fill();
+      ctx.stroke();
+
+      // Boot-specific shop emblem on vamp/toe
+      ctx.fillStyle = p.accent;
+      if (boots.id === 'old_boots') {
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 0.04;
+        ctx.beginPath();
+        ctx.moveTo(0.28, -0.06);
+        ctx.lineTo(0.42, 0.06);
+        ctx.moveTo(0.42, -0.06);
+        ctx.lineTo(0.28, 0.06);
+        ctx.stroke();
+      } else if (boots.id === 'beekeeper_boots') {
+        ctx.fillRect(0.32, -0.08, 0.08, 0.16);
+        ctx.fillRect(0.46, -0.06, 0.07, 0.12);
+      } else if (boots.id === 'pollen_boots') {
+        ctx.beginPath();
+        ctx.arc(0.42, 0, 0.075, 0, Math.PI * 2);
+        ctx.arc(0.56, 0, 0.04, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (boots.id === 'red_boots') {
+        ctx.beginPath();
+        ctx.moveTo(0.3, 0);
+        ctx.lineTo(0.5, -0.09);
+        ctx.lineTo(0.44, 0);
+        ctx.lineTo(0.58, 0.08);
+        ctx.closePath();
+        ctx.fill();
+      } else if (boots.id === 'blue_boots') {
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 0.05;
+        ctx.beginPath();
+        ctx.moveTo(0.26, -0.05);
+        ctx.quadraticCurveTo(0.4, 0.08, 0.56, -0.03);
+        ctx.stroke();
+      } else if (boots.id === 'green_boots') {
+        ctx.beginPath();
+        ctx.ellipse(0.42, 0, 0.12, 0.06, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (boots.id === 'white_boots' || boots.id === 'shiny_boots') {
+        ctx.beginPath();
+        ctx.moveTo(0.54, 0);
+        ctx.lineTo(0.44, -0.03);
+        ctx.lineTo(0.41, -0.11);
+        ctx.lineTo(0.38, -0.03);
+        ctx.lineTo(0.28, 0);
+        ctx.lineTo(0.38, 0.03);
+        ctx.lineTo(0.41, 0.11);
+        ctx.lineTo(0.44, 0.03);
+        ctx.closePath();
+        ctx.fill();
+        if (boots.id === 'shiny_boots') {
+          const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 8 + side);
+          ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 + pulse * 0.45).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(0.62, -0.06 * side, 0.045, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (boots.id === 'black_boots') {
+        ctx.beginPath();
+        ctx.moveTo(0.54, 0);
+        ctx.lineTo(0.41, -0.08);
+        ctx.lineTo(0.28, 0);
+        ctx.lineTo(0.41, 0.08);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
   private renderPlayerBackpack(
     ctx: CanvasRenderingContext2D,
     bagDef: BagDef,
     pollenRatio: number,
   ) {
     ctx.save();
+    // Orient shop 32x32 BagVisualIcon onto player's back (-X outer top, +Y/-Y symmetrical)
+    ctx.translate(-0.7, 0);
+    ctx.rotate(-Math.PI / 2);
+    ctx.scale(0.038, 0.038);
+    ctx.translate(-16, -16);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
     const id = bagDef.id;
-
-    if (id === 'starter_bag') {
-      ctx.fillStyle = '#a16207';
-      ctx.strokeStyle = '#451a03';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.88, -0.42, 0.46, 0.84, 0.14);
-      ctx.fill();
-      ctx.stroke();
-
-      // Leather straps & brass buckles
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.moveTo(-0.86, -0.2);
-      ctx.lineTo(-0.44, -0.2);
-      ctx.moveTo(-0.86, 0.2);
-      ctx.lineTo(-0.44, 0.2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(-0.68, -0.23, 0.09, 0.07);
-      ctx.fillRect(-0.68, 0.17, 0.09, 0.07);
-
-      if (pollenRatio > 0.02) {
+    switch (id) {
+      case 'starter_bag':
+        ctx.fillStyle = '#a16207';
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(7, 9, 18, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(11, 9);
+        ctx.lineTo(11, 6);
+        ctx.quadraticCurveTo(11, 4, 13, 4);
+        ctx.lineTo(19, 4);
+        ctx.quadraticCurveTo(21, 4, 21, 6);
+        ctx.lineTo(21, 9);
+        ctx.stroke();
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(11, 9);
+        ctx.lineTo(11, 27);
+        ctx.moveTo(21, 9);
+        ctx.lineTo(21, 27);
+        ctx.stroke();
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(-0.82, -0.34, 0.34 * pollenRatio, 0.68);
-      }
-    } else if (id === 'old_bag') {
-      ctx.fillStyle = '#78716c';
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.86, -0.40, 0.44, 0.80, 0.16);
-      ctx.fill();
-      ctx.stroke();
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(13, 14, 6, 5, 1);
+        ctx.fill();
+        ctx.stroke();
+        break;
 
-      // Patch on the back
-      ctx.strokeStyle = '#e7e5e4';
-      ctx.lineWidth = 0.04;
-      ctx.beginPath();
-      ctx.moveTo(-0.70, -0.15);
-      ctx.lineTo(-0.58, -0.05);
-      ctx.moveTo(-0.58, -0.15);
-      ctx.lineTo(-0.70, -0.05);
-      ctx.stroke();
+      case 'old_bag':
+        ctx.fillStyle = '#78716c';
+        ctx.strokeStyle = '#292524';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(8, 8, 16, 19, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(12, 7);
+        ctx.lineTo(12, 5);
+        ctx.lineTo(20, 5);
+        ctx.lineTo(20, 7);
+        ctx.stroke();
+        ctx.strokeStyle = '#e7e5e4';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(14, 16);
+        ctx.lineTo(18, 20);
+        ctx.moveTo(18, 16);
+        ctx.lineTo(14, 20);
+        ctx.stroke();
+        break;
 
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(-0.80, -0.32, 0.32 * pollenRatio, 0.64);
-      }
-    } else if (id === 'basic_bag') {
-      // Cylindrical canister with metallic rims
-      ctx.fillStyle = '#16a34a';
-      ctx.strokeStyle = '#052e16';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.88, -0.38, 0.46, 0.76, 0.10);
-      ctx.fill();
-      ctx.stroke();
+      case 'basic_bag':
+        ctx.fillStyle = '#16a34a';
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(9, 8, 14, 20, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(11, 5, 10, 3, 1.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#bbf7d0';
+        ctx.strokeStyle = '#15803d';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(14, 11, 4, 13, 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
 
-      // Silver top & bottom caps
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(-0.86, -0.42, 0.42, 0.06);
-      ctx.fillRect(-0.86, 0.36, 0.42, 0.06);
+      case 'super_bag':
+        ctx.fillStyle = '#2563eb';
+        ctx.strokeStyle = '#1e3a8a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(8, 8, 16, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(12, 5, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(20, 5, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#60a5fa';
+        ctx.beginPath();
+        ctx.roundRect(11, 12, 10, 12, 2);
+        ctx.fill();
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(8, 17);
+        ctx.lineTo(24, 17);
+        ctx.stroke();
+        break;
 
-      // Glass gauge
-      ctx.fillStyle = '#14532d';
-      ctx.fillRect(-0.72, -0.28, 0.18, 0.56);
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#86efac';
-        ctx.fillRect(-0.72, -0.28, 0.18 * pollenRatio, 0.56);
-      }
-    } else if (id === 'super_bag') {
-      // Cobalt blue pressurized tank with valves
-      ctx.fillStyle = '#2563eb';
-      ctx.strokeStyle = '#1e3a8a';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.92, -0.44, 0.48, 0.88, 0.20);
-      ctx.fill();
-      ctx.stroke();
+      case 'strong_bag':
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#450a0a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(7, 8, 18, 19, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(5, 6, 5, 5);
+        ctx.fillRect(22, 6, 5, 5);
+        ctx.fillRect(5, 24, 5, 5);
+        ctx.fillRect(22, 24, 5, 5);
+        ctx.strokeStyle = '#fecaca';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(10, 14);
+        ctx.lineTo(22, 14);
+        ctx.moveTo(10, 20);
+        ctx.lineTo(22, 20);
+        ctx.stroke();
+        break;
 
-      // Twin valves
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(-0.98, -0.26, 0.08, 0.12);
-      ctx.fillRect(-0.98, 0.14, 0.08, 0.12);
-
-      // Cyan neon meter
-      ctx.fillStyle = '#1d4ed8';
-      ctx.fillRect(-0.78, -0.32, 0.24, 0.64);
-      if (pollenRatio > 0.02) {
+      case 'reinforced_bag':
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(16, 6);
+        ctx.lineTo(25, 11);
+        ctx.lineTo(25, 23);
+        ctx.lineTo(16, 28);
+        ctx.lineTo(7, 23);
+        ctx.lineTo(7, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(16, 17, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(-0.78, -0.32, 0.24 * pollenRatio, 0.64);
-      }
-    } else if (id === 'strong_bag') {
-      // Crimson blocky heavy-duty hazard box
-      ctx.fillStyle = '#dc2626';
-      ctx.strokeStyle = '#450a0a';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.88, -0.46, 0.46, 0.92, 0.06);
-      ctx.fill();
-      ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(16, 17, 2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
 
-      // Black corner bumpers
-      ctx.fillStyle = '#18181b';
-      ctx.fillRect(-0.90, -0.48, 0.12, 0.14);
-      ctx.fillRect(-0.90, 0.34, 0.12, 0.14);
-      ctx.fillRect(-0.52, -0.48, 0.12, 0.14);
-      ctx.fillRect(-0.52, 0.34, 0.12, 0.14);
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#fca5a5';
-        ctx.fillRect(-0.76, -0.34, 0.24 * pollenRatio, 0.68);
-      }
-    } else if (id === 'reinforced_bag') {
-      // Hexagonal titanium vault
-      ctx.fillStyle = '#475569';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.moveTo(-0.70, -0.46);
-      ctx.lineTo(-0.92, -0.32);
-      ctx.lineTo(-0.92, 0.32);
-      ctx.lineTo(-0.70, 0.46);
-      ctx.lineTo(-0.48, 0.32);
-      ctx.lineTo(-0.48, -0.32);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Silver rivets
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath();
-      ctx.arc(-0.84, -0.26, 0.05, 0, Math.PI * 2);
-      ctx.arc(-0.84, 0.26, 0.05, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(-0.78, -0.24, 0.26 * pollenRatio, 0.48);
-      }
-    } else if (id === 'golden_bag') {
-      // 24K Gold ribbed barrel
-      ctx.fillStyle = '#eab308';
-      ctx.strokeStyle = '#713f12';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.90, -0.44, 0.48, 0.88, 0.18);
-      ctx.fill();
-      ctx.stroke();
-
-      // Gold bands
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.moveTo(-0.90, -0.16);
-      ctx.lineTo(-0.44, -0.16);
-      ctx.moveTo(-0.90, 0.16);
-      ctx.lineTo(-0.44, 0.16);
-      ctx.stroke();
-
-      // Honeycomb hex emblem
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.arc(-0.66, 0, 0.12, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#fde047';
-        ctx.fillRect(-0.84, -0.32, 0.36 * pollenRatio, 0.64);
-      }
-    } else if (id === 'elite_bag') {
-      // Sleek purple aerodynamic capsule
-      ctx.fillStyle = '#9333ea';
-      ctx.strokeStyle = '#3b0764';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.92, -0.44, 0.50, 0.88, 0.24);
-      ctx.fill();
-      ctx.stroke();
-
-      // Side stabilizer fins
-      ctx.fillStyle = '#581c87';
-      ctx.beginPath();
-      ctx.moveTo(-0.80, -0.44);
-      ctx.lineTo(-0.96, -0.56);
-      ctx.lineTo(-0.64, -0.44);
-      ctx.moveTo(-0.80, 0.44);
-      ctx.lineTo(-0.96, 0.56);
-      ctx.lineTo(-0.64, 0.44);
-      ctx.fill();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#d8b4fe';
-        ctx.fillRect(-0.80, -0.32, 0.28 * pollenRatio, 0.64);
-      }
-    } else if (id === 'royal_bag') {
-      // Crimson velvet treasure chest with gold filigree
-      ctx.fillStyle = '#be123c';
-      ctx.strokeStyle = '#4c0519';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.90, -0.46, 0.48, 0.92, 0.12);
-      ctx.fill();
-      ctx.stroke();
-
-      // Gold corners
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(-0.92, -0.48, 0.10, 0.10);
-      ctx.fillRect(-0.92, 0.38, 0.10, 0.10);
-      ctx.fillRect(-0.52, -0.48, 0.10, 0.10);
-      ctx.fillRect(-0.52, 0.38, 0.10, 0.10);
-
-      // Ruby crown lock
-      ctx.fillStyle = '#f43f5e';
-      ctx.beginPath();
-      ctx.arc(-0.66, 0, 0.10, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#fde047';
-        ctx.fillRect(-0.82, -0.34, 0.32 * pollenRatio, 0.68);
-      }
-    } else if (id === 'celestial_bag') {
-      // Pure white pod with golden angel wings
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.moveTo(-0.70, -0.44);
-      ctx.lineTo(-0.98, -0.68);
-      ctx.lineTo(-0.60, -0.44);
-      ctx.moveTo(-0.70, 0.44);
-      ctx.lineTo(-0.98, 0.68);
-      ctx.lineTo(-0.60, 0.44);
-      ctx.fill();
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.strokeStyle = '#0284c7';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.90, -0.42, 0.48, 0.84, 0.18);
-      ctx.fill();
-      ctx.stroke();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(-0.82, -0.32, 0.32 * pollenRatio, 0.64);
-      }
-    } else if (id === 'squize_bag') {
-      // Orange citrus cylinder with copper winding pipe
-      ctx.fillStyle = '#ea580c';
-      ctx.strokeStyle = '#7c2d12';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.88, -0.42, 0.46, 0.84, 0.12);
-      ctx.fill();
-      ctx.stroke();
-
-      // External copper pipe
-      ctx.strokeStyle = '#fdba74';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(-0.94, 0, 0.32, -Math.PI * 0.4, Math.PI * 0.4);
-      ctx.stroke();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#fed7aa';
-        ctx.fillRect(-0.80, -0.32, 0.30 * pollenRatio, 0.64);
-      }
-    } else if (id === 'super_bag_25') {
-      // Dual twin blue power canisters
-      ctx.fillStyle = '#0284c7';
-      ctx.strokeStyle = '#0c4a6e';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.roundRect(-0.90, -0.48, 0.46, 0.40, 0.10);
-      ctx.roundRect(-0.90, 0.08, 0.46, 0.40, 0.10);
-      ctx.fill();
-      ctx.stroke();
-
-      // Yellow neon arcing connector
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.moveTo(-0.68, -0.10);
-      ctx.lineTo(-0.68, 0.10);
-      ctx.stroke();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#bae6fd';
-        ctx.fillRect(-0.84, -0.44, 0.34 * pollenRatio, 0.32);
-        ctx.fillRect(-0.84, 0.12, 0.34 * pollenRatio, 0.32);
-      }
-    } else if (id === 'spirit_bag') {
-      // Living pink flower cocoon
-      ctx.fillStyle = '#ec4899';
-      ctx.strokeStyle = '#831843';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.ellipse(-0.68, 0, 0.28, 0.46, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Petal tips
-      ctx.fillStyle = '#fbcfe8';
-      ctx.beginPath();
-      ctx.arc(-0.68, -0.44, 0.12, 0, Math.PI * 2);
-      ctx.arc(-0.68, 0.44, 0.12, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (pollenRatio > 0.02) {
+      case 'golden_bag':
+        ctx.fillStyle = '#eab308';
+        ctx.strokeStyle = '#713f12';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(8, 7, 16, 21, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(8, 12);
+        ctx.lineTo(24, 12);
+        ctx.moveTo(8, 22);
+        ctx.lineTo(24, 22);
+        ctx.stroke();
         ctx.fillStyle = '#fef08a';
-        ctx.fillRect(-0.80, -0.30, 0.24 * pollenRatio, 0.60);
-      }
-    } else if (id === 'cloud_bag') {
-      // Puffy cumulus cloud container
-      ctx.fillStyle = '#bae6fd';
-      ctx.strokeStyle = '#0284c7';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.arc(-0.76, -0.22, 0.24, 0, Math.PI * 2);
-      ctx.arc(-0.66, 0, 0.28, 0, Math.PI * 2);
-      ctx.arc(-0.76, 0.22, 0.24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(16, 14);
+        ctx.lineTo(19, 16);
+        ctx.lineTo(19, 19);
+        ctx.lineTo(16, 21);
+        ctx.lineTo(13, 19);
+        ctx.lineTo(13, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
 
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-0.80, -0.28, 0.28 * pollenRatio, 0.56);
-      }
-    } else if (id === 'mythic_bag') {
-      // Grand dark violet cosmic shrine
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.moveTo(-0.72, -0.44);
-      ctx.lineTo(-1.05, -0.68);
-      ctx.lineTo(-0.62, -0.44);
-      ctx.moveTo(-0.72, 0.44);
-      ctx.lineTo(-1.05, 0.68);
-      ctx.lineTo(-0.62, 0.44);
-      ctx.fill();
+      case 'elite_bag':
+        ctx.fillStyle = '#9333ea';
+        ctx.strokeStyle = '#3b0764';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(10, 4, 12, 24, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d8b4fe';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(16, 10);
+        ctx.lineTo(20, 16);
+        ctx.lineTo(16, 22);
+        ctx.lineTo(12, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#2e1065';
-      ctx.strokeStyle = '#8b5cf6';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.92, -0.44, 0.50, 0.88, 0.14);
-      ctx.fill();
-      ctx.stroke();
-
-      // Pulsing cosmic star
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(-0.66, 0, 0.12, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (pollenRatio > 0.02) {
-        ctx.fillStyle = '#c084fc';
-        ctx.fillRect(-0.82, -0.32, 0.32 * pollenRatio, 0.64);
-      }
-    } else {
-      ctx.fillStyle = bagDef.primaryColor;
-      ctx.strokeStyle = bagDef.accentColor;
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(-0.88, -0.44, 0.46, 0.88, 0.12);
-      ctx.fill();
-      ctx.stroke();
-
-      if (pollenRatio > 0.02) {
+      case 'royal_bag':
+        ctx.fillStyle = '#be123c';
+        ctx.strokeStyle = '#4c0519';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(7, 10, 18, 17, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e11d48';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(7, 10);
+        ctx.bezierCurveTo(7, 7, 10, 5, 16, 5);
+        ctx.bezierCurveTo(22, 5, 25, 7, 25, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(-0.82, -0.36, 0.34 * pollenRatio, 0.72);
-      }
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(13, 15, 6, 6, 1);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#881337';
+        ctx.beginPath();
+        ctx.arc(16, 18, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'celestial_bag':
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(9, 13);
+        ctx.bezierCurveTo(4, 11, 3, 17, 8, 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(23, 13);
+        ctx.bezierCurveTo(28, 11, 29, 17, 24, 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(10, 7, 12, 20, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(16, 16, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'squize_bag':
+        ctx.fillStyle = '#ea580c';
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(9, 8, 14, 20, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#fdba74';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(7, 12);
+        ctx.quadraticCurveTo(6, 17, 7, 22);
+        ctx.stroke();
+        ctx.fillStyle = '#ffedd5';
+        ctx.strokeStyle = '#c2410c';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(16, 17, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ea580c';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(16, 17);
+        ctx.lineTo(18, 15);
+        ctx.stroke();
+        break;
+
+      case 'super_bag_25':
+        ctx.fillStyle = '#0284c7';
+        ctx.strokeStyle = '#0c4a6e';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(6, 8, 9, 19, 3);
+        ctx.roundRect(17, 8, 9, 19, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(13, 13);
+        ctx.lineTo(19, 13);
+        ctx.moveTo(13, 21);
+        ctx.lineTo(19, 21);
+        ctx.stroke();
+        break;
+
+      case 'spirit_bag':
+        ctx.fillStyle = '#ec4899';
+        ctx.strokeStyle = '#831843';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(16, 5);
+        ctx.bezierCurveTo(11, 8, 8, 14, 8, 20);
+        ctx.bezierCurveTo(8, 25, 11, 27, 16, 27);
+        ctx.bezierCurveTo(21, 27, 24, 25, 24, 20);
+        ctx.bezierCurveTo(24, 14, 21, 8, 16, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fbcfe8';
+        ctx.strokeStyle = '#db2777';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(16, 11);
+        ctx.quadraticCurveTo(13, 15, 16, 21);
+        ctx.quadraticCurveTo(19, 15, 16, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(16, 16, 2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'cloud_bag':
+        ctx.fillStyle = '#bae6fd';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(11, 19, 5, 0, Math.PI * 2);
+        ctx.arc(16, 15, 6, 0, Math.PI * 2);
+        ctx.arc(20, 19, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.arc(15.5, 17.5, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(14, 17, 1.5, 0, Math.PI * 2);
+        ctx.arc(19, 19, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'mythic_bag':
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(8, 12);
+        ctx.bezierCurveTo(3, 9, 2, 17, 7, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(24, 12);
+        ctx.bezierCurveTo(29, 9, 30, 17, 25, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#8b5cf6';
+        ctx.strokeStyle = '#3b0764';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(9, 7, 14, 20, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#2e1065';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(16, 16, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(16, 13);
+        ctx.lineTo(17, 15.5);
+        ctx.lineTo(19.5, 16);
+        ctx.lineTo(17, 16.5);
+        ctx.lineTo(16, 19);
+        ctx.lineTo(15, 16.5);
+        ctx.lineTo(12.5, 16);
+        ctx.lineTo(15, 15.5);
+        ctx.closePath();
+        ctx.fill();
+        break;
+
+      case 'peak_bag':
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#881337';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(7, 12);
+        ctx.lineTo(4, 9);
+        ctx.lineTo(4, 19);
+        ctx.lineTo(7, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(25, 12);
+        ctx.lineTo(28, 9);
+        ctx.lineTo(28, 19);
+        ctx.lineTo(25, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e11d48';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(8, 6, 16, 21, 3.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#881337';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(16, 10);
+        ctx.lineTo(19, 16);
+        ctx.lineTo(16, 22);
+        ctx.lineTo(13, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(12, 6);
+        ctx.lineTo(12, 4);
+        ctx.lineTo(20, 4);
+        ctx.lineTo(20, 6);
+        ctx.stroke();
+        break;
+
+      default:
+        ctx.fillStyle = bagDef.primaryColor;
+        ctx.strokeStyle = bagDef.accentColor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(8, 8, 16, 19, 3);
+        ctx.fill();
+        ctx.stroke();
+        break;
+    }
+
+    // Subtle pollen capacity meter strip along lower back rim
+    if (pollenRatio > 0.02) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(10, 23, 12, 2.8);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(10.5, 23.4, 11 * pollenRatio, 2);
     }
 
     ctx.restore();
@@ -6305,431 +7661,646 @@ export class BeeSwarm2DEngine {
     swingAngle: number,
   ) {
     ctx.save();
-    ctx.translate(0.15, 0.44);
+    ctx.translate(0.16, 0.44);
     ctx.rotate(swingAngle);
+    // Align Shop 32x32 ToolVisualIcon (-45deg handle->tip) directly forward along +X
+    ctx.rotate(Math.PI / 4);
+    ctx.scale(0.056, 0.056);
+    ctx.translate(-6, -26);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
     const id = tool.id;
-
-    if (id === 'starter_shovel') {
-      // Straight wood handle & silver scoop
-      ctx.strokeStyle = '#854d0e';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(1.36, -0.22, 0.26, -Math.PI * 0.4, Math.PI * 0.4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'old_shovel') {
-      ctx.strokeStyle = '#52525b';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      // White tape wrap
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.moveTo(0.5, -0.06);
-      ctx.lineTo(0.65, -0.12);
-      ctx.stroke();
-
-      ctx.fillStyle = '#78716c';
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.roundRect(1.20, -0.38, 0.32, 0.32, 0.05);
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'basic_shovel') {
-      ctx.strokeStyle = '#854d0e';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      // Leaf shaped green trowel
-      ctx.fillStyle = '#16a34a';
-      ctx.strokeStyle = '#86efac';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.ellipse(1.36, -0.22, 0.28, 0.18, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'super_shovel') {
-      // Blue carbon fiber with twin prongs & glowing turbine
-      ctx.strokeStyle = '#0369a1';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#2563eb';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.moveTo(1.20, -0.42);
-      ctx.lineTo(1.52, -0.32);
-      ctx.lineTo(1.35, -0.22);
-      ctx.lineTo(1.52, -0.12);
-      ctx.lineTo(1.20, -0.02);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(1.30, -0.22, 0.10, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'strong_shovel') {
-      // Red serrated battle spade
-      ctx.strokeStyle = '#7f1d1d';
-      ctx.lineWidth = 0.13;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#dc2626';
-      ctx.strokeStyle = '#fca5a5';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.moveTo(1.18, -0.40);
-      ctx.lineTo(1.48, -0.34);
-      ctx.lineTo(1.42, -0.22);
-      ctx.lineTo(1.56, -0.22);
-      ctx.lineTo(1.42, -0.10);
-      ctx.lineTo(1.48, 0.02);
-      ctx.lineTo(1.18, -0.04);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'reinforced_shovel') {
-      // Slate titanium spade with silver bolts
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 0.14;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#475569';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.roundRect(1.18, -0.40, 0.36, 0.36, 0.06);
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'golden_shovel') {
-      // Radiant 24k gold fluted staff & star
-      ctx.strokeStyle = '#b45309';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#facc15';
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.arc(1.36, -0.22, 0.28, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Golden diamond star
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(1.36, -0.34);
-      ctx.lineTo(1.42, -0.22);
-      ctx.lineTo(1.36, -0.10);
-      ctx.lineTo(1.30, -0.22);
-      ctx.closePath();
-      ctx.fill();
-    } else if (id === 'elite_shovel') {
-      // Obsidian purple crescent spade
-      ctx.strokeStyle = '#3b0764';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#9333ea';
-      ctx.strokeStyle = '#d8b4fe';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.arc(1.36, -0.22, 0.30, -Math.PI * 0.6, Math.PI * 0.6);
-      ctx.lineTo(1.26, -0.22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'royal_shovel') {
-      // Imperial scepter shovel with 3-pointed crown
-      ctx.strokeStyle = '#881337';
-      ctx.lineWidth = 0.13;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#be123c';
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.arc(1.32, -0.22, 0.24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Crown points
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.moveTo(1.44, -0.34);
-      ctx.lineTo(1.58, -0.28);
-      ctx.lineTo(1.50, -0.22);
-      ctx.lineTo(1.62, -0.22);
-      ctx.lineTo(1.50, -0.16);
-      ctx.lineTo(1.58, -0.10);
-      ctx.lineTo(1.44, -0.14);
-      ctx.closePath();
-      ctx.fill();
-    } else if (id === 'celestial_shovel') {
-      // Starlight spearhead with diamond tip
-      ctx.strokeStyle = '#0284c7';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.24, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.moveTo(1.20, -0.36);
-      ctx.lineTo(1.65, -0.22);
-      ctx.lineTo(1.20, -0.08);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(1.38, -0.22, 0.12, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'squize_wand') {
-      // Orange spiral staff with rotating citrus disc
-      ctx.strokeStyle = '#b45309';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      const spin = this.elapsed * 4;
-      ctx.save();
-      ctx.translate(1.36, -0.22);
-      ctx.rotate(spin);
-      ctx.fillStyle = '#ea580c';
-      ctx.strokeStyle = '#fed7aa';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.arc(0, 0, 0.28, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.moveTo(-0.2, 0);
-      ctx.lineTo(0.2, 0);
-      ctx.moveTo(0, -0.2);
-      ctx.lineTo(0, 0.2);
-      ctx.stroke();
-      ctx.restore();
-    } else if (id === 'super_wand') {
-      // Electric wand with twin prongs & glowing plasma ball
-      ctx.strokeStyle = '#075985';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#0284c7';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.moveTo(1.22, -0.34);
-      ctx.lineTo(1.54, -0.34);
-      ctx.moveTo(1.22, -0.10);
-      ctx.lineTo(1.54, -0.10);
-      ctx.stroke();
-
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(1.38, -0.22, 0.16, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'spirit_wand') {
-      // Cherry blossom wand with 5 pink petals
-      ctx.strokeStyle = '#831843';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
-
-      ctx.fillStyle = '#f472b6';
-      for (let i = 0; i < 5; i++) {
-        const ang = (i * Math.PI * 2) / 5;
-        const px = 1.36 + Math.cos(ang) * 0.16;
-        const py = -0.22 + Math.sin(ang) * 0.16;
+    switch (id) {
+      case 'starter_shovel':
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(px, py, 0.10, 0, Math.PI * 2);
+        ctx.moveTo(7, 25);
+        ctx.lineTo(20, 12);
+        ctx.stroke();
+        ctx.strokeStyle = '#5c3308';
+        ctx.beginPath();
+        ctx.moveTo(5, 27);
+        ctx.lineTo(9, 23);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(18, 10);
+        ctx.rotate(-Math.PI / 4);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, 3, 3);
+        ctx.restore();
+        ctx.fillStyle = '#94a3b8';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(19, 13);
+        ctx.lineTo(26, 6);
+        ctx.bezierCurveTo(28, 4, 30, 6, 28, 8);
+        ctx.lineTo(21, 15);
+        ctx.closePath();
         ctx.fill();
-      }
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(1.36, -0.22, 0.10, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'red_wand') {
-      // Infernal flame trident
-      ctx.strokeStyle = '#450a0a';
-      ctx.lineWidth = 0.13;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
+        ctx.stroke();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(22, 10);
+        ctx.lineTo(25, 7);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#dc2626';
-      ctx.strokeStyle = '#fca5a5';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.moveTo(1.20, -0.38);
-      ctx.lineTo(1.54, -0.34);
-      ctx.lineTo(1.35, -0.22);
-      ctx.lineTo(1.65, -0.22);
-      ctx.lineTo(1.35, -0.22);
-      ctx.lineTo(1.54, -0.10);
-      ctx.lineTo(1.20, -0.06);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'blue_wand') {
-      // Sapphire wave scepter with water drop
-      ctx.strokeStyle = '#172554';
-      ctx.lineWidth = 0.13;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
+      case 'old_shovel':
+        ctx.strokeStyle = '#52525b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(7, 25);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.strokeStyle = '#d4d4d8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(10, 22);
+        ctx.lineTo(13, 19);
+        ctx.stroke();
+        ctx.fillStyle = '#78716c';
+        ctx.strokeStyle = '#292524';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(18, 14);
+        ctx.lineTo(25, 7);
+        ctx.bezierCurveTo(27, 5, 29, 7, 27, 9);
+        ctx.lineTo(23, 13);
+        ctx.lineTo(22, 15);
+        ctx.lineTo(20, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(24, 9, 1, 0, Math.PI * 2);
+        ctx.fill();
+        break;
 
-      ctx.fillStyle = '#2563eb';
-      ctx.strokeStyle = '#93c5fd';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(1.36, -0.22, 0.26, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      case 'basic_shovel':
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(7, 25);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.fillStyle = '#16a34a';
+        ctx.strokeStyle = '#14532d';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(18, 14);
+        ctx.lineTo(22, 10);
+        ctx.bezierCurveTo(24, 8, 28, 7, 28, 11);
+        ctx.bezierCurveTo(28, 15, 25, 18, 21, 17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(20, 15);
+        ctx.lineTo(26, 9);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#60a5fa';
-      ctx.beginPath();
-      ctx.moveTo(1.36, -0.38);
-      ctx.lineTo(1.48, -0.22);
-      ctx.lineTo(1.24, -0.22);
-      ctx.closePath();
-      ctx.fill();
-    } else if (id === 'green_wand') {
-      // Living forest vine with four-leaf clover
-      ctx.strokeStyle = '#052e16';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
+      case 'super_shovel':
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(12, 20, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2563eb';
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(17, 15);
+        ctx.lineTo(22, 10);
+        ctx.lineTo(27, 6);
+        ctx.quadraticCurveTo(28, 9, 25, 12);
+        ctx.lineTo(28, 15);
+        ctx.quadraticCurveTo(25, 17, 21, 15);
+        ctx.lineTo(17, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(23, 12, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#16a34a';
-      ctx.strokeStyle = '#86efac';
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.arc(1.28, -0.30, 0.10, 0, Math.PI * 2);
-      ctx.arc(1.44, -0.30, 0.10, 0, Math.PI * 2);
-      ctx.arc(1.28, -0.14, 0.10, 0, Math.PI * 2);
-      ctx.arc(1.44, -0.14, 0.10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'white_wand') {
-      // Angelic wings & shining diamond
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
+      case 'strong_shovel':
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(17, 15);
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#450a0a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(16, 16);
+        ctx.lineTo(21, 11);
+        ctx.lineTo(24, 13);
+        ctx.lineTo(26, 9);
+        ctx.lineTo(29, 12);
+        ctx.lineTo(25, 16);
+        ctx.lineTo(27, 18);
+        ctx.lineTo(21, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#fca5a5';
+        ctx.beginPath();
+        ctx.moveTo(20, 15);
+        ctx.lineTo(25, 11);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(1.36, -0.34, 0.12, 0, Math.PI * 2);
-      ctx.arc(1.36, -0.10, 0.12, 0, Math.PI * 2);
-      ctx.fill();
+      case 'reinforced_shovel':
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(17, 15);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(15, 7);
+        ctx.rotate(-Math.PI / 4);
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 12, 12, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(23.5, 8.5, 1.2, 0, Math.PI * 2);
+        ctx.arc(27.5, 12.5, 1.2, 0, Math.PI * 2);
+        ctx.arc(19.5, 12.5, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
 
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(1.36, -0.22, 0.16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (id === 'black_wand') {
-      // Void scythe blade & purple vortex
-      ctx.strokeStyle = '#09090b';
-      ctx.lineWidth = 0.14;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.22, -0.20);
-      ctx.stroke();
+      case 'golden_shovel':
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(17, 15);
+        ctx.lineTo(23, 9);
+        ctx.bezierCurveTo(26, 6, 30, 7, 29, 11);
+        ctx.lineTo(25, 16);
+        ctx.bezierCurveTo(24, 19, 20, 19, 18, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(24, 9);
+        ctx.lineTo(25.5, 12);
+        ctx.lineTo(28.5, 12);
+        ctx.lineTo(26, 14);
+        ctx.lineTo(27, 17);
+        ctx.lineTo(24, 15);
+        ctx.lineTo(21, 17);
+        ctx.lineTo(22, 14);
+        ctx.lineTo(19.5, 12);
+        ctx.lineTo(22.5, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#18181b';
-      ctx.strokeStyle = '#a855f7';
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.moveTo(1.20, -0.42);
-      ctx.lineTo(1.60, -0.42);
-      ctx.lineTo(1.45, -0.22);
-      ctx.lineTo(1.20, -0.16);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      case 'elite_shovel':
+        ctx.strokeStyle = '#3b0764';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = '#9333ea';
+        ctx.strokeStyle = '#581c87';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(17, 15);
+        ctx.bezierCurveTo(19, 11, 23, 8, 28, 6);
+        ctx.bezierCurveTo(27, 12, 25, 16, 20, 19);
+        ctx.bezierCurveTo(18, 20, 16, 18, 17, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#f3e8ff';
+        ctx.beginPath();
+        ctx.moveTo(21, 14);
+        ctx.lineTo(25, 10);
+        ctx.stroke();
+        ctx.fillStyle = '#d8b4fe';
+        ctx.beginPath();
+        ctx.arc(23, 12, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        break;
 
-      ctx.fillStyle = '#7e22ce';
-      ctx.beginPath();
-      ctx.arc(1.32, -0.22, 0.12, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1.25, -0.22);
-      ctx.stroke();
+      case 'royal_shovel':
+        ctx.strokeStyle = '#881337';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = '#be123c';
+        ctx.strokeStyle = '#4c0519';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(17, 15);
+        ctx.lineTo(22, 10);
+        ctx.lineTo(24, 7);
+        ctx.lineTo(26, 10);
+        ctx.lineTo(29, 7);
+        ctx.lineTo(29, 13);
+        ctx.lineTo(26, 16);
+        ctx.lineTo(22, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(23, 5);
+        ctx.lineTo(24.5, 8);
+        ctx.lineTo(26.5, 5);
+        ctx.lineTo(28.5, 8);
+        ctx.lineTo(30, 5);
+        ctx.lineTo(29, 11);
+        ctx.lineTo(23, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f43f5e';
+        ctx.strokeStyle = '#ffe4e6';
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.arc(26, 12, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = tool.primaryColor;
-      ctx.strokeStyle = tool.accentColor;
-      ctx.lineWidth = 0.07;
-      ctx.beginPath();
-      ctx.arc(1.32, -0.24, 0.28, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      case 'celestial_shovel':
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(5, 27);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(17, 15);
+        ctx.lineTo(23, 8);
+        ctx.lineTo(30, 3);
+        ctx.lineTo(25, 10);
+        ctx.lineTo(27, 15);
+        ctx.lineTo(21, 17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(24, 9, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(16, 12, 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(27, 6, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'squize_wand':
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.fillStyle = '#ea580c';
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(23, 9, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(23, 9);
+        ctx.rotate(this.elapsed * 3.6);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.6, -Math.PI * 0.5, Math.PI * 1.1);
+        ctx.stroke();
+        ctx.restore();
+        break;
+
+      case 'super_wand':
+        ctx.strokeStyle = '#075985';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(18, 14);
+        ctx.lineTo(22, 8);
+        ctx.lineTo(25, 5);
+        ctx.moveTo(21, 16);
+        ctx.lineTo(26, 12);
+        ctx.lineTo(29, 9);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(24, 8, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(22, 8);
+        ctx.lineTo(24, 6);
+        ctx.lineTo(23, 9);
+        ctx.lineTo(26, 8);
+        ctx.stroke();
+        break;
+
+      case 'spirit_wand':
+        ctx.strokeStyle = '#831843';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(244, 114, 182, 0.92)';
+        for (const [cx, cy] of [
+          [24, 6],
+          [28, 10],
+          [26, 15],
+          [20, 13],
+          [19, 8],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#db2777';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(24, 10, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
+
+      case 'red_wand':
+        ctx.strokeStyle = '#450a0a';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(16, 15);
+        ctx.lineTo(23, 8);
+        ctx.lineTo(30, 3);
+        ctx.moveTo(19, 17);
+        ctx.lineTo(27, 12);
+        ctx.lineTo(29, 17);
+        ctx.stroke();
+        ctx.fillStyle = '#b91c1c';
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(24, 9, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(23, 7);
+        ctx.quadraticCurveTo(24.5, 6, 26, 9);
+        ctx.quadraticCurveTo(23, 10, 23, 7);
+        ctx.fill();
+        break;
+
+      case 'blue_wand':
+        ctx.strokeStyle = '#172554';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.fillStyle = '#1d4ed8';
+        ctx.beginPath();
+        ctx.moveTo(17, 15);
+        ctx.quadraticCurveTo(20, 10, 27, 7);
+        ctx.quadraticCurveTo(25, 13, 22, 17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.moveTo(20, 18);
+        ctx.quadraticCurveTo(24, 16, 30, 14);
+        ctx.quadraticCurveTo(27, 20, 21, 19);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#60a5fa';
+        ctx.strokeStyle = '#dbeafe';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(24, 5);
+        ctx.bezierCurveTo(26, 7, 28, 10, 27, 12);
+        ctx.bezierCurveTo(25, 14, 22, 13, 22, 11);
+        ctx.bezierCurveTo(22, 9, 24, 5, 24, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+
+      case 'green_wand':
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.arc(21, 7, 3, 0, Math.PI * 2);
+        ctx.arc(27, 7, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.arc(21, 13, 3, 0, Math.PI * 2);
+        ctx.arc(27, 13, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#86efac';
+        ctx.beginPath();
+        ctx.arc(24, 10, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'white_wand':
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(18, 12);
+        ctx.bezierCurveTo(16, 8, 18, 5, 22, 5);
+        ctx.bezierCurveTo(21, 8, 20, 11, 18, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(27, 15);
+        ctx.bezierCurveTo(29, 11, 29, 7, 26, 7);
+        ctx.bezierCurveTo(25, 10, 25, 13, 27, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(24, 4);
+        ctx.lineTo(26, 8);
+        ctx.lineTo(30, 10);
+        ctx.lineTo(26, 12);
+        ctx.lineTo(24, 16);
+        ctx.lineTo(22, 12);
+        ctx.lineTo(18, 10);
+        ctx.lineTo(22, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+
+      case 'black_wand':
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(19, 13);
+        ctx.stroke();
+        ctx.fillStyle = '#18181b';
+        ctx.strokeStyle = '#7e22ce';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(18, 14);
+        ctx.bezierCurveTo(20, 9, 24, 5, 30, 4);
+        ctx.bezierCurveTo(27, 10, 25, 15, 19, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#581c87';
+        ctx.beginPath();
+        ctx.arc(22, 11, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.arc(22, 11, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+
+      case 'peak_shovel':
+        ctx.strokeStyle = '#881337';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = '#f43f5e';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(16, 14);
+        ctx.lineTo(22, 5);
+        ctx.lineTo(29, 3);
+        ctx.lineTo(27, 10);
+        ctx.lineTo(18, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(23, 7);
+        ctx.lineTo(25, 9);
+        ctx.lineTo(23, 11);
+        ctx.lineTo(21, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(24, 2);
+        ctx.lineTo(25, 4);
+        ctx.lineTo(27, 5);
+        ctx.lineTo(25, 6);
+        ctx.lineTo(24, 8);
+        ctx.lineTo(23, 6);
+        ctx.lineTo(21, 5);
+        ctx.lineTo(23, 4);
+        ctx.closePath();
+        ctx.fill();
+        break;
+
+      default:
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(7, 25);
+        ctx.lineTo(20, 12);
+        ctx.stroke();
+        ctx.fillStyle = tool.primaryColor;
+        ctx.strokeStyle = tool.accentColor;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(23, 9, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
     }
 
     ctx.restore();
@@ -6740,7 +8311,7 @@ export class BeeSwarm2DEngine {
     maskDef?: MaskDef,
   ) {
     if (!maskDef) {
-      // Standard beekeeper mesh hood / visor
+      // Standard beekeeper mesh hood / visor eyes
       ctx.fillStyle = '#1e293b';
       ctx.beginPath();
       ctx.arc(0.32, -0.14, 0.075, 0, Math.PI * 2);
@@ -6749,156 +8320,414 @@ export class BeeSwarm2DEngine {
       return;
     }
 
+    ctx.save();
+    // Exact 1:1 coordinate map of 32x32 MaskVisualIcon onto head front/crown
+    ctx.translate(0.22, 0);
+    ctx.rotate(-Math.PI / 2);
+    ctx.scale(0.034, 0.034);
+    ctx.translate(-16, -16);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
     const id = maskDef.id;
+    switch (id) {
+      case 'blue_mask':
+        ctx.fillStyle = '#1d4ed8';
+        ctx.beginPath();
+        ctx.moveTo(5, 12);
+        ctx.lineTo(8, 10);
+        ctx.lineTo(8, 16);
+        ctx.lineTo(5, 18);
+        ctx.closePath();
+        ctx.moveTo(27, 12);
+        ctx.lineTo(24, 10);
+        ctx.lineTo(24, 16);
+        ctx.lineTo(27, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2563eb';
+        ctx.strokeStyle = '#172554';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(7, 11);
+        ctx.lineTo(11, 8);
+        ctx.lineTo(21, 8);
+        ctx.lineTo(25, 11);
+        ctx.lineTo(24, 21);
+        ctx.lineTo(16, 27);
+        ctx.lineTo(8, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.roundRect(11, 13, 3.5, 2.5, 1);
+        ctx.roundRect(17.5, 13, 3.5, 2.5, 1);
+        ctx.fill();
+        ctx.fillStyle = '#93c5fd';
+        ctx.beginPath();
+        ctx.moveTo(16, 8);
+        ctx.lineTo(18, 11);
+        ctx.lineTo(14, 11);
+        ctx.closePath();
+        ctx.fill();
+        break;
 
-    if (id === 'blue_mask') {
-      // Swept-back aerodynamic fins & cyan visor slits
-      ctx.fillStyle = '#1d4ed8';
-      ctx.beginPath();
-      ctx.moveTo(0.02, -0.38);
-      ctx.lineTo(-0.24, -0.46);
-      ctx.lineTo(-0.06, -0.28);
-      ctx.moveTo(0.02, 0.38);
-      ctx.lineTo(-0.24, 0.46);
-      ctx.lineTo(-0.06, 0.28);
-      ctx.fill();
+      case 'red_mask':
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#450a0a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(6, 5);
+        ctx.bezierCurveTo(7, 8, 8, 11, 9, 13);
+        ctx.lineTo(8, 21);
+        ctx.lineTo(16, 27);
+        ctx.lineTo(24, 21);
+        ctx.lineTo(23, 13);
+        ctx.bezierCurveTo(24, 11, 25, 8, 26, 5);
+        ctx.bezierCurveTo(24, 7, 22, 9, 20, 10);
+        ctx.lineTo(12, 10);
+        ctx.bezierCurveTo(10, 9, 8, 7, 6, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(10, 13);
+        ctx.lineTo(14, 15);
+        ctx.lineTo(11, 17);
+        ctx.closePath();
+        ctx.moveTo(22, 13);
+        ctx.lineTo(18, 15);
+        ctx.lineTo(21, 17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(14, 21);
+        ctx.lineTo(16, 23);
+        ctx.lineTo(18, 21);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#2563eb';
-      ctx.strokeStyle = '#172554';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(0.06, 0, 0.38, -Math.PI * 0.48, Math.PI * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      case 'black_mask':
+        ctx.fillStyle = '#18181b';
+        ctx.strokeStyle = '#6b21a8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(5, 6);
+        ctx.lineTo(9, 11);
+        ctx.lineTo(7, 16);
+        ctx.lineTo(9, 22);
+        ctx.lineTo(16, 27);
+        ctx.lineTo(23, 22);
+        ctx.lineTo(25, 16);
+        ctx.lineTo(23, 11);
+        ctx.lineTo(27, 6);
+        ctx.lineTo(21, 9);
+        ctx.lineTo(16, 6);
+        ctx.lineTo(11, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(10, 15);
+        ctx.lineTo(14, 14);
+        ctx.moveTo(22, 15);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+        ctx.fillStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.arc(16, 11, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
 
-      // Cyan visor eyes
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillRect(0.24, -0.20, 0.12, 0.07);
-      ctx.fillRect(0.24, 0.13, 0.12, 0.07);
-    } else if (id === 'red_mask') {
-      // Crimson Oni demon horns & fierce eyes
-      ctx.fillStyle = '#991b1b';
-      ctx.beginPath();
-      // Sweeping sharp horns
-      ctx.moveTo(0.10, -0.32);
-      ctx.lineTo(-0.18, -0.54);
-      ctx.lineTo(0.02, -0.24);
-      ctx.moveTo(0.10, 0.32);
-      ctx.lineTo(-0.18, 0.54);
-      ctx.lineTo(0.02, 0.24);
-      ctx.fill();
+      case 'green_mask':
+        ctx.fillStyle = '#16a34a';
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(7, 6);
+        ctx.bezierCurveTo(8, 9, 9, 11, 10, 12);
+        ctx.lineTo(8, 20);
+        ctx.lineTo(16, 26);
+        ctx.lineTo(24, 20);
+        ctx.lineTo(22, 12);
+        ctx.bezierCurveTo(23, 11, 24, 9, 25, 6);
+        ctx.bezierCurveTo(23, 7, 21, 8, 19, 9);
+        ctx.lineTo(13, 9);
+        ctx.bezierCurveTo(11, 8, 9, 7, 7, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#86efac';
+        ctx.beginPath();
+        ctx.ellipse(12, 14.5, 2.2, 1.4, 0.15, 0, Math.PI * 2);
+        ctx.ellipse(20, 14.5, 2.2, 1.4, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#14532d';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(16, 10);
+        ctx.lineTo(16, 18);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#dc2626';
-      ctx.strokeStyle = '#450a0a';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(0.06, 0, 0.38, -Math.PI * 0.48, Math.PI * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      case 'white_mask':
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(11, 6);
+        ctx.lineTo(13, 9);
+        ctx.lineTo(16, 4);
+        ctx.lineTo(19, 9);
+        ctx.lineTo(21, 6);
+        ctx.lineTo(21, 10);
+        ctx.lineTo(11, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(9, 10);
+        ctx.lineTo(23, 10);
+        ctx.lineTo(24, 20);
+        ctx.lineTo(16, 26);
+        ctx.lineTo(8, 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(12.5, 15, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(19.5, 15, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(16, 11);
+        ctx.lineTo(17, 13);
+        ctx.lineTo(19, 13.5);
+        ctx.lineTo(17, 14);
+        ctx.lineTo(16, 16);
+        ctx.lineTo(15, 14);
+        ctx.lineTo(13, 13.5);
+        ctx.lineTo(15, 13);
+        ctx.closePath();
+        ctx.fill();
+        break;
 
-      // Angled sharp ruby eyes
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.moveTo(0.26, -0.18);
-      ctx.lineTo(0.36, -0.12);
-      ctx.lineTo(0.26, -0.08);
-      ctx.moveTo(0.26, 0.18);
-      ctx.lineTo(0.36, 0.12);
-      ctx.lineTo(0.26, 0.08);
-      ctx.fill();
-    } else if (id === 'black_mask') {
-      // Spiky obsidian horns & purple void eyes
-      ctx.fillStyle = '#09090b';
-      ctx.beginPath();
-      ctx.moveTo(0.08, -0.34);
-      ctx.lineTo(-0.20, -0.50);
-      ctx.lineTo(0.00, -0.22);
-      ctx.moveTo(0.08, 0.34);
-      ctx.lineTo(-0.20, 0.50);
-      ctx.lineTo(0.00, 0.22);
-      ctx.fill();
+      case 'ocean_mask':
+        ctx.fillStyle = '#0284c7';
+        ctx.strokeStyle = '#082f49';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(6, 10);
+        ctx.lineTo(10, 6);
+        ctx.lineTo(22, 6);
+        ctx.lineTo(26, 10);
+        ctx.lineTo(24, 22);
+        ctx.lineTo(16, 28);
+        ctx.lineTo(8, 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(10, 11);
+        ctx.lineTo(16, 7);
+        ctx.lineTo(22, 11);
+        ctx.stroke();
+        ctx.fillStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.moveTo(10, 14);
+        ctx.lineTo(14.5, 15.5);
+        ctx.lineTo(11.5, 17.5);
+        ctx.closePath();
+        ctx.moveTo(22, 14);
+        ctx.lineTo(17.5, 15.5);
+        ctx.lineTo(20.5, 17.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(12, 21);
+        ctx.quadraticCurveTo(16, 24, 20, 21);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#18181b';
-      ctx.strokeStyle = '#7e22ce';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(0.06, 0, 0.38, -Math.PI * 0.48, Math.PI * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      case 'demon_mask':
+        ctx.fillStyle = '#991b1b';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(5, 4);
+        ctx.bezierCurveTo(7, 8, 8, 10, 9, 12);
+        ctx.lineTo(7, 21);
+        ctx.lineTo(16, 28);
+        ctx.lineTo(25, 21);
+        ctx.lineTo(23, 12);
+        ctx.bezierCurveTo(24, 10, 25, 8, 27, 4);
+        ctx.bezierCurveTo(24, 6, 22, 8, 19, 9);
+        ctx.lineTo(13, 9);
+        ctx.bezierCurveTo(10, 8, 8, 6, 5, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(10, 13);
+        ctx.lineTo(14.5, 15.5);
+        ctx.lineTo(11, 17.5);
+        ctx.closePath();
+        ctx.moveTo(22, 13);
+        ctx.lineTo(17.5, 15.5);
+        ctx.lineTo(21, 17.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fca5a5';
+        ctx.beginPath();
+        ctx.moveTo(13, 21);
+        ctx.lineTo(16, 24);
+        ctx.lineTo(19, 21);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#c084fc';
-      ctx.beginPath();
-      ctx.arc(0.32, -0.14, 0.07, 0, Math.PI * 2);
-      ctx.arc(0.32, 0.14, 0.07, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'green_mask') {
-      // Forest spirit with leafy antler branches
-      ctx.fillStyle = '#14532d';
-      ctx.beginPath();
-      ctx.arc(-0.08, -0.42, 0.10, 0, Math.PI * 2);
-      ctx.arc(-0.08, 0.42, 0.10, 0, Math.PI * 2);
-      ctx.fill();
+      case 'ginger_mask':
+        ctx.fillStyle = '#15803d';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(7, 7);
+        ctx.lineTo(11, 5);
+        ctx.lineTo(16, 8);
+        ctx.lineTo(21, 5);
+        ctx.lineTo(25, 7);
+        ctx.lineTo(24, 21);
+        ctx.lineTo(16, 27);
+        ctx.lineTo(8, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#bef264';
+        ctx.beginPath();
+        ctx.arc(12, 14.5, 2.2, 0, Math.PI * 2);
+        ctx.arc(20, 14.5, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(13, 20);
+        ctx.lineTo(19, 20);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#16a34a';
-      ctx.strokeStyle = '#052e16';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(0.06, 0, 0.38, -Math.PI * 0.48, Math.PI * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      case 'obsidian_mask':
+        ctx.fillStyle = '#09090b';
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(5, 7);
+        ctx.lineTo(10, 10);
+        ctx.lineTo(16, 5);
+        ctx.lineTo(22, 10);
+        ctx.lineTo(27, 7);
+        ctx.lineTo(24, 22);
+        ctx.lineTo(16, 28);
+        ctx.lineTo(8, 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d8b4fe';
+        ctx.beginPath();
+        ctx.moveTo(10, 14);
+        ctx.lineTo(14.5, 15);
+        ctx.lineTo(11.5, 17);
+        ctx.closePath();
+        ctx.moveTo(22, 14);
+        ctx.lineTo(17.5, 15);
+        ctx.lineTo(20.5, 17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#9333ea';
+        ctx.beginPath();
+        ctx.moveTo(16, 10);
+        ctx.lineTo(18, 13);
+        ctx.lineTo(16, 16);
+        ctx.lineTo(14, 13);
+        ctx.closePath();
+        ctx.fill();
+        break;
 
-      ctx.fillStyle = '#86efac';
-      ctx.beginPath();
-      ctx.ellipse(0.30, -0.14, 0.08, 0.05, 0.2, 0, Math.PI * 2);
-      ctx.ellipse(0.30, 0.14, 0.08, 0.05, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'white_mask') {
-      // Golden 3-pointed sun crown crest
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.moveTo(0.12, -0.26);
-      ctx.lineTo(0.36, -0.32);
-      ctx.lineTo(0.24, -0.14);
-      ctx.lineTo(0.42, 0);
-      ctx.lineTo(0.24, 0.14);
-      ctx.lineTo(0.36, 0.32);
-      ctx.lineTo(0.12, 0.26);
-      ctx.fill();
+      case 'cloud_mask':
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(10, 8);
+        ctx.lineTo(13, 5);
+        ctx.lineTo(16, 3);
+        ctx.lineTo(19, 5);
+        ctx.lineTo(22, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(7, 11);
+        ctx.quadraticCurveTo(7, 8, 11, 8);
+        ctx.lineTo(21, 8);
+        ctx.quadraticCurveTo(25, 8, 25, 11);
+        ctx.lineTo(24, 21);
+        ctx.lineTo(16, 27);
+        ctx.lineTo(8, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0ea5e9';
+        ctx.beginPath();
+        ctx.arc(12.5, 15, 2, 0, Math.PI * 2);
+        ctx.arc(19.5, 15, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(13, 20.5);
+        ctx.quadraticCurveTo(16, 22.5, 19, 20.5);
+        ctx.stroke();
+        break;
 
-      ctx.fillStyle = '#f8fafc';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(0.06, 0, 0.38, -Math.PI * 0.48, Math.PI * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(0.32, -0.14, 0.08, 0, Math.PI * 2);
-      ctx.arc(0.32, 0.14, 0.08, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = maskDef.primaryColor;
-      ctx.strokeStyle = maskDef.accentColor;
-      ctx.lineWidth = 0.06;
-      ctx.beginPath();
-      ctx.arc(0.06, 0, 0.36, -Math.PI * 0.48, Math.PI * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = maskDef.accentColor;
-      ctx.beginPath();
-      ctx.arc(0.32, -0.14, 0.08, 0, Math.PI * 2);
-      ctx.arc(0.32, 0.14, 0.08, 0, Math.PI * 2);
-      ctx.fill();
+      default:
+        ctx.fillStyle = maskDef.primaryColor;
+        ctx.strokeStyle = maskDef.accentColor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(8, 10);
+        ctx.lineTo(24, 10);
+        ctx.lineTo(24, 21);
+        ctx.lineTo(16, 27);
+        ctx.lineTo(8, 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
     }
+
+    ctx.restore();
   }
 
   private drawBee(ctx: CanvasRenderingContext2D, bee: Bee2D) {
@@ -6961,7 +8790,17 @@ export class BeeSwarm2DEngine {
       ctx.stroke();
     }
 
-    if (sp.rarity === 'Mythic') {
+    if (sp.rarity === 'Super') {
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.34)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+      ctx.lineWidth = 0.07;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (sp.rarity === 'Mythic') {
       ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
       ctx.beginPath();
       ctx.arc(0, 0, 0.65, 0, Math.PI * 2);
@@ -7016,7 +8855,8 @@ export class BeeSwarm2DEngine {
     const mx = w - size - pad;
     const my = h - size - bottomReserve;
 
-    ctx.drawImage(this.minimapBgCanvas!, mx, my, size, size);
+    if (!this.minimapBgCanvas) return;
+    ctx.drawImage(this.minimapBgCanvas, mx, my, size, size);
 
     const px = mx + ((this.playerX - MINIMAP_MIN_X) / MINIMAP_SPAN_X) * size;
     const pz = my + ((this.playerZ - MINIMAP_MIN_Z) / MINIMAP_SPAN_Z) * size;

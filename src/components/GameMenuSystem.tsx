@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { db } from '../firebase';
+import React, { useEffect, useRef, useState } from 'react';
+import { db, handleFirestoreError, OperationType, sanitizeFirestoreData } from '../firebase';
 import {
   collection,
   deleteDoc,
@@ -20,11 +20,23 @@ import {
   normalizeSaveState,
 } from '../game/types';
 import { HivePreviewBoard } from './HivePreviewBoard';
-import { ArrowLeft, Eye, LogOut, Play, Save, Trash2, Trophy } from 'lucide-react';
+import { ArrowLeft, Crown, Eye, LogOut, Play, Save, Trash2, Trophy } from 'lucide-react';
 
 export interface LoggedUser {
   userId: string;
   username: string;
+  role?: 'player' | 'admin';
+  isAdmin?: boolean;
+}
+
+export function normalizeAccountName(username: string): string {
+  if (typeof username !== 'string') return '';
+  return username.toLowerCase().trim().replace(/[^a-z0-9]/g, '');
+}
+
+export function isAdminAccount(username: string | null | undefined): boolean {
+  if (!username) return false;
+  return normalizeAccountName(username) === 'dgoa';
 }
 
 interface GameMenuSystemProps {
@@ -49,7 +61,15 @@ export function GameMenuSystem({
   const [currentUser, setCurrentUser] = useState<LoggedUser | null>(() => {
     try {
       const raw = localStorage.getItem('bss_logged_user');
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as LoggedUser;
+      const admin = isAdminAccount(parsed.username);
+      return {
+        userId: parsed.userId,
+        username: parsed.username,
+        role: admin ? 'admin' : 'player',
+        isAdmin: admin,
+      };
     } catch {
       return null;
     }
@@ -68,6 +88,66 @@ export function GameMenuSystem({
   const [leaderboardList, setLeaderboardList] = useState<
     Array<{ userId: string; username: string; totalHoneyEarned: number; beesCount: number; save: SaveState }>
   >([]);
+
+  const onAuthChangeRef = useRef(onAuthChange);
+  onAuthChangeRef.current = onAuthChange;
+
+  // Verify restored session against Firestore and auto-sync dgoa admin role
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    const cleanUser = normalizeAccountName(currentUser.username);
+    const expectedAdmin = cleanUser === 'dgoa';
+
+    const syncAccountRole = async () => {
+      try {
+        const accRef = doc(db, 'accounts', cleanUser);
+        const snap = await getDoc(accRef);
+        if (!active || !snap.exists()) return;
+        const data = snap.data();
+        if (data.userId !== currentUser.userId) return;
+
+        const verifiedAdmin = expectedAdmin;
+        if (verifiedAdmin && (!data.isAdmin || data.role !== 'admin')) {
+          await setDoc(accRef, { role: 'admin', isAdmin: true }, { merge: true });
+          await setDoc(
+            doc(db, 'users', currentUser.userId),
+            { username: data.username ?? currentUser.username, role: 'admin', isAdmin: true },
+            { merge: true },
+          );
+        }
+
+        const nextSession: LoggedUser = {
+          userId: currentUser.userId,
+          username: data.username ?? currentUser.username,
+          role: verifiedAdmin ? 'admin' : 'player',
+          isAdmin: verifiedAdmin,
+        };
+        if (
+          currentUser.isAdmin !== nextSession.isAdmin ||
+          currentUser.role !== nextSession.role ||
+          currentUser.username !== nextSession.username
+        ) {
+          localStorage.setItem('bss_logged_user', JSON.stringify(nextSession));
+          if (active) {
+            setCurrentUser(nextSession);
+            onAuthChangeRef.current(nextSession);
+          }
+        }
+      } catch (err) {
+        try {
+          handleFirestoreError(err, OperationType.GET, `accounts/${cleanUser}`);
+        } catch {
+          // Structured error logged in handleFirestoreError
+        }
+      }
+    };
+
+    syncAccountRole();
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.userId, currentUser?.username]);
 
   // Fetch 3 cloud save slots whenever menu opens or user changes
   useEffect(() => {
@@ -91,37 +171,51 @@ export function GameMenuSystem({
         }
         if (active) setSaveSlots(slotsMap);
       } catch (err) {
-        console.error('Error fetching slots:', err);
+        try {
+          handleFirestoreError(err, OperationType.GET, `users/${currentUser.userId}/saves`);
+        } catch {
+          // Structured error logged in handleFirestoreError
+        }
       }
     };
     fetchSlots();
     return () => {
       active = false;
     };
-  }, [currentUser, inMenu]);
+  }, [currentUser?.userId, inMenu]);
 
   // Subscribe to world leaderboard
   useEffect(() => {
     if (!currentUser || !inMenu) return;
     const q = query(collection(db, 'leaderboard'), orderBy('totalHoneyEarned', 'desc'), limit(50));
-    const unsub = onSnapshot(q, (snapshot) => {
-      const list: Array<{ userId: string; username: string; totalHoneyEarned: number; beesCount: number; save: SaveState }> = [];
-      snapshot.forEach((d) => {
-        const dat = d.data();
-        if (dat.userId && dat.username) {
-          list.push({
-            userId: dat.userId,
-            username: dat.username,
-            totalHoneyEarned: Number(dat.totalHoneyEarned) || 0,
-            beesCount: Number(dat.beesCount) || 1,
-            save: normalizeSaveState(dat.save),
-          });
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: Array<{ userId: string; username: string; totalHoneyEarned: number; beesCount: number; save: SaveState }> = [];
+        snapshot.forEach((d) => {
+          const dat = d.data();
+          if (dat.userId && dat.username) {
+            list.push({
+              userId: dat.userId,
+              username: dat.username,
+              totalHoneyEarned: Number(dat.totalHoneyEarned) || 0,
+              beesCount: Number(dat.beesCount) || 1,
+              save: normalizeSaveState(dat.save),
+            });
+          }
+        });
+        setLeaderboardList(list);
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, 'leaderboard');
+        } catch {
+          // Structured error logged in handleFirestoreError
         }
-      });
-      setLeaderboardList(list);
-    });
+      },
+    );
     return () => unsub();
-  }, [currentUser, inMenu]);
+  }, [currentUser?.userId, inMenu]);
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,6 +237,7 @@ export function GameMenuSystem({
       const accRef = doc(db, 'accounts', cleanUser);
       const accSnap = await getDoc(accRef);
 
+      const isDgoa = cleanUser === 'dgoa';
       if (authMode === 'register') {
         if (accSnap.exists()) {
           showToast('Bu kullanıcı adı zaten alınmış!');
@@ -155,15 +250,26 @@ export function GameMenuSystem({
           userId,
           username: trimmedName,
           password: passwordInput,
+          role: isDgoa ? 'admin' : 'player',
+          isAdmin: isDgoa,
           createdAt: new Date().toISOString(),
         });
-        await setDoc(doc(db, 'users', userId), { username: trimmedName });
+        await setDoc(doc(db, 'users', userId), {
+          username: trimmedName,
+          role: isDgoa ? 'admin' : 'player',
+          isAdmin: isDgoa,
+        });
 
-        const session = { userId, username: trimmedName };
+        const session: LoggedUser = {
+          userId,
+          username: trimmedName,
+          role: isDgoa ? 'admin' : 'player',
+          isAdmin: isDgoa,
+        };
         localStorage.setItem('bss_logged_user', JSON.stringify(session));
         setCurrentUser(session);
         onAuthChange(session);
-        showToast('Hesap oluşturuldu ve giriş yapıldı!');
+        showToast(isDgoa ? 'Admin hesabı oluşturuldu ve giriş yapıldı!' : 'Hesap oluşturuldu ve giriş yapıldı!');
       } else {
         if (!accSnap.exists()) {
           showToast('Böyle bir kullanıcı bulunamadı!');
@@ -176,14 +282,32 @@ export function GameMenuSystem({
           setLoading(false);
           return;
         }
-        const session = { userId: data.userId, username: data.username };
+        if (isDgoa && (!data.isAdmin || data.role !== 'admin')) {
+          await setDoc(accRef, { role: 'admin', isAdmin: true }, { merge: true });
+          await setDoc(
+            doc(db, 'users', data.userId),
+            { username: data.username, role: 'admin', isAdmin: true },
+            { merge: true },
+          );
+        }
+        const session: LoggedUser = {
+          userId: data.userId,
+          username: data.username,
+          role: isDgoa ? 'admin' : 'player',
+          isAdmin: isDgoa,
+        };
         localStorage.setItem('bss_logged_user', JSON.stringify(session));
         setCurrentUser(session);
         onAuthChange(session);
-        showToast('Başarıyla giriş yapıldı!');
+        showToast(isDgoa ? 'Admin hesabına giriş yapıldı!' : 'Başarıyla giriş yapıldı!');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'İşlem başarısız';
+      try {
+        handleFirestoreError(err, OperationType.WRITE, `accounts/${cleanUser}`);
+      } catch {
+        // Structured error logged in handleFirestoreError
+      }
       showToast(`Hata: ${msg}`);
     } finally {
       setLoading(false);
@@ -226,24 +350,25 @@ export function GameMenuSystem({
         ],
       };
       try {
+        const safeSave = sanitizeFirestoreData(saveToUse);
         await setDoc(doc(db, 'users', currentUser.userId, 'saves', slotId), {
           slotId,
           userId: currentUser.userId,
           username: currentUser.username,
-          honey: saveToUse.honey,
-          totalHoneyEarned: saveToUse.totalHoneyEarned,
-          unlockedSlots: saveToUse.unlockedSlots,
-          bagId: saveToUse.bagId,
-          toolId: saveToUse.toolId,
-          save: saveToUse,
+          honey: safeSave.honey,
+          totalHoneyEarned: safeSave.totalHoneyEarned,
+          unlockedSlots: safeSave.unlockedSlots,
+          bagId: safeSave.bagId,
+          toolId: safeSave.toolId,
+          save: safeSave,
           updatedAt: new Date().toISOString(),
         });
         await setDoc(doc(db, 'leaderboard', currentUser.userId), {
           userId: currentUser.userId,
           username: currentUser.username,
-          totalHoneyEarned: saveToUse.totalHoneyEarned,
-          beesCount: saveToUse.bees.length,
-          save: saveToUse,
+          totalHoneyEarned: safeSave.totalHoneyEarned,
+          beesCount: safeSave.bees.length,
+          save: safeSave,
           updatedAt: new Date().toISOString(),
         });
         setSaveSlots((prev) => ({
@@ -251,7 +376,11 @@ export function GameMenuSystem({
           [slotId]: { save: saveToUse, updatedAt: new Date().toISOString() },
         }));
       } catch (err) {
-        console.error('Error saving new slot:', err);
+        try {
+          handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.userId}/saves/${slotId}`);
+        } catch {
+          // Structured error logged in handleFirestoreError
+        }
       }
     }
     onSelectSave(slotId, saveToUse);
@@ -380,6 +509,12 @@ export function GameMenuSystem({
               <span>
                 Oyuncu: <strong className="text-[#ffe259]">{currentUser.username}</strong>
               </span>
+              {isAdminAccount(currentUser.username) && currentUser.isAdmin && (
+                <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#14100c] bg-gradient-to-b from-[#fde047] to-[#f59e0b] px-2 py-0.5 font-display text-[10px] font-extrabold text-[#2b1603] shadow-[0_2px_0_#14100c]">
+                  <Crown className="h-3 w-3" />
+                  ADMIN
+                </span>
+              )}
               {activeSlotId && (
                 <span className="rounded-lg border-2 border-[#14100c] bg-emerald-500 px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-[#052e16] shadow-[0_2px_0_#14100c]">
                   Aktif: {activeSlotId.toUpperCase()}

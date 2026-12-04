@@ -22,6 +22,12 @@ interface MaskIconProps extends IconProps {
   maskId: string;
 }
 
+interface BootIconProps {
+  bootId: string;
+  color?: string;
+  className?: string;
+}
+
 // ----------------------------------------------------------------------------
 // TOOL / COLLECTOR / WAND ICONS
 // ----------------------------------------------------------------------------
@@ -219,6 +225,16 @@ export const ToolVisualIcon: React.FC<ToolIconProps> = ({
         </svg>
       );
 
+    case 'peak_shovel':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <line x1="6" y1="26" x2="18" y2="14" stroke="#881337" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M16 14L22 5L29 3L27 10L18 16Z" fill="#f43f5e" stroke="#fde047" strokeWidth="1.6" />
+          <polygon points="23,7 25,9 23,11 21,9" fill="#fef08a" />
+          <path d="M24 2L25 4L27 5L25 6L24 8L23 6L21 5L23 4Z" fill="#fde047" />
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">
@@ -391,6 +407,17 @@ export const BagVisualIcon: React.FC<BagIconProps> = ({
         </svg>
       );
 
+    case 'peak_bag':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M7 12L4 9V19L7 21Z" fill="#fde047" stroke="#881337" strokeWidth="1" />
+          <path d="M25 12L28 9V19L25 21Z" fill="#fde047" stroke="#881337" strokeWidth="1" />
+          <rect x="8" y="6" width="16" height="21" rx="3.5" fill="#e11d48" stroke="#fde047" strokeWidth="1.8" />
+          <polygon points="16,10 19,16 16,22 13,16" fill="#fef08a" stroke="#881337" strokeWidth="1" />
+          <path d="M12 6V4H20V6" stroke="#fde047" strokeWidth="1.8" />
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">
@@ -469,6 +496,58 @@ export const MaskVisualIcon: React.FC<MaskIconProps> = ({
         </svg>
       );
 
+    case 'ocean_mask':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M6 10L10 6H22L26 10L24 22L16 28L8 22Z" fill="#0284c7" stroke="#082f49" strokeWidth="1.8" />
+          <path d="M10 11L16 7L22 11" stroke="#7dd3fc" strokeWidth="1.6" strokeLinecap="round" />
+          <polygon points="10,14 14.5,15.5 11.5,17.5" fill="#bae6fd" />
+          <polygon points="22,14 17.5,15.5 20.5,17.5" fill="#bae6fd" />
+          <path d="M12 21Q16 24 20 21" stroke="#38bdf8" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'demon_mask':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M5 4C7 8 8 10 9 12L7 21L16 28L25 21L23 12C24 10 25 8 27 4C24 6 22 8 19 9H13C10 8 8 6 5 4Z" fill="#991b1b" stroke="#facc15" strokeWidth="1.6" />
+          <polygon points="10,13 14.5,15.5 11,17.5" fill="#fef08a" />
+          <polygon points="22,13 17.5,15.5 21,17.5" fill="#fef08a" />
+          <path d="M13 21L16 24L19 21" stroke="#fca5a5" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'ginger_mask':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M7 7L11 5L16 8L21 5L25 7L24 21L16 27L8 21Z" fill="#15803d" stroke="#fde047" strokeWidth="1.6" />
+          <circle cx="12" cy="14.5" r="2.2" fill="#bef264" />
+          <circle cx="20" cy="14.5" r="2.2" fill="#bef264" />
+          <path d="M13 20H19" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'obsidian_mask':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M5 7L10 10L16 5L22 10L27 7L24 22L16 28L8 22Z" fill="#09090b" stroke="#a855f7" strokeWidth="1.8" />
+          <polygon points="10,14 14.5,15 11.5,17" fill="#d8b4fe" />
+          <polygon points="22,14 17.5,15 20.5,17" fill="#d8b4fe" />
+          <polygon points="16,10 18,13 16,16 14,13" fill="#9333ea" />
+        </svg>
+      );
+
+    case 'cloud_mask':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M10 8L13 5L16 3L19 5L22 8H10Z" fill="#38bdf8" stroke="#0284c7" strokeWidth="1" />
+          <path d="M7 11C7 9 9 8 11 8H21C23 8 25 9 25 11L24 21L16 27L8 21Z" fill="#f8fafc" stroke="#38bdf8" strokeWidth="1.8" />
+          <circle cx="12.5" cy="15" r="2" fill="#0ea5e9" />
+          <circle cx="19.5" cy="15" r="2" fill="#0ea5e9" />
+          <path d="M13 20.5Q16 22.5 19 20.5" stroke="#38bdf8" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">
@@ -477,3 +556,115 @@ export const MaskVisualIcon: React.FC<MaskIconProps> = ({
       );
   }
 };
+
+// ----------------------------------------------------------------------------
+// BOOTS ICONS
+// ----------------------------------------------------------------------------
+export const BootVisualIcon: React.FC<BootIconProps> = ({
+  bootId,
+  color = '#78350f',
+  className = 'h-7 w-7',
+}) => {
+  switch (bootId) {
+    case 'old_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 7H17V17L24 19C26 19.6 27 21 27 23V25H7V7Z" fill="#78350f" stroke="#292524" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#44403c" stroke="#1c1917" strokeWidth="1.2" />
+          <path d="M11 11L15 15M15 11L11 15" stroke="#d6d3d1" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'beekeeper_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#d97706" stroke="#451a03" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#fef08a" stroke="#78350f" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#78350f" stroke="#451a03" strokeWidth="1.2" />
+          <line x1="15" y1="12" x2="18" y2="12" stroke="#fef3c7" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="15" y1="15" x2="18" y2="15" stroke="#fef3c7" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'pollen_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#eab308" stroke="#713f12" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#fef9c3" stroke="#854d0e" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#854d0e" />
+          <circle cx="13" cy="15" r="2.6" fill="#fef08a" stroke="#a16207" strokeWidth="0.9" />
+          <circle cx="21" cy="21" r="1.4" fill="#fef08a" />
+        </svg>
+      );
+
+    case 'red_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#dc2626" stroke="#450a0a" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#fca5a5" stroke="#7f1d1d" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#7f1d1d" />
+          <path d="M12 19C11 15 13 13 15 12C14.5 14.5 16 15.5 16 18C14.5 19.5 13 19.5 12 19Z" fill="#fef08a" />
+        </svg>
+      );
+
+    case 'blue_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#2563eb" stroke="#172554" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#7dd3fc" stroke="#1e3a8a" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#1e3a8a" />
+          <path d="M10 17Q13 14 16 17T22 19" stroke="#bae6fd" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'green_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#16a34a" stroke="#052e16" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#86efac" stroke="#14532d" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#14532d" />
+          <path d="M10 17C12 13 16 12 17 15C15 17 12 18 10 17Z" fill="#bbf7d0" />
+        </svg>
+      );
+
+    case 'white_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#f8fafc" stroke="#64748b" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#e2e8f0" stroke="#64748b" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#94a3b8" />
+          <polygon points="13,12 14,14 16,14.5 14,15 13,17 12,15 10,14.5 12,14" fill="#facc15" />
+        </svg>
+      );
+
+    case 'black_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#18181b" stroke="#9333ea" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#581c87" stroke="#c084fc" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#3b0764" />
+          <polygon points="13,14 15.5,16.5 13,19 10.5,16.5" fill="#d8b4fe" />
+        </svg>
+      );
+
+    case 'shiny_boots':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#fde047" stroke="#b45309" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#ffffff" stroke="#d97706" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#ca8a04" />
+          <polygon points="13,12 14.2,14.5 17,15.5 14.2,16.5 13,19 11.8,16.5 9,15.5 11.8,14.5" fill="#ffffff" stroke="#b45309" strokeWidth="0.6" />
+          <polygon points="23,9 24,11 26,12 24,13 23,15 22,13 20,12 22,11" fill="#fef08a" />
+        </svg>
+      );
+
+    default:
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill={color} stroke="#14100c" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#18181b" />
+        </svg>
+      );
+  }
+};
+

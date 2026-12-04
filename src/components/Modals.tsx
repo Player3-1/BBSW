@@ -7,7 +7,6 @@ import {
   Copy,
   Lock,
   MessageSquare,
-  Pickaxe,
   Shield,
   ShoppingBag,
   Sparkles,
@@ -15,13 +14,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ToolVisualIcon, BagVisualIcon, MaskVisualIcon } from './ItemIcons';
+import { ToolVisualIcon, BagVisualIcon, MaskVisualIcon, BootVisualIcon } from './ItemIcons';
 import {
   AutoJellySettings,
   BADGES,
   BAG_CATALOG,
   BEE_CATALOG,
   BeeRarity,
+  BerryInventoryKey,
   BLACK_BEAR_STORY_QUEST_COUNT,
   BOOTS_CATALOG,
   BootMaterialKey,
@@ -36,6 +36,7 @@ import {
   getEffectiveBagCapacity,
   getEggPrice,
   getHiveUpgradePrice,
+  getMaxHiveUpgradeAffordable,
   getJellyPrice,
   getSingleTreatPrice,
   getQuestAt,
@@ -100,6 +101,7 @@ interface ModalsProps {
       | 'silverEgg'
       | 'goldEgg'
       | 'diamondEgg'
+      | 'superEgg'
       | 'royalJelly'
       | 'royalJelly5'
       | 'royalJelly10'
@@ -117,12 +119,14 @@ interface ModalsProps {
   onAcceptQuest: () => void;
   onClaimQuest: () => void;
   onUpgradeHive: () => void;
+  onUpgradeHiveMax?: () => void;
   onAcceptHighlandQuest: () => void;
   onClaimHighlandQuest: () => void;
   onChooseColorBee: (colorId: HiveColorId) => void;
   onClaimColorBeeQuest: () => void;
   onUpdateAutoJelly: (next: AutoJellySettings) => void;
   onToggleAutoConverter: () => void;
+  onConvertBerries: (fromKey: BerryInventoryKey, toKey: BerryInventoryKey, amount: number) => void;
 }
 
 function getRarityStyle(rarity: BeeRarity): { badge: string; hexRing: string; label: string } {
@@ -157,6 +161,12 @@ function getRarityStyle(rarity: BeeRarity): { badge: string; hexRing: string; la
         hexRing: 'bg-gradient-to-b from-amber-300 via-orange-400 to-purple-500',
         label: 'Mythic',
       };
+    case 'Super':
+      return {
+        badge: 'border-rose-400 bg-gradient-to-r from-rose-900/90 via-amber-900/80 to-fuchsia-900/90 text-rose-100',
+        hexRing: 'bg-gradient-to-b from-rose-400 via-amber-300 to-fuchsia-500',
+        label: 'Super',
+      };
   }
 }
 
@@ -165,6 +175,7 @@ type BssItemIconId =
   | 'silverEgg'
   | 'goldEgg'
   | 'diamondEgg'
+  | 'superEgg'
   | 'royalJelly'
   | 'treat'
   | 'starTreat'
@@ -183,7 +194,13 @@ type BssItemIconId =
   | 'instantConverter';
 
 const BssItemArt: React.FC<{ id: BssItemIconId }> = ({ id }) => {
-  if (id === 'basicEgg' || id === 'silverEgg' || id === 'goldEgg' || id === 'diamondEgg') {
+  if (
+    id === 'basicEgg' ||
+    id === 'silverEgg' ||
+    id === 'goldEgg' ||
+    id === 'diamondEgg' ||
+    id === 'superEgg'
+  ) {
     const colors =
       id === 'basicEgg'
         ? { main: '#fef3c7', shade: '#f59e0b', spot: '#d97706' }
@@ -191,13 +208,15 @@ const BssItemArt: React.FC<{ id: BssItemIconId }> = ({ id }) => {
           ? { main: '#f1f5f9', shade: '#94a3b8', spot: '#cbd5e1' }
           : id === 'goldEgg'
             ? { main: '#fef08a', shade: '#eab308', spot: '#ca8a04' }
-            : { main: '#bae6fd', shade: '#0284c7', spot: '#38bdf8' };
+            : id === 'diamondEgg'
+              ? { main: '#bae6fd', shade: '#0284c7', spot: '#38bdf8' }
+              : { main: '#fda4af', shade: '#e11d48', spot: '#fde047' };
     return (
       <svg viewBox="0 0 48 48" className="h-9 w-9" aria-hidden="true">
         <ellipse cx="24" cy="26" rx="13" ry="17" fill={colors.main} stroke="#14100c" strokeWidth="2.5" />
         <path d="M24 9c7 0 12 8 12 17 0 9-5 16-12 16" fill={colors.shade} opacity="0.45" />
-        <circle cx="19" cy="21" r="2.5" fill={colors.spot} opacity="0.65" />
-        <circle cx="28" cy="29" r="3" fill={colors.spot} opacity="0.55" />
+        <circle cx="19" cy="21" r="2.5" fill={colors.spot} opacity="0.75" />
+        <circle cx="28" cy="29" r="3" fill={colors.spot} opacity="0.65" />
         <ellipse cx="19" cy="17" rx="2.5" ry="4" transform="rotate(-20 19 17)" fill="#ffffff" opacity="0.7" />
       </svg>
     );
@@ -446,12 +465,14 @@ export const Modals: React.FC<ModalsProps> = ({
   onAcceptQuest,
   onClaimQuest,
   onUpgradeHive,
+  onUpgradeHiveMax,
   onAcceptHighlandQuest,
   onClaimHighlandQuest,
   onChooseColorBee,
   onClaimColorBeeQuest,
   onUpdateAutoJelly,
   onToggleAutoConverter,
+  onConvertBerries,
 }) => {
   const shopTab: ShopTabId = initialShopTab;
   const [dialogueStep, setDialogueStep] = useState(0);
@@ -459,6 +480,9 @@ export const Modals: React.FC<ModalsProps> = ({
   const [customJellyQty, setCustomJellyQty] = useState<string>('50');
   const [customTreatQty, setCustomTreatQty] = useState<string>('5000');
   const [customConverterQty, setCustomConverterQty] = useState<string>('1');
+  const [berryFromKey, setBerryFromKey] = useState<BerryInventoryKey>('redberries');
+  const [berryToKey, setBerryToKey] = useState<BerryInventoryKey>('blueberries');
+  const [berryQty, setBerryQty] = useState<string>('100');
   const [potionQtys, setPotionQtys] = useState<Record<string, string>>({});
   const [beeListView, setBeeListView] = useState<'swarm' | 'catalog'>('swarm');
   const [hiveCodeCopied, setHiveCodeCopied] = useState(false);
@@ -527,7 +551,6 @@ export const Modals: React.FC<ModalsProps> = ({
     });
 
   const basicEggPrice = getEggPrice(save.eggsBoughtCount);
-  const jellyPrice = getJellyPrice(save.jelliesBoughtCount);
   const slotPrice = getSlotPrice(save.unlockedSlots);
   const bonuses = computeGlobalBonuses(save);
 
@@ -571,28 +594,35 @@ export const Modals: React.FC<ModalsProps> = ({
       dragItem: 'silverEgg',
       name: 'Gümüş Yumurta',
       count: save.inventory.silverEggs,
-      desc: 'Boş veya arılı peteğe sürükle: Garantili Rare+ arı çıkarır (arı varsa yerine geçer).',
+      desc: 'Boş veya arılı peteğe sürükle: %90 Epic · %10 Legendary arı çıkarır.',
     },
     {
       id: 'goldEgg',
       dragItem: 'goldEgg',
       name: 'Altın Yumurta',
       count: save.inventory.goldEggs,
-      desc: 'Boş veya arılı peteğe sürükle: Yüksek Epic/Leg/Mythic şansı (arı varsa yerine geçer).',
+      desc: 'Boş veya arılı peteğe sürükle: %99.6 Legendary · %0.4 Mythic arı çıkarır.',
     },
     {
       id: 'diamondEgg',
       dragItem: 'diamondEgg',
       name: 'Elmas Yumurta',
       count: save.inventory.diamondEggs,
-      desc: 'Boş veya arılı peteğe sürükle: En yüksek Leg/Mythic şansı (arı varsa yerine geçer).',
+      desc: 'Boş veya arılı peteğe sürükle: %50 Legendary · %50 Mythic arı çıkarır.',
+    },
+    {
+      id: 'superEgg',
+      dragItem: 'superEgg',
+      name: 'Super Yumurta',
+      count: save.inventory.superEggs ?? 0,
+      desc: 'Boş veya arılı peteğe sürükle: %100 Super arı çıkarır (TV Bee maks 1)!',
     },
     {
       id: 'royalJelly',
       dragItem: 'royalJelly',
       name: 'Kraliyet Jölesi',
       count: save.inventory.royalJellies,
-      desc: 'Kovandaki bir arının üstüne sürükleyip türünü değiştir (%88 Rare · %9.45 Epic · %2.5 Leg · %0.05 Mythic · %1 ★).',
+      desc: 'Kovandaki bir arının üstüne sürükleyip türünü değiştir (%88 Rare · %9.45 Epic · %2.5 Leg · %0.048 Mythic · %0.002 Super · %1 ★).',
     },
     {
       id: 'treat',
@@ -1236,6 +1266,11 @@ export const Modals: React.FC<ModalsProps> = ({
                         ★ +{currentQuest.rewardStarTreat} Star Treat + {colorRewardDesc[chosenColor]}
                       </span>
                     )}
+                    {currentQuest.rewardSuperEgg && (
+                      <span className="rounded border border-rose-400/80 bg-rose-950/60 px-2 py-0.5 text-rose-200">
+                        🥚 +{currentQuest.rewardSuperEgg} Super Egg
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -1406,32 +1441,51 @@ export const Modals: React.FC<ModalsProps> = ({
                   const maxed = hiveLvl >= MAX_HIVE_UPGRADE_LEVEL;
                   const upgradeCost = maxed ? 0 : getHiveUpgradePrice(hiveLvl);
                   const canAfford = !maxed && save.honey >= upgradeCost;
+                  const affordable = getMaxHiveUpgradeAffordable(hiveLvl, save.honey, MAX_HIVE_UPGRADE_LEVEL);
                   return (
                     <div className="rounded-lg border border-[#3b2e22] bg-[#241c15] p-2 space-y-1.5">
                       <div className="flex items-center justify-between text-[10px]">
                         <span className="font-extrabold text-amber-200">
-                          Kovan Seviyesi: <span className="text-[#ffe259]">Sv.{hiveLvl}/{MAX_HIVE_UPGRADE_LEVEL}</span>
+                          Kovan Seviyesi: <span className="text-[#ffe259]">Sv.{hiveLvl}/{MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')}</span>
                         </span>
                         <span className="font-extrabold text-emerald-300">
-                          +%{hiveLvl * 10} Dönüşüm
+                          +%{(hiveLvl * 25).toLocaleString('tr-TR')} Dönüşüm
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        disabled={maxed || !canAfford}
-                        onClick={onUpgradeHive}
-                        className={`w-full rounded-md border-2 border-b-4 px-2.5 py-1.5 text-[11px] font-extrabold transition ${
-                          maxed
-                            ? 'border-[#3b2e22] bg-[#19140f] text-amber-200/45 cursor-not-allowed'
-                            : canAfford
-                              ? 'border-[#15803d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-[#052e16] hover:brightness-105 active:translate-y-0.5 active:border-b-2'
-                              : 'border-[#14100c] bg-[#19140f] text-amber-200/45 cursor-not-allowed'
-                        }`}
-                      >
-                        {maxed
-                          ? `Kovan Max Seviyede (Sv.${MAX_HIVE_UPGRADE_LEVEL} · +%${MAX_HIVE_UPGRADE_LEVEL * 10})`
-                          : `⬆ Kovanı Yükselt (+%10) · ${upgradeCost.toLocaleString('tr-TR')} Bal`}
-                      </button>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={maxed || !canAfford}
+                          onClick={onUpgradeHive}
+                          className={`rounded-md border-2 border-b-4 px-2 py-1.5 text-[11px] font-extrabold transition ${
+                            maxed
+                              ? 'border-[#3b2e22] bg-[#19140f] text-amber-200/45 cursor-not-allowed'
+                              : canAfford
+                                ? 'border-[#15803d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-[#052e16] hover:brightness-105 active:translate-y-0.5 active:border-b-2'
+                                : 'border-[#14100c] bg-[#19140f] text-amber-200/45 cursor-not-allowed'
+                          }`}
+                        >
+                          {maxed
+                            ? `Max (Sv.${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')})`
+                            : `⬆ +1 Sv. (+%25) · ${upgradeCost.toLocaleString('tr-TR')} Bal`}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={maxed || affordable.count <= 0}
+                          onClick={onUpgradeHiveMax}
+                          className={`rounded-md border-2 border-b-4 px-2 py-1.5 text-[11px] font-extrabold transition ${
+                            maxed || affordable.count <= 0
+                              ? 'border-[#3b2e22] bg-[#19140f] text-amber-200/45 cursor-not-allowed'
+                              : 'border-[#b45309] bg-gradient-to-b from-[#f59e0b] to-[#b45309] text-white hover:brightness-105 active:translate-y-0.5 active:border-b-2'
+                          }`}
+                        >
+                          {maxed
+                            ? 'Max Seviye'
+                            : affordable.count > 0
+                              ? `⚡ Hepsini Al (+${affordable.count.toLocaleString('tr-TR')} Sv.)`
+                              : 'Yetersiz Bal'}
+                        </button>
+                      </div>
                     </div>
                   );
                 })()}
@@ -1467,7 +1521,7 @@ export const Modals: React.FC<ModalsProps> = ({
                     .sort((a, b) => a.slotIndex - b.slotIndex)
                     .map((bee) => {
                       const sp = BEE_CATALOG[bee.speciesId] ?? BEE_CATALOG.basic;
-                      const beeSlug = sp.name.toLowerCase().replace(/\s+/g, '_');
+                      const beeSlug = String(sp?.name ?? 'basic').toLowerCase().replace(/\s+/g, '_');
                       const meta = bee.gifted ? `star, ${bee.level}lvl` : `${bee.level}lvl`;
                       return `slot${bee.slotIndex + 1}:${beeSlug}(${meta})`;
                     })
@@ -1746,6 +1800,7 @@ export const Modals: React.FC<ModalsProps> = ({
                         Epic: 2,
                         Legendary: 3,
                         Mythic: 4,
+                        Super: 5,
                       };
                       return order[a.rarity] - order[b.rarity];
                     })
@@ -1880,10 +1935,14 @@ export const Modals: React.FC<ModalsProps> = ({
                   </div>
                   <div className="flex items-center gap-2 rounded-lg border-2 border-[#14100c] bg-[#17120e] p-1.5">
                     <div
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#3b2e22]"
-                      style={{ backgroundColor: curBoots ? curBoots.color : '#2a221a' }}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#3b2e22] p-0.5"
+                      style={{ backgroundColor: curBoots ? '#18130e' : '#2a221a', borderColor: curBoots ? curBoots.color : '#3b2e22' }}
                     >
-                      <Sparkles className="h-4 w-4 text-emerald-300" />
+                      {curBoots ? (
+                        <BootVisualIcon bootId={curBoots.id} color={curBoots.color} className="h-5 w-5" />
+                      ) : (
+                        <Sparkles className="h-4 w-4 text-emerald-300" />
+                      )}
                     </div>
                     <div className="min-w-0">
                       <div className="truncate text-[11px] font-extrabold text-white">
@@ -2078,7 +2137,7 @@ export const Modals: React.FC<ModalsProps> = ({
                 <div className="rounded-lg border-2 border-[#14100c] bg-[#17120e] p-2 text-center">
                   <div className="text-[10px] font-bold text-amber-200/75">Dönüşüm</div>
                   <div className="font-mono-num text-xs font-extrabold text-emerald-300">
-                    x{bonuses.convertRate.toFixed(2)}
+                    x{bonuses.convertRate >= 100 ? Math.round(bonuses.convertRate).toLocaleString('tr-TR') : bonuses.convertRate.toFixed(2)}
                   </div>
                 </div>
                 <div className="rounded-lg border-2 border-[#14100c] bg-[#17120e] p-2 text-center">
@@ -2214,6 +2273,11 @@ export const Modals: React.FC<ModalsProps> = ({
                       {activeQuest.rewards.diamondEggs && (
                         <span className="rounded-md border border-[#14100c]/40 bg-sky-300 px-2 py-0.5 text-slate-950">
                           +{activeQuest.rewards.diamondEggs} Elmas Yumurta
+                        </span>
+                      )}
+                      {activeQuest.rewards.superEggs && (
+                        <span className="rounded-md border border-[#14100c]/40 bg-rose-400 px-2 py-0.5 text-white">
+                          +{activeQuest.rewards.superEggs} Super Egg
                         </span>
                       )}
                       {activeQuest.rewards.royalJellies && (
@@ -2446,7 +2510,7 @@ export const Modals: React.FC<ModalsProps> = ({
                 <div className="rounded-lg border-2 border-[#14100c] bg-[#17120e] p-2.5 text-center">
                   <div className="text-[10px] font-bold text-amber-200/75">Dönüşüm Hızı</div>
                   <div className="font-mono-num text-sm font-extrabold text-emerald-300">
-                    x{bonuses.convertRate.toFixed(2)}
+                    x{bonuses.convertRate >= 100 ? Math.round(bonuses.convertRate).toLocaleString('tr-TR') : bonuses.convertRate.toFixed(2)}
                   </div>
                 </div>
                 <div className="rounded-lg border-2 border-[#14100c] bg-[#17120e] p-2.5 text-center">
@@ -2583,6 +2647,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       onClick={() =>
                         onUpdateAutoJelly({
                           ...autoJelly,
+                          untilSuper: false,
                           untilMythic: false,
                           untilLegendary: false,
                           untilEpic: false,
@@ -2615,23 +2680,30 @@ export const Modals: React.FC<ModalsProps> = ({
                 {(
                   [
                     {
+                      key: 'untilSuper' as const,
+                      label: 'Until Super',
+                      desc: 'Super (%0.002) arı gelene kadar devam eder (TV Bee maks 1).',
+                      badgeClass: 'border-rose-400 bg-rose-950/80 text-rose-200',
+                      activeClass: 'border-rose-400 bg-rose-950/50',
+                    },
+                    {
                       key: 'untilMythic' as const,
                       label: 'Until Mythic',
-                      desc: 'Mitik (%0.05) arı gelene kadar devam eder.',
+                      desc: 'Mitik (%0.048) veya Super gelene kadar devam eder.',
                       badgeClass: 'border-amber-300 bg-amber-900/60 text-amber-200',
                       activeClass: 'border-amber-400 bg-amber-950/50',
                     },
                     {
                       key: 'untilLegendary' as const,
                       label: 'Until Legendary',
-                      desc: 'Legendary veya Mythic gelene kadar devam eder.',
+                      desc: 'Legendary, Mythic veya Super gelene kadar devam eder.',
                       badgeClass: 'border-cyan-400/80 bg-cyan-950/70 text-cyan-200',
                       activeClass: 'border-cyan-400 bg-cyan-950/45',
                     },
                     {
                       key: 'untilEpic' as const,
                       label: 'Until Epic',
-                      desc: 'Epic, Legendary veya Mythic gelene kadar devam eder.',
+                      desc: 'Epic, Legendary, Mythic veya Super gelene kadar devam eder.',
                       badgeClass: 'border-purple-400/80 bg-purple-950/70 text-purple-200',
                       activeClass: 'border-purple-400 bg-purple-950/45',
                     },
@@ -2821,11 +2893,12 @@ export const Modals: React.FC<ModalsProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 custom-scroll">
-          {(shopTab === 'noob' || shopTab === 'pro' || shopTab === 'advanced' || shopTab === 'master' || shopTab === 'wand') && (() => {
+          {(shopTab === 'noob' || shopTab === 'pro' || shopTab === 'advanced' || shopTab === 'master' || shopTab === 'wand' || shopTab === 'peak') && (() => {
             const tierInfo = SHOP_TIERS.find((t) => t.id === shopTab)!;
             const tierLocked = save.bees.length < tierInfo.requiredBees;
             const tierTools = TOOL_CATALOG.filter((t) => t.shopTier === shopTab);
             const tierBags = BAG_CATALOG.filter((b) => b.shopTier === shopTab);
+            const tierMasks = shopTab === 'peak' ? MASK_CATALOG.filter((m) => m.shopTab === 'peak') : [];
             return (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#14100c] bg-[#17120e] px-4 py-2.5">
@@ -2846,9 +2919,12 @@ export const Modals: React.FC<ModalsProps> = ({
                         : `${tierInfo.requiredBees} Arı Bölgesi Açık`}
                     </span>
                   )}
-                  {tierInfo.id === 'wand' && (
+                  {(tierInfo.id === 'wand' || tierInfo.id === 'peak') && (
                     <div className="w-full mt-2 flex flex-wrap gap-3 font-mono-num text-[11px] font-extrabold pt-2 border-t border-[#2e261d]">
                       <span className="text-amber-300">Treat: {save.inventory.treats.toLocaleString('tr-TR')}</span>
+                      {tierInfo.id === 'peak' && (
+                        <span className="text-purple-300">Royal Jelly: {save.inventory.royalJellies.toLocaleString('tr-TR')}</span>
+                      )}
                       <span className="text-rose-400">Redberry: {save.inventory.redberries}</span>
                       <span className="text-sky-400">Blueberry: {save.inventory.blueberries}</span>
                       <span className="text-emerald-400">Greenberry: {save.inventory.greenberries}</span>
@@ -2954,6 +3030,7 @@ export const Modals: React.FC<ModalsProps> = ({
                                       {matEntries.map(([k, req]) => {
                                         const matNames: Record<BootMaterialKey, string> = {
                                           treats: 'Treat',
+                                          royalJellies: 'Royal Jelly',
                                           redberries: 'Redberry',
                                           blueberries: 'Blueberry',
                                           blackberries: 'Blackberry',
@@ -3064,6 +3141,7 @@ export const Modals: React.FC<ModalsProps> = ({
                                       {matEntries.map(([k, req]) => {
                                         const matNames: Record<BootMaterialKey, string> = {
                                           treats: 'Treat',
+                                          royalJellies: 'Royal Jelly',
                                           redberries: 'Redberry',
                                           blueberries: 'Blueberry',
                                           blackberries: 'Blackberry',
@@ -3119,6 +3197,139 @@ export const Modals: React.FC<ModalsProps> = ({
                         })}
                       </div>
                     </section>
+
+                    {tierMasks.length > 0 && (
+                      <section className="space-y-2.5">
+                        <h3 className="font-display text-xs font-extrabold uppercase tracking-wide text-rose-300">
+                          Peak Zirve Maskeleri (Masks)
+                        </h3>
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                          {tierMasks.map((mask) => {
+                            const owned = save.ownedMasks.includes(mask.id);
+                            const equipped = save.maskId === mask.id;
+                            const hasHoney = save.honey >= mask.priceHoney;
+                            const berryEntries = Object.entries(mask.berries) as Array<
+                              [keyof typeof mask.berries, number]
+                            >;
+                            const hasBerries = berryEntries.every(
+                              ([k, req]) => (save.inventory[k] ?? 0) >= (req ?? 0),
+                            );
+                            const reqTreats = mask.treats ?? 0;
+                            const hasTreats = save.inventory.treats >= reqTreats;
+                            const reqJellies = mask.royalJellies ?? 0;
+                            const hasJellies = save.inventory.royalJellies >= reqJellies;
+                            const canBuy = hasHoney && hasBerries && hasTreats && hasJellies;
+                            const berryLabelNames: Record<BerryInventoryKey, string> = {
+                              redberries: 'Redberry',
+                              blueberries: 'Blueberry',
+                              blackberries: 'Blackberry',
+                              whiteberries: 'Whiteberry',
+                              greenberries: 'Greenberry',
+                            };
+                            return (
+                              <div
+                                key={mask.id}
+                                className="bss-card-wood flex flex-col justify-between p-4"
+                              >
+                                <div>
+                                  <div className="flex items-center gap-3">
+                                    <div
+                                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-2 p-1"
+                                      style={{
+                                        backgroundColor: '#18130e',
+                                        borderColor: mask.accentColor,
+                                      }}
+                                    >
+                                      <MaskVisualIcon
+                                        maskId={mask.id}
+                                        primaryColor={mask.primaryColor}
+                                        accentColor={mask.accentColor}
+                                        className="h-9 w-9"
+                                      />
+                                    </div>
+                                    <div>
+                                      <h4 className="font-display text-base font-extrabold text-white">
+                                        {mask.name}
+                                      </h4>
+                                      <p className="text-[11px] font-semibold leading-snug text-amber-100/90">
+                                        {mask.description}
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <div className="mt-3 flex flex-wrap gap-1.5 font-mono-num text-[10.5px] font-extrabold">
+                                    <span
+                                      className={`rounded-md border px-2 py-0.5 ${
+                                        hasHoney
+                                          ? 'border-amber-500/50 bg-[#17120e] text-[#ffe259]'
+                                          : 'border-rose-700/60 bg-[#17120e] text-rose-300'
+                                      }`}
+                                    >
+                                      {mask.priceHoney.toLocaleString('tr-TR')} Bal
+                                    </span>
+                                    {berryEntries.map(([k, req]) => {
+                                      const cur = save.inventory[k] ?? 0;
+                                      const ok = cur >= req;
+                                      return (
+                                        <span
+                                          key={k}
+                                          className={`rounded-md border px-2 py-0.5 ${
+                                            ok
+                                              ? 'border-emerald-600/60 bg-[#17120e] text-emerald-300'
+                                              : 'border-rose-700/60 bg-[#17120e] text-rose-300'
+                                          }`}
+                                        >
+                                          {cur.toLocaleString('tr-TR')}/{req.toLocaleString('tr-TR')}{' '}
+                                          {berryLabelNames[k]}
+                                        </span>
+                                      );
+                                    })}
+                                    {reqTreats > 0 && (
+                                      <span
+                                        className={`rounded-md border px-2 py-0.5 ${
+                                          hasTreats
+                                            ? 'border-orange-500/60 bg-[#17120e] text-orange-300'
+                                            : 'border-rose-700/60 bg-[#17120e] text-rose-300'
+                                        }`}
+                                      >
+                                        {save.inventory.treats.toLocaleString('tr-TR')}/
+                                        {reqTreats.toLocaleString('tr-TR')} Treat
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="mt-3.5">
+                                  {equipped ? (
+                                    <div className="flex items-center justify-center gap-1.5 rounded-lg border-2 border-emerald-700 bg-emerald-950/80 py-2 text-xs font-extrabold text-emerald-300">
+                                      <Check className="h-4 w-4" />
+                                      <span>Takıldı</span>
+                                    </div>
+                                  ) : owned ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onEquipMask(mask.id)}
+                                      className="w-full rounded-lg border-2 border-b-4 border-sky-900 bg-gradient-to-b from-sky-400 to-sky-600 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 active:translate-y-0.5 active:border-b-2 transition"
+                                    >
+                                      Tak
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!canBuy}
+                                      onClick={() => onBuyMask(mask.id)}
+                                      className="w-full rounded-lg border-2 border-b-4 border-[#15803d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] py-2 px-2 text-xs font-extrabold text-[#052e16] hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
+                                    >
+                                      Satın Al ({mask.priceHoney.toLocaleString('tr-TR')} Bal)
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
                   </>
                 )}
               </div>
@@ -3157,16 +3368,10 @@ export const Modals: React.FC<ModalsProps> = ({
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         <div
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-2 border-[#14100c]"
-                          style={{ backgroundColor: boot.color }}
+                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-2 bg-[#18130e] p-1.5 shadow-inner"
+                          style={{ borderColor: boot.color }}
                         >
-                          <Sparkles
-                            className={`h-6 w-6 drop-shadow ${
-                              boot.id === 'white_boots' || boot.id === 'shiny_boots'
-                                ? 'text-slate-900'
-                                : 'text-white'
-                            }`}
-                          />
+                          <BootVisualIcon bootId={boot.id} color={boot.color} className="h-9 w-9 drop-shadow" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
@@ -3257,7 +3462,7 @@ export const Modals: React.FC<ModalsProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                {MASK_CATALOG.map((mask) => {
+                {MASK_CATALOG.filter((m) => m.shopTab !== 'peak').map((mask) => {
                   const owned = save.ownedMasks.includes(mask.id);
                   const equipped = save.maskId === mask.id;
                   const hasHoney = save.honey >= mask.priceHoney;
@@ -3713,7 +3918,8 @@ export const Modals: React.FC<ModalsProps> = ({
                       Oranlar: <strong className="text-sky-300">%88 Rare</strong> ·{' '}
                       <strong className="text-purple-300">%9.45 Epic</strong> ·{' '}
                       <strong className="text-cyan-300">%2.5 Legendary</strong> ·{' '}
-                      <strong className="text-amber-300">%0.05 Mythic</strong> ·{' '}
+                      <strong className="text-amber-300">%0.048 Mythic</strong> ·{' '}
+                      <strong className="text-rose-300">%0.002 Super</strong> ·{' '}
                       <strong className="text-yellow-300">%1 Yıldızlı (★)</strong>
                     </p>
                   </div>
@@ -3969,7 +4175,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       </div>
                       <div>
                         <h3 className="font-display text-base font-extrabold text-slate-200">Gümüş Yumurta</h3>
-                        <p className="mt-0.5 text-xs text-amber-100/80">Garantili Nadir, Epik, Efsanevi veya Mitik arı verir.</p>
+                        <p className="mt-0.5 text-xs text-amber-100/80">%90 Epic · %10 Legendary arı verir.</p>
                       </div>
                     </div>
                     <button
@@ -3989,7 +4195,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       </div>
                       <div>
                         <h3 className="font-display text-base font-extrabold text-yellow-300">Altın Yumurta</h3>
-                        <p className="mt-0.5 text-xs text-amber-100/80">Yüksek Epik, Efsanevi ve Mitik arı şansı!</p>
+                        <p className="mt-0.5 text-xs text-amber-100/80">%99.6 Legendary · %0.4 Mythic arı şansı!</p>
                       </div>
                     </div>
                     <button
@@ -4009,20 +4215,40 @@ export const Modals: React.FC<ModalsProps> = ({
                       </div>
                       <div>
                         <h3 className="font-display text-base font-extrabold text-sky-300">Elmas Yumurta</h3>
-                        <p className="mt-0.5 text-xs text-amber-100/80">Yüksek Efsanevi ve Mitik arı şansı!</p>
+                        <p className="mt-0.5 text-xs text-amber-100/80">%50 Legendary · %50 Mythic arı verir!</p>
                       </div>
                     </div>
                     <button
                       type="button"
-                      disabled={save.inventory.tickets < 250}
+                      disabled={save.inventory.tickets < 200}
                       onClick={() => onBuyItem('diamondEgg', 'tickets')}
                       className="mt-4 w-full rounded-lg border-2 border-b-4 border-sky-800 bg-gradient-to-b from-sky-300 to-sky-500 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
                     >
-                      250 Bilet ile Al
+                      200 Bilet ile Al
                     </button>
                   </div>
 
-                  <div className="flex flex-col justify-between rounded-xl border-2 border-[#14100c] bg-[#2c241c] p-4 shadow">
+                  <div className="flex flex-col justify-between rounded-xl border-2 border-rose-500/80 bg-[#2c241c] p-4 shadow">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-2 border-rose-400 bg-[#19140f]">
+                        <BssItemArt id="superEgg" />
+                      </div>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-rose-300">Super Yumurta</h3>
+                        <p className="mt-0.5 text-xs text-amber-100/80">%100 garantili Super arı (TV / Demon / Flower Bee) çıkarır!</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={save.inventory.tickets < 400}
+                      onClick={() => onBuyItem('superEgg', 'tickets')}
+                      className="mt-4 w-full rounded-lg border-2 border-b-4 border-rose-900 bg-gradient-to-b from-rose-400 to-rose-600 py-2 text-xs font-extrabold text-white hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
+                    >
+                      400 Bilet ile Al
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col justify-between rounded-xl border-2 border-[#14100c] bg-[#2c241c] p-4 shadow sm:col-span-2">
                     <div className="flex items-center gap-3">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-2 border-[#14100c] bg-[#19140f]">
                         <BssItemArt id="starTreat" />
@@ -4259,6 +4485,208 @@ export const Modals: React.FC<ModalsProps> = ({
               </div>
             );
           })()}
+
+          {shopTab === 'berry_machine' && (() => {
+            const locked = save.bees.length < 30;
+            const berryTypes: Array<{
+              key: BerryInventoryKey;
+              icon: BssItemIconId;
+              label: string;
+              textClass: string;
+            }> = [
+              { key: 'redberries', icon: 'redberry', label: 'Redberry', textClass: 'text-rose-300' },
+              { key: 'blueberries', icon: 'blueberry', label: 'Blueberry', textClass: 'text-sky-300' },
+              { key: 'blackberries', icon: 'blackberry', label: 'Blackberry', textClass: 'text-purple-300' },
+              { key: 'whiteberries', icon: 'whiteberry', label: 'Whiteberry', textClass: 'text-slate-100' },
+              { key: 'greenberries', icon: 'greenberry', label: 'Greenberry', textClass: 'text-emerald-300' },
+            ];
+            const safeAmt = Math.max(1, Math.min(1000, Math.floor(Number(berryQty) || 1)));
+            const ownedFrom = save.inventory[berryFromKey] ?? 0;
+            const hasTickets = (save.inventory.tickets ?? 0) >= 5;
+            const hasBerries = ownedFrom >= safeAmt;
+            const validPair = berryFromKey !== berryToKey;
+            const canConvert = !locked && validPair && hasTickets && hasBerries;
+            const maxConvert = Math.max(1, Math.min(1000, ownedFrom));
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#14100c] bg-[#17120e] px-4 py-3">
+                  <div>
+                    <div className="font-display text-sm font-extrabold text-emerald-300">
+                      Berry Machine (30 Arı Bölgesi)
+                    </div>
+                    <div className="text-xs text-amber-100/80">
+                      Bir meyve türünü diğer herhangi bir meyve türüne 1:1 dönüştür! Maks 1.000 meyve/işlem · Ücret:{' '}
+                      <strong className="text-yellow-300">5 Bilet</strong>
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold ${
+                      locked
+                        ? 'border-rose-700 bg-rose-950/70 text-rose-300'
+                        : 'border-emerald-700 bg-emerald-950/70 text-emerald-300'
+                    }`}
+                  >
+                    {locked ? `30 Arı Gerekli (${save.bees.length}/30)` : '30 Arı Bölgesi Açık'}
+                  </span>
+                </div>
+
+                {locked ? (
+                  <div className="rounded-xl border-[3px] border-rose-900 bg-[#18130e] p-6 text-center space-y-2">
+                    <Lock className="mx-auto h-8 w-8 text-rose-400" />
+                    <h3 className="font-display text-base font-extrabold text-white">
+                      Berry Machine Kilitli
+                    </h3>
+                    <p className="mx-auto max-w-md text-xs leading-relaxed text-amber-100/80">
+                      Bu makine <strong>30 Arı Bölgesi</strong> içerisindedir. Kovanına en az{' '}
+                      <strong>30 arı</strong> ekleyip kuzey zirvesine ulaştığında meyve dönüştürebilirsin.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border-2 border-emerald-500/70 bg-[#2c241c] p-4 shadow space-y-4">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                      {berryTypes.map((bt) => (
+                        <div
+                          key={bt.key}
+                          className="flex items-center gap-2 rounded-lg border border-[#14100c] bg-[#17120e] px-2.5 py-1.5"
+                        >
+                          <div className="scale-75 -mx-1">
+                            <BssItemArt id={bt.icon} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className={`truncate text-[10px] font-extrabold ${bt.textClass}`}>
+                              {bt.label}
+                            </div>
+                            <div className="font-mono-num text-xs font-extrabold text-white">
+                              {(save.inventory[bt.key] ?? 0).toLocaleString('tr-TR')}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="rounded-lg border border-[#14100c] bg-[#17120e] p-3 space-y-2">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wide text-amber-300">
+                          Kaynak Meyve (Verilecek)
+                        </div>
+                        <div className="grid grid-cols-1 gap-1.5">
+                          {berryTypes.map((bt) => {
+                            const selected = berryFromKey === bt.key;
+                            return (
+                              <button
+                                key={bt.key}
+                                type="button"
+                                onClick={() => {
+                                  setBerryFromKey(bt.key);
+                                  if (bt.key === berryToKey) {
+                                    const alt = berryTypes.find((x) => x.key !== bt.key);
+                                    if (alt) setBerryToKey(alt.key);
+                                  }
+                                }}
+                                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                                  selected
+                                    ? 'border-amber-400 bg-amber-950/50 text-white'
+                                    : 'border-[#2e261d] bg-[#241c15] text-amber-100/80 hover:brightness-110'
+                                }`}
+                              >
+                                <span className={bt.textClass}>{bt.label}</span>
+                                <span className="font-mono-num text-[11px] text-amber-200">
+                                  {(save.inventory[bt.key] ?? 0).toLocaleString('tr-TR')}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-[#14100c] bg-[#17120e] p-3 space-y-2">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-300">
+                          Hedef Meyve (Alınacak)
+                        </div>
+                        <div className="grid grid-cols-1 gap-1.5">
+                          {berryTypes.map((bt) => {
+                            const selected = berryToKey === bt.key;
+                            const sameAsSource = berryFromKey === bt.key;
+                            return (
+                              <button
+                                key={bt.key}
+                                type="button"
+                                disabled={sameAsSource}
+                                onClick={() => setBerryToKey(bt.key)}
+                                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                                  sameAsSource
+                                    ? 'border-[#1f1914] bg-[#14100c] text-slate-600 cursor-not-allowed'
+                                    : selected
+                                      ? 'border-emerald-400 bg-emerald-950/50 text-white'
+                                      : 'border-[#2e261d] bg-[#241c15] text-amber-100/80 hover:brightness-110'
+                                }`}
+                              >
+                                <span className={sameAsSource ? 'text-slate-600' : bt.textClass}>
+                                  {bt.label}
+                                </span>
+                                <span className="font-mono-num text-[11px] text-amber-200">
+                                  {(save.inventory[bt.key] ?? 0).toLocaleString('tr-TR')}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#14100c] bg-[#17120e] p-2.5">
+                      <span className="text-[11px] font-extrabold text-amber-200 px-1">Miktar (1-1.000):</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={1000}
+                        value={berryQty}
+                        onChange={(e) => setBerryQty(e.target.value)}
+                        aria-label="Dönüştürülecek meyve miktarı"
+                        className="w-24 rounded-md border-2 border-[#14100c] bg-[#2c241c] px-2.5 py-1.5 font-mono-num text-xs font-extrabold text-white focus:border-emerald-400 focus:outline-none"
+                      />
+                      {[10, 100, 500].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setBerryQty(String(preset))}
+                          className="rounded-md border border-emerald-600/50 bg-emerald-950/50 px-2 py-1.5 text-[11px] font-extrabold text-emerald-200 hover:brightness-125"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setBerryQty(String(maxConvert))}
+                        className="rounded-md border border-amber-500/60 bg-amber-950/60 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-200 hover:brightness-125"
+                      >
+                        Max ({maxConvert})
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+                      <span className={hasBerries ? 'text-emerald-300' : 'text-rose-400'}>
+                        Maliyet: {safeAmt.toLocaleString('tr-TR')}{' '}
+                        {berryTypes.find((b) => b.key === berryFromKey)?.label} +{' '}
+                        <span className={hasTickets ? 'text-yellow-300' : 'text-rose-400'}>
+                          5 🎫 (Mevcut: {save.inventory.tickets})
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canConvert}
+                        onClick={() => onConvertBerries(berryFromKey, berryToKey, safeAmt)}
+                        className="w-full sm:w-auto rounded-lg border-2 border-b-4 border-[#15803d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-5 py-2.5 text-xs font-extrabold text-[#052e16] hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
+                      >
+                        Dönüştür ({safeAmt.toLocaleString('tr-TR')}x · 5 🎫)
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>
@@ -4307,6 +4735,7 @@ export const RoyalJellyRevealModal: React.FC<RoyalJellyRevealModalProps> = ({
   const sp = BEE_CATALOG[reveal.speciesId] ?? BEE_CATALOG.basic;
   const rs = getRarityStyle(sp.rarity);
   const hasJellies = royalJellies > 0;
+  const isSuper = sp.rarity === 'Super';
   const isMythic = sp.rarity === 'Mythic';
   const isLegendary = sp.rarity === 'Legendary';
   const isAutoRolling = Boolean(reveal.isAutoRolling);
@@ -4322,11 +4751,13 @@ export const RoyalJellyRevealModal: React.FC<RoyalJellyRevealModalProps> = ({
         className={`animate-jelly-pop w-full max-w-sm overflow-hidden rounded-3xl border-[4px] border-[#14100c] bss-wood-frame text-amber-50 ${
           reveal.gifted
             ? 'ring-4 ring-yellow-300/80'
-            : isMythic
-              ? 'ring-4 ring-amber-400/75'
-              : isLegendary
-                ? 'ring-4 ring-cyan-400/70'
-                : ''
+            : isSuper
+              ? 'ring-4 ring-rose-400/85'
+              : isMythic
+                ? 'ring-4 ring-amber-400/75'
+                : isLegendary
+                  ? 'ring-4 ring-cyan-400/70'
+                  : ''
         }`}
       >
         {/* Top Ribbon */}
@@ -4397,13 +4828,15 @@ export const RoyalJellyRevealModal: React.FC<RoyalJellyRevealModalProps> = ({
                 className={`absolute inset-2 rounded-full blur-md opacity-60 ${
                   reveal.gifted
                     ? 'bg-yellow-300'
-                    : isMythic
-                      ? 'bg-amber-400'
-                      : isLegendary
-                        ? 'bg-cyan-400'
-                        : sp.rarity === 'Epic'
-                          ? 'bg-purple-500'
-                          : 'bg-sky-400'
+                    : isSuper
+                      ? 'bg-rose-500'
+                      : isMythic
+                        ? 'bg-amber-400'
+                        : isLegendary
+                          ? 'bg-cyan-400'
+                          : sp.rarity === 'Epic'
+                            ? 'bg-purple-500'
+                            : 'bg-sky-400'
                 }`}
               />
 

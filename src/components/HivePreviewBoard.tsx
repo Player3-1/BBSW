@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BAG_CATALOG,
   BEE_CATALOG,
@@ -44,6 +44,7 @@ const RARITY_STYLES: Record<string, string> = {
   Epic: 'border-purple-500/60 bg-purple-950/60 text-purple-200',
   Legendary: 'border-cyan-400/70 bg-cyan-950/70 text-cyan-200',
   Mythic: 'border-fuchsia-400/70 bg-fuchsia-950/70 text-fuchsia-200',
+  Super: 'border-rose-400/85 bg-gradient-to-r from-rose-950/90 to-amber-950/90 text-rose-200',
 };
 
 export function HivePreviewBoard({ username, save: rawSave, standNumber, compact = false }: HivePreviewBoardProps) {

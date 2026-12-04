@@ -8,6 +8,7 @@ import {
   FloatingPopup,
   getEffectiveBagCapacity,
   getHiveUpgradePrice,
+  getMaxHiveUpgradeAffordable,
   getQuestAt,
   HIGHLAND_QUEST_FIELDS,
   HIGHLAND_QUEST_TARGET,
@@ -57,7 +58,10 @@ interface GameHUDProps {
   onTouchJump: () => void;
   onZoomDelta: (delta: number) => void;
   onUpgradeHive: () => void;
+  onUpgradeHiveMax?: () => void;
   onOpenMenu: () => void;
+  canAccessAdmin?: boolean;
+  onOpenAdminPanel?: () => void;
 }
 
 function fmtNum(n: number): string {
@@ -75,6 +79,9 @@ function getBuffDurationMs(id: string): number {
   if (id === 'eye') return 15000;
   if (id === 'ice_token') return 15000;
   if (id === 'dark_token') return 12000;
+  if (id === 'hallucination') return 25000;
+  if (id === 'demon_token') return 18000;
+  if (id === 'flower_token') return 11000;
   return 10000;
 }
 
@@ -97,6 +104,9 @@ function getBuffSymbol(id: string): string {
   if (id === 'focus') return '◎';
   if (id === 'melody') return '♫';
   if (id === 'eye') return '◉';
+  if (id === 'hallucination') return '◈';
+  if (id === 'demon_token') return '🔥';
+  if (id === 'flower_token') return '✿';
   if (id === 'dwarf_boost') return '🧝';
   return '★';
 }
@@ -198,6 +208,21 @@ function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.25): { effect: stri
         effect: '+%25 Yeşil Polen · +%20 Tüm Polen',
         perStack: '15 dakikalık Forest Dwarf güçlendirmesi',
       };
+    case 'hallucination':
+      return {
+        effect: '+%50 Anında Bal · +%50 Polen · Token Süresi 2x Yavaş',
+        perStack: 'TV Bee halüsinasyon güçlendirmesi (14sn / ★25sn)',
+      };
+    case 'demon_token':
+      return {
+        effect: 'Vurulan Moblara Yanma (%5 Max Can/sn)',
+        perStack: '18 saniyelik Demon Bee yanma aurası',
+      };
+    case 'flower_token':
+      return {
+        effect: 'Çiçekten +%50 (+%75 ★) Polen · Item 2x (3x ★) Polen',
+        perStack: '11 saniyelik Flower Bee çiçek ve item güçlendirmesi',
+      };
     default:
       return {
         effect: b.label,
@@ -241,7 +266,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onTouchJump,
   onZoomDelta,
   onUpgradeHive,
+  onUpgradeHiveMax,
   onOpenMenu,
+  canAccessAdmin = false,
+  onOpenAdminPanel,
 }) => {
   const [showHelp, setShowHelp] = useState(false);
   const [showBearCard, setShowBearCard] = useState(true);
@@ -547,6 +575,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           >
             <span>❓</span>
           </button>
+
+          {canAccessAdmin && onOpenAdminPanel && (
+            <button
+              type="button"
+              onClick={onOpenAdminPanel}
+              title="Admin Paneli"
+              aria-label="Admin Paneli"
+              className="bss-gloss flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border-2 border-b-[3px] sm:border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#fde047] via-[#f59e0b] to-[#b45309] text-xs sm:text-base leading-none hover:brightness-110 active:translate-y-0.5 active:border-b-2 shrink-0"
+            >
+              <span>👑</span>
+            </button>
+          )}
 
           {/* Reset Dropdown Popover */}
           {showResetMenu && (
@@ -1121,36 +1161,73 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             const maxed = hiveLvl >= MAX_HIVE_UPGRADE_LEVEL;
             const cost = maxed ? 0 : getHiveUpgradePrice(hiveLvl);
             const canAfford = !maxed && save.honey >= cost;
+            const affordable = getMaxHiveUpgradeAffordable(hiveLvl, save.honey, MAX_HIVE_UPGRADE_LEVEL);
             return (
-              <button
-                type="button"
-                onClick={onUpgradeHive}
-                disabled={maxed || !canAfford}
-                title={
-                  maxed
-                    ? `Kovan maksimum seviyede (+%${MAX_HIVE_UPGRADE_LEVEL * 10} Dönüşüm)`
-                    : `Kovanı Yükselt (Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL}) · ${cost.toLocaleString('tr-TR')} Bal (+%10 Dönüşüm Hızı) [Kısayol: U]`
-                }
-                className={`bss-gloss flex items-center gap-2 rounded-2xl border-[3px] border-b-[6px] border-[#14100c] px-3 sm:px-3.5 py-2 font-display text-xs font-bold shadow-[0_5px_0_#14100c] transition whitespace-nowrap active:translate-y-0.5 active:border-b-[3px] ${
-                  maxed
-                    ? 'bg-[#2a1d14] text-amber-200/50 cursor-not-allowed'
-                    : canAfford
-                      ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white bss-cartoon-stroke-sm hover:brightness-110'
-                      : 'bg-[#2a1d14] text-amber-200/50 hover:bg-[#36271c]'
-                }`}
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-xl border-2 border-[#14100c] bg-white/25 text-xs shrink-0">
-                  ⬆
-                </span>
-                <div className="flex flex-col text-left leading-none">
-                  <span className="text-[11px] font-bold">
-                    {maxed ? `Kovan Max (Sv.${MAX_HIVE_UPGRADE_LEVEL})` : 'Kovanı Yükselt [U]'}
+              <>
+                <button
+                  type="button"
+                  onClick={onUpgradeHive}
+                  disabled={maxed || !canAfford}
+                  title={
+                    maxed
+                      ? `Kovan maksimum seviyede (+%${(MAX_HIVE_UPGRADE_LEVEL * 25).toLocaleString('tr-TR')} Dönüşüm)`
+                      : `Kovanı Yükselt (Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')}) · ${cost.toLocaleString('tr-TR')} Bal (+%25 Dönüşüm Hızı) [Kısayol: U]`
+                  }
+                  className={`bss-gloss flex items-center gap-2 rounded-2xl border-[3px] border-b-[6px] border-[#14100c] px-3 sm:px-3.5 py-2 font-display text-xs font-bold shadow-[0_5px_0_#14100c] transition whitespace-nowrap active:translate-y-0.5 active:border-b-[3px] ${
+                    maxed
+                      ? 'bg-[#2a1d14] text-amber-200/50 cursor-not-allowed'
+                      : canAfford
+                        ? 'bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white bss-cartoon-stroke-sm hover:brightness-110'
+                        : 'bg-[#2a1d14] text-amber-200/50 hover:bg-[#36271c]'
+                  }`}
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-xl border-2 border-[#14100c] bg-white/25 text-xs shrink-0">
+                    ⬆
                   </span>
-                  <span className="mt-0.5 text-[9.5px] font-mono-num font-extrabold opacity-95">
-                    {maxed ? `+%${MAX_HIVE_UPGRADE_LEVEL * 10} Dönüşüm` : `Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL} · ${fmtNum(cost)} Bal`}
+                  <div className="flex flex-col text-left leading-none">
+                    <span className="text-[11px] font-bold">
+                      {maxed ? `Kovan Max (Sv.${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')})` : 'Kovanı Yükselt [U]'}
+                    </span>
+                    <span className="mt-0.5 text-[9.5px] font-mono-num font-extrabold opacity-95">
+                      {maxed
+                        ? `+%${(MAX_HIVE_UPGRADE_LEVEL * 25).toLocaleString('tr-TR')} Dönüşüm`
+                        : `Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} · ${fmtNum(cost)} Bal`}
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onUpgradeHiveMax}
+                  disabled={maxed || affordable.count <= 0}
+                  title={
+                    maxed
+                      ? 'Kovan maksimum seviyede'
+                      : `Mevcut balınla alabildiğin kadar al (+${affordable.count.toLocaleString('tr-TR')} Seviye · ${affordable.totalCost.toLocaleString('tr-TR')} Bal) [Kısayol: M]`
+                  }
+                  className={`bss-gloss flex items-center gap-2 rounded-2xl border-[3px] border-b-[6px] border-[#14100c] px-3 sm:px-3.5 py-2 font-display text-xs font-bold shadow-[0_5px_0_#14100c] transition whitespace-nowrap active:translate-y-0.5 active:border-b-[3px] ${
+                    maxed || affordable.count <= 0
+                      ? 'bg-[#2a1d14] text-amber-200/50 cursor-not-allowed'
+                      : 'bg-gradient-to-b from-[#f59e0b] to-[#b45309] text-white bss-cartoon-stroke-sm hover:brightness-110'
+                  }`}
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-xl border-2 border-[#14100c] bg-white/25 text-xs shrink-0">
+                    ⚡
                   </span>
-                </div>
-              </button>
+                  <div className="flex flex-col text-left leading-none">
+                    <span className="text-[11px] font-bold">
+                      {maxed ? 'Kovan Max' : 'Hepsini Al [M]'}
+                    </span>
+                    <span className="mt-0.5 text-[9.5px] font-mono-num font-extrabold opacity-95">
+                      {maxed
+                        ? 'Max Seviye'
+                        : affordable.count > 0
+                          ? `+${affordable.count.toLocaleString('tr-TR')} Sv. (${fmtNum(affordable.totalCost)})`
+                          : 'Yetersiz Bal'}
+                    </span>
+                  </div>
+                </button>
+              </>
             );
           })()}
 

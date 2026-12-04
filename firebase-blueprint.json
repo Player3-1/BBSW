@@ -8,6 +8,8 @@
         "userId": { "type": "string", "maxLength": 128 },
         "username": { "type": "string", "maxLength": 50 },
         "password": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["player", "admin"] },
+        "isAdmin": { "type": "boolean" },
         "createdAt": { "type": "string" }
       },
       "required": ["userId", "username", "password"]
@@ -17,7 +19,9 @@
       "description": "Player profile metadata",
       "type": "object",
       "properties": {
-        "username": { "type": "string", "maxLength": 50 }
+        "username": { "type": "string", "maxLength": 50 },
+        "role": { "type": "string", "enum": ["player", "admin"] },
+        "isAdmin": { "type": "boolean" }
       },
       "required": ["username"]
     },
