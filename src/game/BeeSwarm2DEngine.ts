@@ -1,6 +1,8 @@
 import { sound } from './sound';
 import {
   ActiveBuff,
+  areAllColorBearColorsCompleted,
+  areAllColorBeeColorsCompleted,
   BAG_CATALOG,
   BagDef,
   BEE_CATALOG,
@@ -9,6 +11,7 @@ import {
   BOOTS_CATALOG,
   BootsDef,
   BugStatus,
+  COLOR_BEAR_QUEST_COUNT,
   COLOR_BEE_QUESTS,
   computeGlobalBonuses,
   DensityWeight,
@@ -16,12 +19,17 @@ import {
   FieldDef,
   FieldMobDef,
   FloatingPopup,
+  getColorBearQuest,
+  getColorBeeProgressForColor,
+  getColorBeeStepForColor,
   getEffectiveBagCapacity,
   getQuestAt,
   HIGHLAND_QUEST_FIELDS,
   HIGHLAND_QUEST_TARGET,
   HIVE_COLOR_CATALOG,
   HiveDraggableItem,
+  isColorBearQuestReady,
+  isColorBeeColorDone,
   MASK_CATALOG,
   MaskDef,
   MAX_BEE_LEVEL,
@@ -33,6 +41,10 @@ import {
   PollenColor,
   PollenCounts,
   PotionDef,
+  RAINBOW_BEE_COST_HONEY,
+  RAINBOW_TREE_ACTIVATION_HONEY,
+  RAINBOW_TREE_REQ_BEES,
+  RAINBOW_TREE_REQ_STAR_BEES,
   SaveState,
   ShopTabId,
   TokenType,
@@ -50,6 +62,8 @@ const CONVERT_PAD_POS = { x: 0, z: -0.6 };
 const BEAR_POS = { x: -10.5, z: 3.0 };
 const HIGHLAND_NPC_POS = { x: -23.5, z: -28.5 };
 const COLOR_BEE_POS = { x: -24.5, z: -119.5 };
+const COLOR_BEAR_POS = { x: -13.5, z: -142.5 };
+const RAINBOW_TREE_POS = { x: 0, z: -162.5 };
 
 const WORLD_MIN_X = -73;
 const WORLD_MAX_X = 73;
@@ -154,6 +168,9 @@ interface Token2D {
   spawnedAt: number;
   expiresAt: number;
   amount: number;
+  sourceSpeciesId?: string;
+  sourceBeeLevel?: number;
+  sourceBeeGifted?: boolean;
 }
 
 interface Bee2D {
@@ -178,6 +195,10 @@ interface Bee2D {
   demonBombCooldown: number;
   flowerTokenCooldown: number;
   flowerUltiCooldown: number;
+  rainbowTokenCooldown: number;
+  rainbowBombCooldown: number;
+  cloudCooldown: number;
+  tsunamiCooldown: number;
   tokenFlashTimer: number;
   tokenFlashColor: string;
   wingPhase: number;
@@ -244,6 +265,33 @@ interface GamaBeamEffect2D {
   duration: number;
 }
 
+interface FallingRainbowBomb2D {
+  targetX: number;
+  targetZ: number;
+  delay: number;
+  age: number;
+  duration: number;
+}
+
+interface CloudEffect2D {
+  x: number;
+  z: number;
+  radius: number;
+  expiresAt: number;
+}
+
+interface TsunamiWave2D {
+  fieldIdx: number;
+  delay: number;
+  age: number;
+  duration: number;
+  completed: boolean;
+  growthPct?: number;
+  harvestGrownPollen?: boolean;
+  sourceBeeSpecies?: string;
+  hitFlowers?: Set<number>;
+}
+
 export interface EngineCallbacks {
   onBatchPollen: (
     gains: PollenCounts,
@@ -266,7 +314,10 @@ export interface EngineCallbacks {
     playerMaxHp: number;
   }) => void;
   onPopup: (popup: FloatingPopup) => void;
-  onOpenModal: (modal: 'hive' | 'shop' | 'quests' | 'bear' | 'highland_npc' | 'color_bee', shopTab?: ShopTabId) => void;
+  onOpenModal: (
+    modal: 'hive' | 'shop' | 'quests' | 'bear' | 'highland_npc' | 'color_bee' | 'color_bear' | 'rainbow_tree',
+    shopTab?: ShopTabId,
+  ) => void;
   onUpgradeHive: () => void;
 }
 
@@ -292,6 +343,10 @@ const TOKEN_META: Record<TokenKind, { symbol: string; bg: string; fg?: string }>
   demon_bomb: { symbol: '💣', bg: '#dc2626', fg: '#fef08a' },
   flower_token: { symbol: '✿', bg: '#ec4899', fg: '#fef08a' },
   flower_ulti: { symbol: '🌺', bg: '#db2777', fg: '#fef08a' },
+  rainbow_token: { symbol: '🌈', bg: '#ec4899', fg: '#fef08a' },
+  rainbow_bomb: { symbol: '☄️', bg: '#8b5cf6', fg: '#fef08a' },
+  cloud_token: { symbol: '☁️', bg: '#38bdf8', fg: '#f8fafc' },
+  tsunami_token: { symbol: '🌊', bg: '#0284c7', fg: '#e0f2fe' },
   honey: { symbol: '⬡', bg: '#f59e0b' },
   treat: { symbol: '★', bg: '#a16207' },
   star_treat: { symbol: '★', bg: '#eab308', fg: '#ffffff' },
@@ -382,6 +437,9 @@ export class BeeSwarm2DEngine {
   private particles: Particle2D[] = [];
   private rings: RingEffect2D[] = [];
   private gamaBeams: GamaBeamEffect2D[] = [];
+  private fallingRainbowBombs: FallingRainbowBomb2D[] = [];
+  private activeClouds: CloudEffect2D[] = [];
+  private activeTsunamis: TsunamiWave2D[] = [];
   private trees: Array<{ x: number; z: number; scale: number; kind: 'pine' | 'oak' }> = [];
   private bushes: Array<{ x: number; z: number; scale: number }> = [];
   private rocks: Array<{ x: number; z: number; scale: number; rot: number }> = [];
@@ -1224,6 +1282,60 @@ export class BeeSwarm2DEngine {
         kctx.beginPath();
         kctx.arc(8, -11, 4.5, 0, Math.PI * 2);
         kctx.fill();
+      } else if (kind === 'rainbow_token') {
+        const arcColors = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+        kctx.lineWidth = 4.5;
+        arcColors.forEach((col, ci) => {
+          kctx.strokeStyle = col;
+          kctx.beginPath();
+          kctx.arc(0, 12, 26 - ci * 4.3, Math.PI, 0);
+          kctx.stroke();
+        });
+      } else if (kind === 'rainbow_bomb') {
+        const bGrad = kctx.createLinearGradient(-22, -22, 22, 22);
+        bGrad.addColorStop(0, '#f43f5e');
+        bGrad.addColorStop(0.35, '#facc15');
+        bGrad.addColorStop(0.7, '#38bdf8');
+        bGrad.addColorStop(1, '#a855f7');
+        kctx.fillStyle = bGrad;
+        kctx.strokeStyle = '#0f172a';
+        kctx.lineWidth = 3.5;
+        kctx.beginPath();
+        kctx.arc(-2, 6, 20, 0, Math.PI * 2);
+        kctx.fill();
+        kctx.stroke();
+        kctx.strokeStyle = '#fef08a';
+        kctx.lineWidth = 4;
+        kctx.beginPath();
+        kctx.moveTo(10, -10);
+        kctx.lineTo(22, -22);
+        kctx.stroke();
+        kctx.fillStyle = '#fde047';
+        drawFivePointStar(kctx, 22, -22, 8, 3.5);
+        kctx.fill();
+      } else if (kind === 'cloud_token') {
+        kctx.fillStyle = '#ffffff';
+        kctx.strokeStyle = '#0284c7';
+        kctx.lineWidth = 3;
+        kctx.beginPath();
+        kctx.arc(-13, 6, 12, 0, Math.PI * 2);
+        kctx.arc(0, -4, 15, 0, Math.PI * 2);
+        kctx.arc(14, 6, 11, 0, Math.PI * 2);
+        kctx.arc(0, 8, 12, 0, Math.PI * 2);
+        kctx.fill();
+        kctx.stroke();
+      } else if (kind === 'tsunami_token') {
+        kctx.fillStyle = '#bae6fd';
+        kctx.strokeStyle = '#0c4a6e';
+        kctx.lineWidth = 3;
+        kctx.beginPath();
+        kctx.moveTo(-26, 16);
+        kctx.quadraticCurveTo(-8, -22, 16, -12);
+        kctx.quadraticCurveTo(26, -6, 18, 8);
+        kctx.quadraticCurveTo(6, 2, 26, 16);
+        kctx.closePath();
+        kctx.fill();
+        kctx.stroke();
       } else {
         kctx.fillStyle = meta.fg ?? '#ffffff';
         kctx.font = 'bold 42px Outfit, sans-serif';
@@ -1415,6 +1527,8 @@ export class BeeSwarm2DEngine {
       [[-48, -152], [48, -152]],
       [[-13.5, -152], [-13.5, -161.5]],
       [[13.5, -152], [13.5, -161.5]],
+      [[0, -152], [0, -162.5]],
+      [[-13.5, -152], [-13.5, -142.5]],
     ];
     for (const seg of roadPaths) {
       mctx.beginPath();
@@ -1492,6 +1606,24 @@ export class BeeSwarm2DEngine {
     mctx.lineWidth = 1.1;
     mctx.beginPath();
     mctx.arc(mapX(COLOR_BEE_POS.x), mapZ(COLOR_BEE_POS.z), 3.0, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.stroke();
+
+    // 30-Bee Zone Color Bear NPC
+    mctx.fillStyle = '#f97316';
+    mctx.strokeStyle = '#67e8f9';
+    mctx.lineWidth = 1.1;
+    mctx.beginPath();
+    mctx.arc(mapX(COLOR_BEAR_POS.x), mapZ(COLOR_BEAR_POS.z), 3.0, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.stroke();
+
+    // 30-Bee Zone Rainbow Tree
+    mctx.fillStyle = '#ec4899';
+    mctx.strokeStyle = '#fde047';
+    mctx.lineWidth = 1.3;
+    mctx.beginPath();
+    mctx.arc(mapX(RAINBOW_TREE_POS.x), mapZ(RAINBOW_TREE_POS.z), 3.6, 0, Math.PI * 2);
     mctx.fill();
     mctx.stroke();
 
@@ -1789,6 +1921,10 @@ export class BeeSwarm2DEngine {
           existing.demonBombCooldown = 10 + Math.random() * 6;
           existing.flowerTokenCooldown = 11 + Math.random() * 11;
           existing.flowerUltiCooldown = 34 + Math.random() * 9;
+          existing.rainbowTokenCooldown = 35;
+          existing.rainbowBombCooldown = 20;
+          existing.cloudCooldown = 35;
+          existing.tsunamiCooldown = 25;
         } else if (this.bonuses.dinoLoveFast && existing.dinoLoveCooldown > 60) {
           existing.dinoLoveCooldown = 40 + Math.random() * 20;
         }
@@ -1816,6 +1952,10 @@ export class BeeSwarm2DEngine {
           demonBombCooldown: 5 + Math.random() * 7,
           flowerTokenCooldown: 5 + Math.random() * 8,
           flowerUltiCooldown: 12 + Math.random() * 15,
+          rainbowTokenCooldown: 10 + Math.random() * 10,
+          rainbowBombCooldown: 6 + Math.random() * 6,
+          cloudCooldown: 14 + Math.random() * 10,
+          tsunamiCooldown: 8 + Math.random() * 8,
           tokenFlashTimer: 0,
           tokenFlashColor: '#facc15',
           wingPhase: Math.random() * 10,
@@ -1851,6 +1991,8 @@ export class BeeSwarm2DEngine {
         return [15, 20];
       case 'Super':
         return [15, 25];
+      case 'Rainbow':
+        return [20, 35];
     }
   }
 
@@ -2146,11 +2288,34 @@ export class BeeSwarm2DEngine {
     return 0.15; // +5 lvl ve üzeri: -%85
   }
 
+  private isPlayerInsideCloud(): boolean {
+    const now = performance.now();
+    for (const c of this.activeClouds) {
+      if (c.expiresAt > now && Math.hypot(this.playerX - c.x, this.playerZ - c.z) <= c.radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private getInstantConvertRate(color?: PollenColor): number {
     const darkTokenBonus = this.getBuffMultiplier('dark_token') > 0 ? 0.12 : 0;
     const hallucinationBonus = this.getBuffMultiplier('hallucination') > 0 ? 0.5 : 0;
+    const rainbowBonus = this.getBuffMultiplier('rainbow_token') > 0 ? 1.0 : 0;
+    const cloudBonus = this.isPlayerInsideCloud() ? 1.0 : 0;
     const colorBonus = color ? (this.bonuses.colorInstantConvert?.[color] ?? 0) : 0;
-    return Math.min(1.0, Math.max(0, (this.bonuses.instantConvert ?? 0) + colorBonus + darkTokenBonus + hallucinationBonus));
+    return Math.min(
+      1.0,
+      Math.max(
+        0,
+        (this.bonuses.instantConvert ?? 0) +
+          colorBonus +
+          darkTokenBonus +
+          hallucinationBonus +
+          rainbowBonus +
+          cloudBonus,
+      ),
+    );
   }
 
   private getColorPollenMult(color: PollenColor): number {
@@ -2166,6 +2331,7 @@ export class BeeSwarm2DEngine {
     const darkActive = this.getBuffMultiplier('dark_token') > 0;
     const darkBlackMult = darkActive && color === 'black' ? 1.5 : 1.0;
     const hallucinationMult = this.getBuffMultiplier('hallucination') > 0 ? 1.5 : 1.0;
+    const rainbowTokenMult = this.getBuffMultiplier('rainbow_token') > 0 ? 2.0 : 1.0;
     const flowerTokenMult =
       this.getBuffMultiplier('flower_token') > 0
         ? (this.hasGiftedSpecies('flower') ? 1.75 : 1.5)
@@ -2181,6 +2347,7 @@ export class BeeSwarm2DEngine {
       dinoAllMult *
       superPotionMult *
       hallucinationMult *
+      rainbowTokenMult *
       flowerTokenMult;
     if (color === 'red') return Math.pow(1.16, this.getBuffMultiplier('red_boost')) * this.bonuses.redPollen * potionMult * allMult * demonRedMult;
     if (color === 'blue') return Math.pow(1.16, this.getBuffMultiplier('blue_boost')) * this.bonuses.bluePollen * iceColorMult * potionMult * allMult;
@@ -2199,9 +2366,6 @@ export class BeeSwarm2DEngine {
     sound.playSwing();
 
     this.toolSwingCount++;
-    if (tool.id === 'peak_shovel') {
-      this.callbacks.onPeakShovelSwing?.();
-    }
     const isSpecialStrike = Boolean(
       tool.specialStrikeEvery && this.toolSwingCount % tool.specialStrikeEvery === 0,
     );
@@ -2398,6 +2562,9 @@ export class BeeSwarm2DEngine {
 
     const total = gains.white + gains.red + gains.blue + gains.black + gains.green;
     if (total > 0 || instantHoneyTotal > 0) {
+      if (this.saveState.toolId === 'peak_shovel') {
+        this.callbacks.onPeakShovelSwing?.();
+      }
       sound.playPollenPop(Math.min(6, pickCount));
       if (total > 0) {
         this.pendingPollen.white += gains.white;
@@ -2480,6 +2647,9 @@ export class BeeSwarm2DEngine {
     amount = 1,
     showBurst = false,
     force = false,
+    sourceSpeciesId?: string,
+    sourceBeeLevel?: number,
+    sourceBeeGifted?: boolean,
   ) {
     if (!force && this.tokens.length > 42) return;
     const now = performance.now();
@@ -2491,6 +2661,9 @@ export class BeeSwarm2DEngine {
       spawnedAt: now,
       expiresAt: now + (force ? 22000 : 14000),
       amount,
+      sourceSpeciesId,
+      sourceBeeLevel,
+      sourceBeeGifted,
     });
     if (showBurst) {
       const meta = TOKEN_META[kind];
@@ -2706,6 +2879,14 @@ export class BeeSwarm2DEngine {
     }
     if (Math.hypot(this.playerX - COLOR_BEE_POS.x, this.playerZ - COLOR_BEE_POS.z) <= 5.0) {
       this.callbacks.onOpenModal('color_bee');
+      return;
+    }
+    if (Math.hypot(this.playerX - COLOR_BEAR_POS.x, this.playerZ - COLOR_BEAR_POS.z) <= 5.0) {
+      this.callbacks.onOpenModal('color_bear');
+      return;
+    }
+    if (Math.hypot(this.playerX - RAINBOW_TREE_POS.x, this.playerZ - RAINBOW_TREE_POS.z) <= 5.6) {
+      this.callbacks.onOpenModal('rainbow_tree');
       return;
     }
     const shop = this.findNearestShop();
@@ -3119,6 +3300,15 @@ export class BeeSwarm2DEngine {
         } else if (bee.owned.speciesId === 'flower') {
           bee.flowerTokenCooldown -= dt;
           bee.flowerUltiCooldown -= dt;
+        } else if (bee.owned.speciesId === 'rainbow') {
+          bee.rainbowTokenCooldown -= dt;
+          bee.rainbowBombCooldown -= dt;
+          bee.cloudCooldown -= dt;
+          bee.tsunamiCooldown -= dt;
+        } else if (bee.owned.speciesId === 'cloud_bee') {
+          bee.cloudCooldown -= dt;
+        } else if (bee.owned.speciesId === 'tsunami_bee') {
+          bee.tsunamiCooldown -= dt;
         }
       }
 
@@ -3253,10 +3443,55 @@ export class BeeSwarm2DEngine {
                 bee.tokenFlashColor = '#db2777';
                 this.spawnToken('flower_ulti', fl.x, fl.z, 1, true);
                 this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '🌺 Flower Ulti!', '#db2777', true);
+              } else if (bee.owned.speciesId === 'rainbow' && bee.rainbowBombCooldown <= 0) {
+                const speedMult = bee.owned.gifted ? 0.85 : 1.0;
+                bee.rainbowBombCooldown = 20 * speedMult;
+                bee.tokenFlashTimer = 0.9;
+                bee.tokenFlashColor = '#8b5cf6';
+                this.spawnToken('rainbow_bomb', fl.x, fl.z, 1, true, false, 'rainbow', bee.owned.level, bee.owned.gifted);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '☄️ Rainbow Bomb!', '#a855f7', true);
+              } else if (bee.owned.speciesId === 'rainbow' && bee.tsunamiCooldown <= 0) {
+                const speedMult = bee.owned.gifted ? 0.85 : 1.0;
+                bee.tsunamiCooldown = 25 * speedMult;
+                bee.tokenFlashTimer = 0.9;
+                bee.tokenFlashColor = '#0284c7';
+                this.spawnToken('tsunami_token', fl.x, fl.z, 1, true, false, 'rainbow', bee.owned.level, bee.owned.gifted);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '🌊 Tsunami!', '#38bdf8', true);
+              } else if (bee.owned.speciesId === 'rainbow' && bee.rainbowTokenCooldown <= 0) {
+                const speedMult = bee.owned.gifted ? 0.85 : 1.0;
+                bee.rainbowTokenCooldown = 35 * speedMult;
+                bee.tokenFlashTimer = 0.9;
+                bee.tokenFlashColor = '#ec4899';
+                this.spawnToken('rainbow_token', fl.x, fl.z, 1, true, false, 'rainbow', bee.owned.level, bee.owned.gifted);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '🌈 Rainbow Token!', '#f472b6', true);
+              } else if (bee.owned.speciesId === 'rainbow' && bee.cloudCooldown <= 0) {
+                const speedMult = bee.owned.gifted ? 0.85 : 1.0;
+                bee.cloudCooldown = 35 * speedMult;
+                bee.tokenFlashTimer = 0.9;
+                bee.tokenFlashColor = '#38bdf8';
+                this.spawnToken('cloud_token', fl.x, fl.z, 1, true, false, 'rainbow', bee.owned.level, bee.owned.gifted);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '☁️ Cloud Token!', '#7dd3fc', true);
+              } else if (bee.owned.speciesId === 'cloud_bee' && bee.cloudCooldown <= 0) {
+                bee.cloudCooldown = bee.owned.gifted
+                  ? 30 + Math.random() * 5
+                  : 40 + Math.random() * 10;
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#38bdf8';
+                this.spawnToken('cloud_token', fl.x, fl.z, 1, true, false, 'cloud_bee', bee.owned.level, bee.owned.gifted);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '☁️ Cloud Token!', '#7dd3fc', true);
+              } else if (bee.owned.speciesId === 'tsunami_bee' && bee.tsunamiCooldown <= 0) {
+                bee.tsunamiCooldown = 15 + Math.random() * 15;
+                bee.tokenFlashTimer = 0.85;
+                bee.tokenFlashColor = '#0284c7';
+                this.spawnToken('tsunami_token', fl.x, fl.z, 1, true, false, 'tsunami_bee', bee.owned.level, bee.owned.gifted);
+                this.spawnPopupAtWorld(fl.x, fl.z - 0.85, '🌊 Tsunami Token!', '#38bdf8', true);
               } else if (
                 bee.owned.speciesId !== 'tv' &&
                 bee.owned.speciesId !== 'demon' &&
                 bee.owned.speciesId !== 'flower' &&
+                bee.owned.speciesId !== 'rainbow' &&
+                bee.owned.speciesId !== 'cloud_bee' &&
+                bee.owned.speciesId !== 'tsunami_bee' &&
                 bee.abilityCooldown <= 0
               ) {
                 bee.abilityCooldown = this.rollBeeTokenCooldown(sp.rarity, bee.owned.speciesId);
@@ -3401,7 +3636,8 @@ export class BeeSwarm2DEngine {
         bug.burnTickTimer -= dt;
         if (bug.burnTickTimer <= 0) {
           bug.burnTickTimer += 1.0;
-          const burnDmg = Math.max(1, Math.round(bug.maxHp * 0.05));
+          const burnPct = bug.hp < bug.maxHp * 0.25 ? 0.10 : 0.05;
+          const burnDmg = Math.max(1, Math.round(bug.hp * burnPct));
           this.damageBug(bug, burnDmg, false, false, true);
           if (!bug.alive) continue;
         }
@@ -3832,6 +4068,15 @@ export class BeeSwarm2DEngine {
       this.spawnPopupAtWorld(tok.x, tok.z - 0.7, '✿ FLOWER BOOST!', '#f472b6', true);
     } else if (tok.kind === 'flower_ulti') {
       this.executeFlowerUltiToken(tok);
+    } else if (tok.kind === 'rainbow_token') {
+      this.addBuff('rainbow_token', 'Rainbow Token (%100 Dönüşüm, +%100 Polen)', '#ec4899', 1, 15000);
+      this.spawnPopupAtWorld(tok.x, tok.z - 0.75, '🌈 RAINBOW BOOST! (%100 Dönüşüm, +%100 Polen)', '#f472b6', true);
+    } else if (tok.kind === 'rainbow_bomb') {
+      this.executeRainbowBombToken(tok);
+    } else if (tok.kind === 'cloud_token') {
+      this.executeCloudToken(tok);
+    } else if (tok.kind === 'tsunami_token') {
+      this.executeTsunamiToken(tok);
     } else if (tok.kind === 'bomb') {
       this.executeBombToken(tok);
     } else if (tok.kind === 'dash') {
@@ -4616,6 +4861,213 @@ export class BeeSwarm2DEngine {
     this.spawnPopupAtWorld(originX + dirX * 4, originZ + dirZ * 4 - 0.8, label, '#d8b4fe', true);
   }
 
+  private executeRainbowBombToken(tok: Token2D) {
+    sound.playFanfare();
+    const fieldInfo = this.getFieldAt(tok.x, tok.z) ?? this.getCurrentField();
+    const offsets: Array<[number, number]> = [
+      [0, 0],
+      [-4.2, -2.6],
+      [4.2, 2.6],
+    ];
+    offsets.forEach(([ox, oz], idx) => {
+      let tx = tok.x + ox;
+      let tz = tok.z + oz;
+      if (fieldInfo) {
+        const f = fieldInfo.field;
+        const pad = 2.0;
+        tx = Math.max(f.centerX - f.width / 2 + pad, Math.min(f.centerX + f.width / 2 - pad, tx));
+        tz = Math.max(f.centerZ - f.depth / 2 + pad, Math.min(f.centerZ + f.depth / 2 - pad, tz));
+      }
+      this.fallingRainbowBombs.push({
+        targetX: tx,
+        targetZ: tz,
+        delay: idx * 0.24,
+        age: 0,
+        duration: 0.48,
+      });
+    });
+    this.spawnPopupAtWorld(tok.x, tok.z - 0.9, '☄️ 3x GÖKKUŞAĞI BOMBASI!', '#c084fc', true);
+  }
+
+  private detonateRainbowBomb(bx: number, bz: number) {
+    sound.playFanfare();
+    const rainbowCols = ['#f43f5e', '#facc15', '#4ade80', '#38bdf8', '#a855f7'];
+    for (let r = 0; r < 2; r++) {
+      if (this.rings.length < MAX_RINGS) {
+        this.rings.push({
+          x: bx,
+          z: bz,
+          maxRadius: r === 0 ? 4.2 : 2.6,
+          color: rainbowCols[(Math.floor(this.elapsed * 6) + r) % rainbowCols.length],
+          age: 0,
+          duration: r === 0 ? 0.45 : 0.3,
+        });
+      }
+    }
+    for (let p = 0; p < 18 && this.particles.length < MAX_PARTICLES; p++) {
+      const a = (p / 18) * Math.PI * 2;
+      const spd = 2.6 + Math.random() * 3.8;
+      this.particles.push({
+        x: bx,
+        z: bz,
+        vx: Math.cos(a) * spd,
+        vz: Math.sin(a) * spd,
+        radius: 5 + Math.random() * 2,
+        color: rainbowCols[p % rainbowCols.length],
+        age: 0,
+        maxAge: 0.5,
+      });
+    }
+
+    const halfExtent = 2.6;
+    const minCx = Math.floor((bx - halfExtent) / CELL_SIZE);
+    const maxCx = Math.floor((bx + halfExtent) / CELL_SIZE);
+    const minCz = Math.floor((bz - halfExtent) / CELL_SIZE);
+    const maxCz = Math.floor((bz + halfExtent) / CELL_SIZE);
+
+    const candidates: Array<{ fl: Flower2D; distSq: number }> = [];
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const list = this.flowerGrid.get(this.gridKey(cx, cz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const fl = this.flowers[list[i]];
+          if (Math.abs(fl.x - bx) <= halfExtent && Math.abs(fl.z - bz) <= halfExtent) {
+            const field = FIELD_DEFINITIONS[fl.fieldIdx];
+            if (this.saveState.bees.length < field.requiredBees) continue;
+            candidates.push({ fl, distSq: (fl.x - bx) ** 2 + (fl.z - bz) ** 2 });
+          }
+        }
+      }
+    }
+
+    candidates.sort((a, b) => a.distSq - b.distSq);
+    const targetFlowers = candidates.slice(0, 16);
+
+    const cap = this.getBagCapacity();
+    let remaining = cap - this.getTotalPollen();
+    let totalGain = 0;
+    let totalInstant = 0;
+    const tool = TOOL_CATALOG.find((t) => t.id === this.saveState.toolId) ?? TOOL_CATALOG[0];
+    const bombPower = this.bonuses.bombPower ?? 1.0;
+    const baseStrength = Math.max(18, tool.pollenPerFlower * 3.0) * bombPower;
+
+    for (let i = 0; i < targetFlowers.length; i++) {
+      const fl = targetFlowers[i].fl;
+      const takeFraction = fl.pollen;
+      if (takeFraction <= 0.01) continue;
+      fl.pollen = 0;
+
+      const field = FIELD_DEFINITIONS[fl.fieldIdx];
+      const mult =
+        field.pollenMultiplier *
+        this.getFlowerDensityMult(fl.density) *
+        this.getColorPollenMult(fl.colorType);
+      const rawGain = Math.max(1, Math.round(takeFraction * baseStrength * mult));
+      const instantRate = this.getInstantConvertRate(fl.colorType);
+      const instantAmt = instantRate > 0 ? Math.max(1, Math.round(rawGain * instantRate)) : 0;
+      const bagAmt = Math.max(0, rawGain - instantAmt);
+      const actual = Math.min(Math.max(0, remaining), bagAmt);
+
+      if (actual > 0) {
+        this.pendingPollen[fl.colorType] += actual;
+        this.pendingFieldCounts[field.id] = (this.pendingFieldCounts[field.id] ?? 0) + actual;
+        remaining -= actual;
+        totalGain += actual;
+      }
+      if (instantAmt > 0) {
+        this.pendingConvertHoney += instantAmt;
+        this.pendingInstantPollen[fl.colorType] += instantAmt;
+        this.pendingInstantFieldCounts[field.id] =
+          (this.pendingInstantFieldCounts[field.id] ?? 0) + instantAmt;
+        totalInstant += instantAmt;
+      }
+    }
+
+    const label = [
+      '🌈 BOMBA (%100)!',
+      totalGain > 0 ? `+${totalGain.toLocaleString('tr-TR')}` : null,
+      totalInstant > 0 ? `⚡+${totalInstant.toLocaleString('tr-TR')} Bal` : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    this.spawnPopupAtWorld(bx, bz - 0.85, label, '#f472b6', true);
+  }
+
+  private executeCloudToken(tok: Token2D) {
+    sound.playJump();
+    this.activeClouds.push({
+      x: tok.x,
+      z: tok.z,
+      radius: 4.5,
+      expiresAt: performance.now() + 11000,
+    });
+    if (this.rings.length < MAX_RINGS) {
+      this.rings.push({
+        x: tok.x,
+        z: tok.z,
+        maxRadius: 4.5,
+        color: '#bae6fd',
+        age: 0,
+        duration: 0.45,
+      });
+    }
+    this.spawnPopupAtWorld(tok.x, tok.z - 0.9, '☁️ BULUT! (11sn · İçinde %100 Dönüşüm)', '#7dd3fc', true);
+  }
+
+  private executeTsunamiToken(tok: Token2D) {
+    const fieldInfo = this.getFieldAt(tok.x, tok.z) ?? this.getCurrentField();
+    if (!fieldInfo) return;
+    sound.playFanfare();
+
+    if (tok.sourceSpeciesId === 'tsunami_bee') {
+      const lvl = tok.sourceBeeLevel ?? 1;
+      const baseGrowth = 0.30 + lvl * 0.01;
+      const finalGrowth = tok.sourceBeeGifted ? baseGrowth * 1.15 : baseGrowth;
+      this.activeTsunamis.push({
+        fieldIdx: fieldInfo.index,
+        delay: 0,
+        age: 0,
+        duration: 0.9,
+        completed: false,
+        growthPct: finalGrowth,
+        harvestGrownPollen: Boolean(tok.sourceBeeGifted),
+        sourceBeeSpecies: 'tsunami_bee',
+        hitFlowers: new Set<number>(),
+      });
+      const growthLabel = Math.round(finalGrowth * 100);
+      this.spawnPopupAtWorld(
+        fieldInfo.field.centerX,
+        fieldInfo.field.centerZ - 1.1,
+        tok.sourceBeeGifted
+          ? `🌊 TSUNAMİ! (+%${growthLabel} Büyüme & Polen Hasadı!)`
+          : `🌊 TSUNAMİ! (+%${growthLabel} Çiçek Büyümesi!)`,
+        '#38bdf8',
+        true,
+      );
+    } else {
+      for (let w = 0; w < 3; w++) {
+        this.activeTsunamis.push({
+          fieldIdx: fieldInfo.index,
+          delay: w * 0.9,
+          age: 0,
+          duration: 0.85,
+          completed: false,
+          growthPct: 1.0,
+          sourceBeeSpecies: 'rainbow',
+          hitFlowers: new Set<number>(),
+        });
+      }
+      this.spawnPopupAtWorld(
+        fieldInfo.field.centerX,
+        fieldInfo.field.centerZ - 1.1,
+        '🌊 3x TSUNAMİ! Tüm Çiçekler Tam Büyümede!',
+        '#38bdf8',
+        true,
+      );
+    }
+  }
+
   private updateEffects(dt: number) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -4633,6 +5085,110 @@ export class BeeSwarm2DEngine {
       const b = this.gamaBeams[i];
       b.age += dt;
       if (b.age >= b.duration) this.gamaBeams.splice(i, 1);
+    }
+    for (let i = this.fallingRainbowBombs.length - 1; i >= 0; i--) {
+      const bomb = this.fallingRainbowBombs[i];
+      if (bomb.delay > 0) {
+        bomb.delay -= dt;
+        continue;
+      }
+      bomb.age += dt;
+      if (bomb.age >= bomb.duration) {
+        this.detonateRainbowBomb(bomb.targetX, bomb.targetZ);
+        this.fallingRainbowBombs.splice(i, 1);
+      }
+    }
+    const now = performance.now();
+    for (let i = this.activeClouds.length - 1; i >= 0; i--) {
+      if (this.activeClouds[i].expiresAt <= now) {
+        this.activeClouds.splice(i, 1);
+      }
+    }
+    for (let i = this.activeTsunamis.length - 1; i >= 0; i--) {
+      const wave = this.activeTsunamis[i];
+      if (wave.delay > 0) {
+        wave.delay -= dt;
+        continue;
+      }
+      wave.age += dt;
+      const field = FIELD_DEFINITIONS[wave.fieldIdx];
+      const indices = this.fieldFlowerIndices[wave.fieldIdx];
+      if (field && indices) {
+        if (!wave.hitFlowers) wave.hitFlowers = new Set<number>();
+        const progress = Math.min(1, wave.age / wave.duration);
+        const waveFrontX = field.centerX - field.width / 2 + field.width * progress;
+
+        let waveHarvestHoney = 0;
+        const waveHarvestBag: PollenCounts = { white: 0, red: 0, blue: 0, black: 0, green: 0 };
+        const cap = this.getBagCapacity();
+        let bagRemaining = cap - this.getTotalPollen();
+
+        for (let k = 0; k < indices.length; k++) {
+          const flIdx = indices[k];
+          const fl = this.flowers[flIdx];
+          if ((progress >= 0.98 || fl.x <= waveFrontX + 1.0) && !wave.hitFlowers.has(flIdx)) {
+            wave.hitFlowers.add(flIdx);
+            const prev = fl.pollen;
+            if (wave.growthPct === undefined || wave.growthPct >= 1.0) {
+              fl.pollen = 1.0;
+            } else {
+              fl.pollen = Math.min(1.0, fl.pollen + wave.growthPct);
+            }
+            const grown = fl.pollen - prev;
+
+            if (wave.harvestGrownPollen && grown > 0) {
+              const mult = this.getColorPollenMult(fl.colorType) * this.getFlowerDensityMult(fl.density);
+              const rawAmount = grown * 20 * field.pollenMultiplier * mult;
+              const totalAmount = Math.max(1, Math.round(rawAmount));
+              const instantRate = this.getInstantConvertRate(fl.colorType);
+
+              let instantHoney = 0;
+              let bagAmount = totalAmount;
+              if (instantRate > 0) {
+                instantHoney = Math.max(1, Math.round(totalAmount * instantRate));
+                bagAmount = Math.max(0, totalAmount - instantHoney);
+                waveHarvestHoney += instantHoney;
+              }
+              const clamped = Math.min(bagRemaining, bagAmount);
+              if (clamped > 0) {
+                waveHarvestBag[fl.colorType] += clamped;
+                bagRemaining -= clamped;
+              }
+            }
+          }
+        }
+
+        if (waveHarvestHoney > 0) {
+          this.pendingConvertHoney += waveHarvestHoney;
+          this.pendingInstantFieldCounts[field.id] = (this.pendingInstantFieldCounts[field.id] ?? 0) + waveHarvestHoney;
+        }
+        const totalBagGained =
+          waveHarvestBag.white + waveHarvestBag.red + waveHarvestBag.blue + waveHarvestBag.black + waveHarvestBag.green;
+        if (totalBagGained > 0) {
+          this.pendingPollen.white += waveHarvestBag.white;
+          this.pendingPollen.red += waveHarvestBag.red;
+          this.pendingPollen.blue += waveHarvestBag.blue;
+          this.pendingPollen.black += waveHarvestBag.black;
+          this.pendingPollen.green += waveHarvestBag.green;
+          this.pendingFieldCounts[field.id] = (this.pendingFieldCounts[field.id] ?? 0) + totalBagGained;
+        }
+
+        if (Math.random() < 0.65 && this.particles.length < MAX_PARTICLES) {
+          this.particles.push({
+            x: waveFrontX,
+            z: field.centerZ + (Math.random() - 0.5) * field.depth * 0.9,
+            vx: 3.5,
+            vz: (Math.random() - 0.5) * 2.0,
+            radius: 4.5,
+            color: Math.random() < 0.5 ? '#bae6fd' : '#38bdf8',
+            age: 0,
+            maxAge: 0.35,
+          });
+        }
+      }
+      if (wave.age >= wave.duration) {
+        this.activeTsunamis.splice(i, 1);
+      }
     }
   }
 
@@ -4991,7 +5547,31 @@ export class BeeSwarm2DEngine {
       }
     }
 
-    // 4. Rings & Purple Gama Light Beams
+    // 4. Rings, Purple Gama Light Beams, Tsunamis & Falling Rainbow Bombs
+    for (const wave of this.activeTsunamis) {
+      if (wave.delay > 0) continue;
+      const field = FIELD_DEFINITIONS[wave.fieldIdx];
+      if (!field) continue;
+      const p = Math.min(1, wave.age / wave.duration);
+      const wx = field.centerX - field.width / 2 + field.width * p;
+      const top = field.centerZ - field.depth / 2;
+      ctx.save();
+      const tGrad = ctx.createLinearGradient(wx - 4.2, 0, wx + 1.0, 0);
+      tGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      tGrad.addColorStop(0.65, 'rgba(14, 165, 233, 0.45)');
+      tGrad.addColorStop(0.92, 'rgba(186, 230, 253, 0.82)');
+      tGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = tGrad;
+      ctx.fillRect(Math.max(field.centerX - field.width / 2, wx - 4.2), top, Math.min(field.width, 5.2), field.depth);
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.9)';
+      ctx.lineWidth = 0.22;
+      ctx.beginPath();
+      ctx.moveTo(wx, top);
+      ctx.lineTo(wx, top + field.depth);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const beam of this.gamaBeams) {
       const alpha = Math.max(0, 1 - beam.age / beam.duration);
       ctx.save();
@@ -5007,6 +5587,38 @@ export class BeeSwarm2DEngine {
       ctx.fill();
       ctx.strokeStyle = `rgba(243, 232, 255, ${(0.8 * alpha).toFixed(3)})`;
       ctx.lineWidth = 0.16;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const bomb of this.fallingRainbowBombs) {
+      if (bomb.delay > 0) continue;
+      const t = Math.min(1, bomb.age / bomb.duration);
+      const dropHeight = (1 - t) * 7.5;
+      ctx.save();
+      // Ground landing target ring
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.75)';
+      ctx.lineWidth = 0.12;
+      ctx.beginPath();
+      ctx.arc(bomb.targetX, bomb.targetZ, 2.2 * (1 - t * 0.4), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(bomb.targetX, bomb.targetZ, 0.35 + t * 0.45, 0.18 + t * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Descending bomb orb
+      const by = bomb.targetZ - dropHeight;
+      const orbGrad = ctx.createLinearGradient(bomb.targetX - 0.6, by - 0.6, bomb.targetX + 0.6, by + 0.6);
+      orbGrad.addColorStop(0, '#f43f5e');
+      orbGrad.addColorStop(0.35, '#facc15');
+      orbGrad.addColorStop(0.7, '#38bdf8');
+      orbGrad.addColorStop(1, '#a855f7');
+      ctx.fillStyle = orbGrad;
+      ctx.beginPath();
+      ctx.arc(bomb.targetX, by, 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.1;
       ctx.stroke();
       ctx.restore();
     }
@@ -5029,7 +5641,7 @@ export class BeeSwarm2DEngine {
       this.drawGateWall(ctx, g);
     }
 
-    // 6. Hive, Bear & Progressive World Shop Booths
+    // 6. Hive, Bear, NPCs, Rainbow Tree & Progressive World Shop Booths
     if (maxZ > -18 && minZ < 9) {
       this.drawHive(ctx);
       this.drawBearNpc(ctx);
@@ -5051,6 +5663,24 @@ export class BeeSwarm2DEngine {
       COLOR_BEE_POS.z <= maxZ + 5
     ) {
       this.drawColorBeeNpc(ctx);
+    }
+
+    if (
+      COLOR_BEAR_POS.x >= minX - 5 &&
+      COLOR_BEAR_POS.x <= maxX + 5 &&
+      COLOR_BEAR_POS.z >= minZ - 5 &&
+      COLOR_BEAR_POS.z <= maxZ + 5
+    ) {
+      this.drawColorBearNpc(ctx);
+    }
+
+    if (
+      RAINBOW_TREE_POS.x >= minX - 7 &&
+      RAINBOW_TREE_POS.x <= maxX + 7 &&
+      RAINBOW_TREE_POS.z >= minZ - 7 &&
+      RAINBOW_TREE_POS.z <= maxZ + 7
+    ) {
+      this.drawRainbowTree(ctx);
     }
 
     for (const shop of WORLD_SHOPS) {
@@ -5191,7 +5821,7 @@ export class BeeSwarm2DEngine {
       this.drawBee(ctx, bee);
     }
 
-    // 11. Particles
+    // 11. Particles & Active Clouds (hovering above player/bees)
     for (const p of this.particles) {
       const alpha = 1 - p.age / p.maxAge;
       ctx.globalAlpha = alpha;
@@ -5201,6 +5831,49 @@ export class BeeSwarm2DEngine {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    const cloudNow = performance.now();
+    for (const c of this.activeClouds) {
+      const rem = c.expiresAt - cloudNow;
+      if (rem <= 0) continue;
+      const alphaPulse = rem < 2000 ? 0.35 + 0.25 * Math.sin(this.elapsed * 10) : 0.56;
+      const inside = Math.hypot(this.playerX - c.x, this.playerZ - c.z) <= c.radius;
+      ctx.save();
+      ctx.translate(c.x, c.z);
+      // Instant convert zone circle
+      ctx.fillStyle = inside ? 'rgba(56, 189, 248, 0.18)' : 'rgba(186, 230, 253, 0.12)';
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = inside ? '#fde047' : '#7dd3fc';
+      ctx.lineWidth = inside ? 0.14 : 0.09;
+      ctx.setLineDash([0.38, 0.22]);
+      ctx.lineDashOffset = -this.elapsed * 1.2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Fluffy cloud puffs
+      ctx.globalAlpha = alphaPulse;
+      ctx.fillStyle = '#f8fafc';
+      const bob = Math.sin(this.elapsed * 2.4 + c.x) * 0.12;
+      for (const [px, pz, pr] of [
+        [-1.3, 0.2 + bob, 1.45],
+        [0, -0.5 + bob, 1.85],
+        [1.4, 0.15 + bob, 1.4],
+        [-0.3, 0.65 + bob, 1.35],
+        [0.8, 0.55 + bob, 1.25],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(px, pz, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = inside ? '#b45309' : '#0369a1';
+      ctx.font = 'bold 0.42px Outfit, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`☁️ %100⚡ (${(rem / 1000).toFixed(1)}s)`, 0, 0.15 + bob);
+      ctx.restore();
+    }
 
     // 12. Road Lanterns & Trees (Canopy above ground)
     for (const l of this.lanterns) {
@@ -5270,11 +5943,13 @@ export class BeeSwarm2DEngine {
       [[0, -78], [0, -97]],
       // Zone 25 Sky Citadel path up to Cloud Field (Wand Shop sits aside to the right)
       [[0, -97], [0, -119]],
-      // Zone 30 Peak Citadel main road (Rose <-> Orchid) + side spurs to Peak Shop & Berry Machine
+      // Zone 30 Peak Citadel main road (Rose <-> Orchid) + side spurs to Peak Shop, Berry Machine, Rainbow Tree & Color Bear
       [[0, -119], [0, -152]],
       [[-48, -152], [48, -152]],
       [[-13.5, -152], [-13.5, -161.5]],
       [[13.5, -152], [13.5, -161.5]],
+      [[0, -152], [0, -162.5]],
+      [[-13.5, -152], [-13.5, -142.5]],
     ];
 
     // Road curb shadow
@@ -6021,15 +6696,16 @@ export class BeeSwarm2DEngine {
   }
 
   private drawColorBeeNpc(ctx: CanvasRenderingContext2D) {
-    const chosen = this.saveState.colorBeeChosenColor;
-    const completed = Boolean(this.saveState.colorBeeCompleted);
-    const stepIdx = Math.max(0, Math.floor(this.saveState.colorBeeQuestStep ?? 0));
+    const chosen = this.saveState.colorBeeChosenColor ?? null;
+    const completed = Boolean(chosen && isColorBeeColorDone(this.saveState, chosen));
+    const stepIdx = chosen ? getColorBeeStepForColor(this.saveState, chosen) : 0;
+    const prog = chosen ? getColorBeeProgressForColor(this.saveState, chosen) : 0;
     const quest = COLOR_BEE_QUESTS[stepIdx];
     const readyToClaim = Boolean(
       chosen &&
         !completed &&
         quest &&
-        (this.saveState.colorBeeProgress ?? 0) >= quest.targetPollen,
+        prog >= quest.targetPollen,
     );
 
     const colorMap: Record<string, string> = {
@@ -6126,6 +6802,317 @@ export class BeeSwarm2DEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('Color Bee (25 Arı)', 0, 2.38);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  private drawColorBearNpc(ctx: CanvasRenderingContext2D) {
+    const unlocked = Boolean(this.saveState.colorBeeCompleted);
+    const activeColor = this.saveState.colorBearActiveColor ?? null;
+    const stepIdx = activeColor
+      ? Math.max(0, Math.floor(this.saveState.colorBearSteps?.[activeColor] ?? 0))
+      : 0;
+    const activeQuest = getColorBearQuest(activeColor, stepIdx);
+    const colorCompleted = Boolean(activeColor && stepIdx >= COLOR_BEAR_QUEST_COUNT);
+    const readyToTurnIn = isColorBearQuestReady(this.saveState);
+
+    const colorMap: Record<string, string> = {
+      blue: '#3b82f6',
+      red: '#ef4444',
+      black: '#a855f7',
+      green: '#22c55e',
+      white: '#f8fafc',
+    };
+    const palette = ['#ef4444', '#3b82f6', '#22c55e', '#f8fafc', '#a855f7'];
+    const auraColor = activeColor
+      ? colorMap[activeColor] ?? '#ec4899'
+      : palette[Math.floor(this.elapsed * 2.2) % palette.length];
+
+    ctx.save();
+    ctx.translate(COLOR_BEAR_POS.x, COLOR_BEAR_POS.z);
+
+    // Prismatic Stone Terrace Platform
+    ctx.fillStyle = '#1e1b2e';
+    ctx.beginPath();
+    ctx.roundRect(-2.35, -1.9, 4.7, 3.9, 0.75);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.roundRect(-2.05, -1.65, 4.1, 3.4, 0.55);
+    ctx.fill();
+    ctx.strokeStyle = auraColor;
+    ctx.lineWidth = 0.13;
+    ctx.stroke();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.arc(0.14, 0.22, 1.34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Colorful Paint/Pollen Pots beside Color Bear
+    const potColors = ['#ef4444', '#3b82f6', '#22c55e'];
+    for (let i = 0; i < potColors.length; i++) {
+      const px = 1.35 + (i % 2) * 0.35;
+      const py = -0.35 + i * 0.48;
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.arc(px, py, 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = potColors[i];
+      ctx.beginPath();
+      ctx.arc(px, py, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Color Bear Torso (rich indigo-violet base + prismatic scarf)
+    ctx.fillStyle = activeColor ? auraColor : '#4c1d95';
+    ctx.beginPath();
+    ctx.arc(0, 0.06, 1.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.08;
+    ctx.stroke();
+
+    // Rainbow Scarf / Sash
+    const sashColors = ['#ef4444', '#facc15', '#22c55e', '#3b82f6', '#a855f7'];
+    for (let i = 0; i < sashColors.length; i++) {
+      ctx.fillStyle = sashColors[i];
+      ctx.fillRect(-0.68 + i * 0.272, 0.26, 0.28, 0.3);
+    }
+
+    // Bear Ears (two-tone colorful)
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(-0.58, -0.45, 0.29, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3b82f6';
+    ctx.beginPath();
+    ctx.arc(0.58, -0.45, 0.29, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(-0.58, -0.45, 0.14, 0, Math.PI * 2);
+    ctx.arc(0.58, -0.45, 0.14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Color Bear Head
+    ctx.fillStyle = activeColor === 'white' ? '#cbd5e1' : activeColor ? auraColor : '#7c3aed';
+    ctx.beginPath();
+    ctx.arc(0, 0.02, 0.76, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.06;
+    ctx.stroke();
+
+    // Muzzle & Nose
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.ellipse(0, 0.45, 0.36, 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, 0.55, 0.11, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-0.23, 0.12, 0.095, 0, Math.PI * 2);
+    ctx.arc(0.23, 0.12, 0.095, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(-0.23, 0.14, 0.052, 0, Math.PI * 2);
+    ctx.arc(0.23, 0.14, 0.052, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Quest Status Indicator above head
+    const bob = Math.sin(this.elapsed * 3.5 + 0.6) * 0.13;
+    const badgeColor = !unlocked
+      ? '#f43f5e'
+      : readyToTurnIn || colorCompleted
+        ? '#4ade80'
+        : !activeColor || !activeQuest
+          ? '#facc15'
+          : '#38bdf8';
+    const badgeSymbol = !unlocked
+      ? '🔒'
+      : colorCompleted
+        ? '✓'
+        : readyToTurnIn
+          ? '?'
+          : !activeColor
+            ? '!'
+            : '…';
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.beginPath();
+    ctx.arc(0, -1.65 + bob, 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = badgeColor;
+    ctx.lineWidth = 0.09;
+    ctx.stroke();
+
+    ctx.fillStyle = badgeColor;
+    ctx.font = 'bold 0.64px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeSymbol, 0, -1.63 + bob);
+
+    // Nameplate
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.86)';
+    ctx.beginPath();
+    ctx.roundRect(-2.4, 2.02, 4.8, 0.72, 0.22);
+    ctx.fill();
+    ctx.font = 'bold 0.41px Outfit, sans-serif';
+    ctx.fillStyle = auraColor;
+    ctx.fillText('Color Bear (30 Arı)', 0, 2.38);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  private drawRainbowTree(ctx: CanvasRenderingContext2D) {
+    const activated = Boolean(this.saveState.rainbowTreeActivated);
+    const hasRainbowBee = this.saveState.bees.some((b) => b.speciesId === 'rainbow');
+    const starBees = this.saveState.bees.filter((b) => b.gifted).length;
+    const allColorBeeDone = areAllColorBeeColorsCompleted(this.saveState);
+    const allColorBearDone = areAllColorBearColorsCompleted(this.saveState);
+    const readyToActivate =
+      !activated &&
+      this.saveState.bees.length >= RAINBOW_TREE_REQ_BEES &&
+      starBees >= RAINBOW_TREE_REQ_STAR_BEES &&
+      this.saveState.honey >= RAINBOW_TREE_ACTIVATION_HONEY;
+    const readyForBee =
+      activated &&
+      !hasRainbowBee &&
+      allColorBeeDone &&
+      allColorBearDone &&
+      this.saveState.honey >= RAINBOW_BEE_COST_HONEY;
+
+    ctx.save();
+    ctx.translate(RAINBOW_TREE_POS.x, RAINBOW_TREE_POS.z);
+
+    // Ancient Rainbow Stone Sanctuary Pad
+    const padGrad = ctx.createLinearGradient(-4.2, -3.5, 4.2, 3.5);
+    padGrad.addColorStop(0, activated ? '#ec4899' : '#475569');
+    padGrad.addColorStop(0.25, activated ? '#facc15' : '#64748b');
+    padGrad.addColorStop(0.5, activated ? '#22c55e' : '#475569');
+    padGrad.addColorStop(0.75, activated ? '#38bdf8' : '#64748b');
+    padGrad.addColorStop(1, activated ? '#a855f7' : '#475569');
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, 0.4, 4.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = padGrad;
+    ctx.lineWidth = activated ? 0.24 : 0.14;
+    ctx.stroke();
+
+    // Inner glowing rings
+    ctx.fillStyle = activated ? 'rgba(236, 72, 153, 0.14)' : 'rgba(148, 163, 184, 0.08)';
+    ctx.beginPath();
+    ctx.arc(0, 0.4, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(0.3, 1.0, 2.9, 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Roots & Trunk
+    ctx.fillStyle = activated ? '#78350f' : '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.12;
+    ctx.beginPath();
+    ctx.moveTo(-1.15, 1.3);
+    ctx.quadraticCurveTo(-0.55, 0.2, -0.5, -1.2);
+    ctx.lineTo(0.5, -1.2);
+    ctx.quadraticCurveTo(0.55, 0.2, 1.15, 1.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Rainbow Tree Layered Canopy
+    const palette = ['#f43f5e', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#a855f7'];
+    const shift = activated ? Math.floor(this.elapsed * 2.5) : 0;
+    const puffs: Array<[number, number, number]> = [
+      [-1.7, -1.45, 1.35],
+      [1.7, -1.45, 1.35],
+      [-1.05, -2.55, 1.45],
+      [1.05, -2.55, 1.45],
+      [0, -1.65, 1.65],
+      [0, -2.95, 1.55],
+    ];
+    puffs.forEach(([px, pz, pr], idx) => {
+      const col = activated ? palette[(idx + shift) % palette.length] : '#64748b';
+      ctx.fillStyle = col;
+      ctx.globalAlpha = activated ? 0.94 : 0.72;
+      ctx.beginPath();
+      ctx.arc(px, pz, pr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = activated ? '#fef08a' : '#334155';
+      ctx.lineWidth = 0.08;
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+
+    // Orbiting Prism Orbs when activated
+    if (activated) {
+      for (let i = 0; i < 6; i++) {
+        const ang = this.elapsed * 1.4 + (i * Math.PI * 2) / 6;
+        const ox = Math.cos(ang) * 2.95;
+        const oz = -1.9 + Math.sin(ang) * 1.65;
+        ctx.fillStyle = palette[i % palette.length];
+        ctx.beginPath();
+        ctx.arc(ox, oz, 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Status Bubble above Rainbow Tree
+    const bob = Math.sin(this.elapsed * 3.2) * 0.14;
+    const badgeColor = hasRainbowBee
+      ? '#4ade80'
+      : readyForBee || readyToActivate
+        ? '#facc15'
+        : activated
+          ? '#38bdf8'
+          : '#f43f5e';
+    const badgeText = hasRainbowBee
+      ? '✓'
+      : readyForBee
+        ? '🌈!'
+        : readyToActivate
+          ? '!'
+          : activated
+            ? '★'
+            : '🔒';
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.beginPath();
+    ctx.arc(0, -4.85 + bob, 0.56, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = badgeColor;
+    ctx.lineWidth = 0.11;
+    ctx.stroke();
+    ctx.fillStyle = badgeColor;
+    ctx.font = 'bold 0.58px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, 0, -4.83 + bob);
+
+    // Nameplate
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(-2.7, 2.3, 5.4, 0.78, 0.24);
+    ctx.fill();
+    ctx.strokeStyle = activated ? '#f472b6' : '#64748b';
+    ctx.lineWidth = 0.08;
+    ctx.stroke();
+    ctx.font = 'bold 0.44px Outfit, sans-serif';
+    ctx.fillStyle = activated ? '#fde047' : '#cbd5e1';
+    ctx.fillText(activated ? '🌈 Gökkuşağı Ağacı' : 'Gökkuşağı Ağacı (30 Arı)', 0, 2.69);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
   }
@@ -6912,7 +7899,28 @@ export class BeeSwarm2DEngine {
     ctx.translate(this.playerX, this.playerZ);
 
     // Color Bee Mastery Colored Energy Shield around player when all 10 quests are completed
-    if (this.saveState.colorBeeCompleted && this.saveState.colorBeeChosenColor) {
+    const completedShieldColor =
+      this.saveState.colorBeeCompletedColors?.[0] ??
+      (this.saveState.colorBeeCompleted ? this.saveState.colorBeeChosenColor : null);
+    if (areAllColorBeeColorsCompleted(this.saveState)) {
+      const shieldR = 1.28 + Math.sin(this.elapsed * 3.8) * 0.05;
+      const rGrad = ctx.createLinearGradient(-shieldR, -shieldR, shieldR, shieldR);
+      rGrad.addColorStop(0, 'rgba(244, 63, 94, 0.92)');
+      rGrad.addColorStop(0.25, 'rgba(250, 204, 21, 0.92)');
+      rGrad.addColorStop(0.5, 'rgba(74, 222, 128, 0.92)');
+      rGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.92)');
+      rGrad.addColorStop(1, 'rgba(168, 85, 247, 0.92)');
+      ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
+      ctx.beginPath();
+      ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rGrad;
+      ctx.lineWidth = 0.12;
+      ctx.setLineDash([0.38, 0.14]);
+      ctx.lineDashOffset = -this.elapsed * 1.8;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (completedShieldColor) {
       const shieldColors: Record<string, { stroke: string; fill: string }> = {
         blue: { stroke: 'rgba(56, 189, 248, 0.88)', fill: 'rgba(37, 99, 235, 0.18)' },
         red: { stroke: 'rgba(251, 113, 133, 0.88)', fill: 'rgba(220, 38, 38, 0.18)' },
@@ -6920,7 +7928,7 @@ export class BeeSwarm2DEngine {
         green: { stroke: 'rgba(74, 222, 128, 0.88)', fill: 'rgba(22, 163, 74, 0.18)' },
         white: { stroke: 'rgba(255, 255, 255, 0.92)', fill: 'rgba(226, 232, 240, 0.2)' },
       };
-      const sc = shieldColors[this.saveState.colorBeeChosenColor] ?? shieldColors.white;
+      const sc = shieldColors[completedShieldColor] ?? shieldColors.white;
       const shieldR = 1.24 + Math.sin(this.elapsed * 3.5) * 0.05;
       ctx.fillStyle = sc.fill;
       ctx.beginPath();
@@ -8879,7 +9887,18 @@ export class BeeSwarm2DEngine {
       ctx.stroke();
     }
 
-    if (sp.rarity === 'Super') {
+    if (sp.rarity === 'Rainbow') {
+      const hue = (this.elapsed * 120) % 360;
+      ctx.fillStyle = `hsla(${hue}, 95%, 65%, 0.34)`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `hsla(${(hue + 90) % 360}, 95%, 70%, 0.9)`;
+      ctx.lineWidth = 0.085;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (sp.rarity === 'Super') {
       ctx.fillStyle = 'rgba(244, 63, 94, 0.34)';
       ctx.beginPath();
       ctx.arc(0, 0, 0.72, 0, Math.PI * 2);
@@ -8896,18 +9915,34 @@ export class BeeSwarm2DEngine {
       ctx.fill();
     }
 
-    if (sp.colorless) {
-      ctx.globalAlpha = 0.72;
-    }
-    ctx.fillStyle = sp.bodyColor;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.38, 0.28, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    if (sp.rarity === 'Rainbow') {
+      const rGrad = ctx.createLinearGradient(-0.38, -0.28, 0.38, 0.28);
+      rGrad.addColorStop(0, '#f43f5e');
+      rGrad.addColorStop(0.25, '#facc15');
+      rGrad.addColorStop(0.5, '#4ade80');
+      rGrad.addColorStop(0.75, '#38bdf8');
+      rGrad.addColorStop(1, '#a855f7');
+      ctx.fillStyle = rGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.4, 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-0.18, -0.25, 0.1, 0.5);
+      ctx.fillRect(0.02, -0.26, 0.1, 0.52);
+    } else {
+      if (sp.colorless) {
+        ctx.globalAlpha = 0.72;
+      }
+      ctx.fillStyle = sp.bodyColor;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.38, 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
 
-    ctx.fillStyle = sp.stripeColor;
-    ctx.fillRect(-0.18, -0.25, 0.11, 0.5);
-    ctx.fillRect(0.02, -0.26, 0.1, 0.52);
+      ctx.fillStyle = sp.stripeColor;
+      ctx.fillRect(-0.18, -0.25, 0.11, 0.5);
+      ctx.fillRect(0.02, -0.26, 0.1, 0.52);
+    }
 
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
@@ -9015,20 +10050,66 @@ export class BeeSwarm2DEngine {
     } else if (
       Math.hypot(this.playerX - COLOR_BEE_POS.x, this.playerZ - COLOR_BEE_POS.z) <= 5.0
     ) {
-      const chosen = this.saveState.colorBeeChosenColor;
-      const completed = Boolean(this.saveState.colorBeeCompleted);
-      const step = Math.max(0, Math.floor(this.saveState.colorBeeQuestStep ?? 0));
+      const chosen = this.saveState.colorBeeChosenColor ?? null;
+      const completed = Boolean(chosen && isColorBeeColorDone(this.saveState, chosen));
+      const step = chosen ? getColorBeeStepForColor(this.saveState, chosen) : 0;
       const blackBearDone = this.saveState.questIndex >= BLACK_BEAR_STORY_QUEST_COUNT;
       nearby = {
         type: 'color_bee',
         label: '[E] Color Bee ile Konuş',
         sublabel: completed
-          ? 'Renk Kalkanı ve kalıcı Kovan Boost aktif!'
+          ? this.saveState.rainbowTreeActivated
+            ? 'Bu renk bitti! Gökkuşağı Ağacı açık olduğu için diğer renkleri seçebilirsin'
+            : 'Renk Kalkanı ve kalıcı Kovan Boost aktif!'
           : !chosen
             ? !blackBearDone
               ? `Önce Siyah Ayı görevlerini bitir (${Math.min(this.saveState.questIndex, BLACK_BEAR_STORY_QUEST_COUNT)}/${BLACK_BEAR_STORY_QUEST_COUNT})`
               : '25 Arı Bölgesi · Kalıcı Kovan Rengi & 10 Görev Seç!'
             : `Görev ${step + 1}/10 · Saf Renk Poleni Topla`,
+      };
+    } else if (
+      Math.hypot(this.playerX - COLOR_BEAR_POS.x, this.playerZ - COLOR_BEAR_POS.z) <= 5.0
+    ) {
+      const unlocked = Boolean(this.saveState.colorBeeCompleted);
+      const activeColor = this.saveState.colorBearActiveColor ?? null;
+      const stepIdx = activeColor
+        ? Math.max(0, Math.floor(this.saveState.colorBearSteps?.[activeColor] ?? 0))
+        : 0;
+      const colorDef = activeColor ? HIVE_COLOR_CATALOG.find((c) => c.id === activeColor) : null;
+      const ready = isColorBearQuestReady(this.saveState);
+      nearby = {
+        type: 'color_bear',
+        label: '[E] Color Bear ile Konuş (30 Arı Bölgesi)',
+        sublabel: !unlocked
+          ? 'Kilitli: Önce Color Bee görevlerini (10/10) bitir!'
+          : !activeColor
+            ? 'Seçtiğin renk için 44 görev! (Diğer renkler Gökkuşağı Ağacından açılır)'
+            : stepIdx >= COLOR_BEAR_QUEST_COUNT
+              ? this.saveState.rainbowTreeActivated
+                ? `${colorDef?.name ?? activeColor} (44/44) Tamamlandı! Başka renk seçebilirsin`
+                : `${colorDef?.name ?? activeColor} (44/44) Tamamlandı! Diğer renkler için Gökkuşağı Ağacını aç`
+              : ready
+                ? `${colorDef?.label ?? activeColor} Görev ${stepIdx + 1}/44 Hazır! Ödülünü al`
+                : `${colorDef?.label ?? activeColor} · Görev ${stepIdx + 1}/${COLOR_BEAR_QUEST_COUNT}`,
+      };
+    } else if (
+      Math.hypot(this.playerX - RAINBOW_TREE_POS.x, this.playerZ - RAINBOW_TREE_POS.z) <= 5.6
+    ) {
+      const activated = Boolean(this.saveState.rainbowTreeActivated);
+      const hasRainbowBee = this.saveState.bees.some((b) => b.speciesId === 'rainbow');
+      const allDone =
+        areAllColorBeeColorsCompleted(this.saveState) &&
+        areAllColorBearColorsCompleted(this.saveState);
+      nearby = {
+        type: 'rainbow_tree',
+        label: '[E] Gökkuşağı Ağacı (30 Arı Bölgesi)',
+        sublabel: !activated
+          ? 'Çalıştır: 40 Arı, 10 ★ Star Bee ve 99.999.999.999.999 Bal'
+          : hasRainbowBee
+            ? 'Gökkuşağı Ağacı Aktif · Rainbow Bee Kazanıldı!'
+            : allDone
+              ? 'Tüm Renk Görevleri Bitti! 1 Katrilyon Bal ile Rainbow Bee Al'
+              : 'Aktif! Diğer renk görevlerini Color Bee ve Color Bear’dan bitir',
       };
     } else {
       const shop = this.findNearestShop();
@@ -9064,6 +10145,23 @@ export class BeeSwarm2DEngine {
       } else {
         activeBuffs.push({ ...b });
       }
+    }
+    if (this.isPlayerInsideCloud()) {
+      const maxExp = this.activeClouds.reduce(
+        (acc, c) =>
+          c.expiresAt > now && Math.hypot(this.playerX - c.x, this.playerZ - c.z) <= c.radius
+            ? Math.max(acc, c.expiresAt)
+            : acc,
+        now + 1000,
+      );
+      activeBuffs.push({
+        id: 'cloud_instant',
+        label: 'Bulut (%100 Dönüşüm)',
+        color: '#38bdf8',
+        stacks: 1,
+        maxStacks: 1,
+        expiresAt: maxExp,
+      });
     }
 
     let bugStatus: BugStatus | null = null;

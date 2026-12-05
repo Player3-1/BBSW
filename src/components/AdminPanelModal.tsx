@@ -3,6 +3,7 @@ import {
   BAG_CATALOG,
   BEE_CATALOG,
   BOOTS_CATALOG,
+  COLOR_BEAR_QUEST_COUNT,
   COLOR_BEE_QUESTS,
   HIGHLAND_QUEST_FIELDS,
   HIGHLAND_QUEST_TARGET,
@@ -16,7 +17,10 @@ import {
   QUEST_LINE,
   SaveState,
   TOOL_CATALOG,
+  getColorBearQuest,
+  getColorBeeStepForColor,
   getQuestAt,
+  isColorBeeColorDone,
 } from '../game/types';
 import { LoggedUser, isAdminAccount } from './GameMenuSystem';
 import { Crown, KeyRound, Lock, ShieldCheck, Unlock, X } from 'lucide-react';
@@ -59,7 +63,7 @@ export function AdminPanelModal({
   const [spawnGifted, setSpawnGifted] = useState(true);
 
   const beeOptions = useMemo(() => {
-    const order = { Super: 0, Mythic: 1, Legendary: 2, Epic: 3, Rare: 4, Basic: 5 };
+    const order = { Rainbow: 0, Super: 1, Mythic: 2, Legendary: 3, Epic: 4, Rare: 5, Basic: 6 };
     return Object.values(BEE_CATALOG).sort((a, b) => order[a.rarity] - order[b.rarity]);
   }, []);
 
@@ -303,7 +307,9 @@ export function AdminPanelModal({
   };
 
   const activeQuest = getQuestAt(save.questIndex);
-  const currentColorStep = COLOR_BEE_QUESTS[save.colorBeeQuestStep ?? 0];
+  const activeColorBeeChoice = save.colorBeeChosenColor ?? 'blue';
+  const activeColorBeeStepIdx = getColorBeeStepForColor(save, activeColorBeeChoice);
+  const currentColorStep = COLOR_BEE_QUESTS[activeColorBeeStepIdx];
 
   return (
     <div
@@ -1085,50 +1091,253 @@ export function AdminPanelModal({
                         🌈 Color Bee Görevleri
                       </span>
                       <span className="font-mono-num font-bold text-amber-100">
-                        {save.colorBeeCompleted
-                          ? 'Tamamlandı!'
-                          : currentColorStep
-                            ? `Adım ${currentColorStep.step}/${COLOR_BEE_QUESTS.length}`
-                            : 'Renk Seçilmedi'}
+                        {save.colorBeeChosenColor
+                          ? isColorBeeColorDone(save, save.colorBeeChosenColor)
+                            ? `${save.colorBeeChosenColor.toUpperCase()} 10/10 ✓ (${HIVE_COLOR_CATALOG.filter((c) => isColorBeeColorDone(save, c.id)).length}/5 Renk)`
+                            : `${save.colorBeeChosenColor.toUpperCase()} · ${activeColorBeeStepIdx}/${COLOR_BEE_QUESTS.length}`
+                          : 'Renk Seçilmedi'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <button
                         type="button"
-                        disabled={!currentColorStep || Boolean(save.colorBeeCompleted)}
+                        disabled={!currentColorStep || Boolean(save.colorBeeChosenColor && isColorBeeColorDone(save, save.colorBeeChosenColor))}
                         onClick={() =>
                           runMutation((prev) => {
-                            const stepDef = COLOR_BEE_QUESTS[prev.colorBeeQuestStep ?? 0];
+                            const c = prev.colorBeeChosenColor ?? 'blue';
+                            const stepIdx = getColorBeeStepForColor(prev, c);
+                            const stepDef = COLOR_BEE_QUESTS[stepIdx];
                             if (!stepDef) return prev;
                             return {
                               ...prev,
-                              colorBeeChosenColor: prev.colorBeeChosenColor ?? 'blue',
+                              colorBeeChosenColor: c,
                               colorBeeProgress: stepDef.targetPollen,
+                              colorBeeProgressByColor: {
+                                ...(prev.colorBeeProgressByColor ?? {}),
+                                [c]: stepDef.targetPollen,
+                              },
                             };
                           }, 'Aktif Color Bee adımı dolduruldu!')
                         }
                         className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-purple-400 to-violet-700 py-2 px-3 font-display font-bold text-white disabled:opacity-40"
                       >
-                        Aktif Color Bee Adımını Doldur
+                        Aktif Adımı Doldur
                       </button>
 
                       <button
                         type="button"
                         onClick={() =>
-                          runMutation(
-                            (prev) => ({
+                          runMutation((prev) => {
+                            const c = prev.colorBeeChosenColor ?? 'blue';
+                            const doneSet = Array.from(new Set([...(prev.colorBeeCompletedColors ?? []), c]));
+                            return {
+                              ...prev,
+                              colorBeeChosenColor: c,
+                              colorBeeQuestStep: COLOR_BEE_QUESTS.length,
+                              colorBeeCompleted: true,
+                              colorBeeProgress: 0,
+                              colorBeeStepsByColor: {
+                                ...(prev.colorBeeStepsByColor ?? {}),
+                                [c]: COLOR_BEE_QUESTS.length,
+                              },
+                              colorBeeProgressByColor: {
+                                ...(prev.colorBeeProgressByColor ?? {}),
+                                [c]: 0,
+                              },
+                              colorBeeCompletedColors: doneSet,
+                            };
+                          }, 'Seçili Color Bee rengi 10/10 tamamlandı!')
+                        }
+                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-amber-300 to-amber-600 py-2 px-3 font-display font-bold text-[#2b1603]"
+                      >
+                        Seçili Rengi Bitir
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runMutation((prev) => {
+                            const allSteps: Partial<Record<HiveColorId, number>> = {};
+                            const allProg: Partial<Record<HiveColorId, number>> = {};
+                            const allColors: HiveColorId[] = HIVE_COLOR_CATALOG.map((c) => c.id);
+                            for (const c of allColors) {
+                              allSteps[c] = COLOR_BEE_QUESTS.length;
+                              allProg[c] = 0;
+                            }
+                            return {
                               ...prev,
                               colorBeeChosenColor: prev.colorBeeChosenColor ?? 'blue',
                               colorBeeQuestStep: COLOR_BEE_QUESTS.length,
                               colorBeeCompleted: true,
                               colorBeeProgress: 0,
-                            }),
-                            'Color Bee görev serisi tamamlandı!',
+                              colorBeeStepsByColor: allSteps,
+                              colorBeeProgressByColor: allProg,
+                              colorBeeCompletedColors: allColors,
+                            };
+                          }, 'Color Bee tüm 5 renk (50/50) tamamlandı!')
+                        }
+                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-pink-400 to-rose-700 py-2 px-3 font-display font-bold text-white"
+                      >
+                        5/5 Rengi Bitir
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Color Bear */}
+                  <div className="rounded-2xl border-[3px] border-[#14100c] bg-[#1a120c] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[#ffe259]">
+                        🎨 Color Bear (30 Arı · 44 Görev/Renk)
+                      </span>
+                      <span className="font-mono-num font-bold text-amber-100">
+                        {save.colorBearActiveColor
+                          ? `${save.colorBearActiveColor.toUpperCase()} · ${(save.colorBearSteps?.[save.colorBearActiveColor] ?? 0)}/${COLOR_BEAR_QUEST_COUNT} (${(save.colorBearCompletedColors ?? []).length}/5)`
+                          : `Renk Seçilmedi (${(save.colorBearCompletedColors ?? []).length}/5)`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runMutation((prev) => {
+                            const c = prev.colorBearActiveColor ?? 'red';
+                            const step = Math.max(0, Math.floor(prev.colorBearSteps?.[c] ?? 0));
+                            const q = getColorBearQuest(c, step);
+                            if (!q) return prev;
+                            const filled: Record<string, number> = {};
+                            for (const obj of q.objectives) filled[obj.id] = obj.required;
+                            return {
+                              ...prev,
+                              colorBeeCompleted: true,
+                              colorBearActiveColor: c,
+                              colorBearProgressByColor: {
+                                ...(prev.colorBearProgressByColor ?? {}),
+                                [c]: filled,
+                              },
+                            };
+                          }, 'Aktif Color Bear görevinin hedefleri dolduruldu!')
+                        }
+                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-orange-400 to-rose-600 py-2 px-3 font-display font-bold text-white"
+                      >
+                        Aktif Adımı Doldur
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runMutation((prev) => {
+                            const c = prev.colorBearActiveColor ?? 'red';
+                            const curDone = prev.colorBearCompletedColors ?? [];
+                            return {
+                              ...prev,
+                              colorBeeCompleted: true,
+                              colorBearActiveColor: c,
+                              colorBearSteps: {
+                                ...(prev.colorBearSteps ?? {}),
+                                [c]: COLOR_BEAR_QUEST_COUNT,
+                              },
+                              colorBearProgressByColor: {
+                                ...(prev.colorBearProgressByColor ?? {}),
+                                [c]: {},
+                              },
+                              colorBearCompletedColors: curDone.includes(c) ? curDone : [...curDone, c],
+                            };
+                          }, 'Seçili Color Bear renginin 44/44 görevi bitirildi!')
+                        }
+                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-emerald-400 to-green-700 py-2 px-3 font-display font-bold text-white"
+                      >
+                        Seçili Rengi (44/44) Bitir
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runMutation((prev) => {
+                            const allSteps: Partial<Record<HiveColorId, number>> = {};
+                            const allProg: Partial<Record<HiveColorId, Record<string, number>>> = {};
+                            const allColors: HiveColorId[] = HIVE_COLOR_CATALOG.map((c) => c.id);
+                            for (const c of allColors) {
+                              allSteps[c] = COLOR_BEAR_QUEST_COUNT;
+                              allProg[c] = {};
+                            }
+                            return {
+                              ...prev,
+                              colorBeeCompleted: true,
+                              colorBearActiveColor: prev.colorBearActiveColor ?? 'red',
+                              colorBearSteps: allSteps,
+                              colorBearProgressByColor: allProg,
+                              colorBearCompletedColors: allColors,
+                            };
+                          }, 'Color Bear tüm 5 renk (5x44) bitirildi!')
+                        }
+                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-cyan-400 to-sky-700 py-2 px-3 font-display font-bold text-white"
+                      >
+                        5/5 Rengi (44/44) Bitir
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Rainbow Tree */}
+                  <div className="rounded-2xl border-[3px] border-[#14100c] bg-[#1a120c] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[#ffe259]">
+                        🌈 Gökkuşağı Ağacı (30 Arı Bölgesi)
+                      </span>
+                      <span className="font-mono-num font-bold text-amber-100">
+                        {save.rainbowTreeActivated ? 'Aktif ✓' : 'Kilitli'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runMutation(
+                            (prev) => ({ ...prev, rainbowTreeActivated: !prev.rainbowTreeActivated }),
+                            save.rainbowTreeActivated
+                              ? 'Gökkuşağı Ağacı kapatıldı.'
+                              : 'Gökkuşağı Ağacı aktif edildi!',
                           )
                         }
-                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-amber-300 to-amber-600 py-2 px-3 font-display font-bold text-[#2b1603]"
+                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-500 py-2 px-3 font-display font-bold text-white"
                       >
-                        Tüm Color Bee Görevlerini Bitir
+                        {save.rainbowTreeActivated ? 'Ağacı Kapat' : '🌈 Gökkuşağı Ağacını Aç'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runMutation((prev) => {
+                            const allColors: HiveColorId[] = HIVE_COLOR_CATALOG.map((c) => c.id);
+                            const cbSteps: Partial<Record<HiveColorId, number>> = {};
+                            const cbProg: Partial<Record<HiveColorId, number>> = {};
+                            const bearSteps: Partial<Record<HiveColorId, number>> = {};
+                            const bearProg: Partial<Record<HiveColorId, Record<string, number>>> = {};
+                            for (const c of allColors) {
+                              cbSteps[c] = COLOR_BEE_QUESTS.length;
+                              cbProg[c] = 0;
+                              bearSteps[c] = COLOR_BEAR_QUEST_COUNT;
+                              bearProg[c] = {};
+                            }
+                            return {
+                              ...prev,
+                              rainbowTreeActivated: true,
+                              colorBeeChosenColor: prev.colorBeeChosenColor ?? 'blue',
+                              colorBeeQuestStep: COLOR_BEE_QUESTS.length,
+                              colorBeeCompleted: true,
+                              colorBeeProgress: 0,
+                              colorBeeStepsByColor: cbSteps,
+                              colorBeeProgressByColor: cbProg,
+                              colorBeeCompletedColors: allColors,
+                              colorBearActiveColor: prev.colorBearActiveColor ?? 'red',
+                              colorBearSteps: bearSteps,
+                              colorBearProgressByColor: bearProg,
+                              colorBearCompletedColors: allColors,
+                            };
+                          }, 'Gökkuşağı Ağacı + Color Bee (5/5) + Color Bear (5/5) hazır!')
+                        }
+                        className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-fuchsia-400 to-purple-800 py-2 px-3 font-display font-bold text-white"
+                      >
+                        🌟 Rainbow Bee Şartlarını Tamamla
                       </button>
                     </div>
                   </div>

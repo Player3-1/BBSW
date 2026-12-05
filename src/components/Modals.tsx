@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { ToolVisualIcon, BagVisualIcon, MaskVisualIcon, BootVisualIcon } from './ItemIcons';
 import {
+  areAllColorBearColorsCompleted,
+  areAllColorBeeColorsCompleted,
   AutoJellySettings,
   BADGES,
   BAG_CATALOG,
@@ -25,6 +27,8 @@ import {
   BLACK_BEAR_STORY_QUEST_COUNT,
   BOOTS_CATALOG,
   BootMaterialKey,
+  COLOR_BEAR_MAJORITY_FIELDS,
+  COLOR_BEAR_QUEST_COUNT,
   COLOR_BEE_QUESTS,
   computeGlobalBonuses,
   DEFAULT_AUTO_JELLY_SETTINGS,
@@ -33,6 +37,9 @@ import {
   getBadgeStat,
   getBatchJellyPrice,
   getBatchTreatPrice,
+  getColorBearQuest,
+  getColorBeeProgressForColor,
+  getColorBeeStepForColor,
   getEffectiveBagCapacity,
   getEggPrice,
   getHiveUpgradePrice,
@@ -50,6 +57,7 @@ import {
   HiveColorId,
   HiveDraggableItem,
   isAutoJellyActive,
+  isColorBeeColorDone,
   JELLY_PRICE_CAP,
   MASK_CATALOG,
   MAX_BEE_LEVEL,
@@ -59,6 +67,10 @@ import {
   POTION_CATALOG,
   PotionDef,
   QUEST_LINE,
+  RAINBOW_BEE_COST_HONEY,
+  RAINBOW_TREE_ACTIVATION_HONEY,
+  RAINBOW_TREE_REQ_BEES,
+  RAINBOW_TREE_REQ_STAR_BEES,
   ROYAL_JELLY_BEE_IDS,
   SaveState,
   SHOP_TIERS,
@@ -128,9 +140,13 @@ interface ModalsProps {
   onClaimHighlandQuest: () => void;
   onChooseColorBee: (colorId: HiveColorId) => void;
   onClaimColorBeeQuest: () => void;
+  onSelectColorBearColor: (colorId: HiveColorId) => void;
+  onClaimColorBearQuest: () => void;
   onUpdateAutoJelly: (next: AutoJellySettings) => void;
   onToggleAutoConverter: () => void;
   onConvertBerries: (fromKey: BerryInventoryKey, toKey: BerryInventoryKey, amount: number) => void;
+  onActivateRainbowTree: () => void;
+  onBuyRainbowBee: (replaceSlotIndex?: number) => void;
 }
 
 function getRarityStyle(rarity: BeeRarity): { badge: string; hexRing: string; label: string } {
@@ -170,6 +186,12 @@ function getRarityStyle(rarity: BeeRarity): { badge: string; hexRing: string; la
         badge: 'border-rose-400 bg-gradient-to-r from-rose-900/90 via-amber-900/80 to-fuchsia-900/90 text-rose-100',
         hexRing: 'bg-gradient-to-b from-rose-400 via-amber-300 to-fuchsia-500',
         label: 'Super',
+      };
+    case 'Rainbow':
+      return {
+        badge: 'border-cyan-300 bg-gradient-to-r from-rose-600/90 via-amber-500/90 to-sky-500/90 text-white',
+        hexRing: 'bg-gradient-to-b from-rose-400 via-yellow-300 via-emerald-400 to-sky-400',
+        label: 'Rainbow',
       };
   }
 }
@@ -474,9 +496,13 @@ export const Modals: React.FC<ModalsProps> = ({
   onClaimHighlandQuest,
   onChooseColorBee,
   onClaimColorBeeQuest,
+  onSelectColorBearColor,
+  onClaimColorBearQuest,
   onUpdateAutoJelly,
   onToggleAutoConverter,
   onConvertBerries,
+  onActivateRainbowTree,
+  onBuyRainbowBee,
 }) => {
   const shopTab: ShopTabId = initialShopTab;
   const [dialogueStep, setDialogueStep] = useState(0);
@@ -491,6 +517,7 @@ export const Modals: React.FC<ModalsProps> = ({
   const [beeListView, setBeeListView] = useState<'swarm' | 'catalog'>('swarm');
   const [hiveCodeCopied, setHiveCodeCopied] = useState(false);
   const [confirmDeleteUid, setConfirmDeleteUid] = useState<string | null>(null);
+  const [selectedReplaceSlot, setSelectedReplaceSlot] = useState<number>(0);
   const [dragState, setDragState] = useState<{
     item: HiveDraggableItem;
     label: string;
@@ -541,7 +568,9 @@ export const Modals: React.FC<ModalsProps> = ({
     activeModal !== 'shop' &&
     activeModal !== 'bear' &&
     activeModal !== 'highland_npc' &&
-    activeModal !== 'color_bee';
+    activeModal !== 'color_bee' &&
+    activeModal !== 'color_bear' &&
+    activeModal !== 'rainbow_tree';
 
   const activeQuest = getQuestAt(save.questIndex);
   const questAccepted = Boolean(save.questAccepted) && Boolean(activeQuest);
@@ -1081,18 +1110,273 @@ export const Modals: React.FC<ModalsProps> = ({
     );
   }
 
-  // COLOR BEE DIALOGUE OVERLAY (25-Bee Zone NPC - Permanent Hive Color Questline + Shield)
+  // RAINBOW TREE DIALOGUE OVERLAY (30-Bee Zone - Unlocks all Color Bee + Color Bear colors & sells Rainbow Bee)
+  if (activeModal === 'rainbow_tree') {
+    const starBeeCount = save.bees.filter((b) => b.gifted).length;
+    const treeActivated = Boolean(save.rainbowTreeActivated);
+    const hasEnoughBees = save.bees.length >= RAINBOW_TREE_REQ_BEES;
+    const hasEnoughStars = starBeeCount >= RAINBOW_TREE_REQ_STAR_BEES;
+    const hasActivationHoney = save.honey >= RAINBOW_TREE_ACTIVATION_HONEY;
+    const canActivate = !treeActivated && hasEnoughBees && hasEnoughStars && hasActivationHoney;
+
+    const colorBeeDoneCount = HIVE_COLOR_CATALOG.filter((c) => isColorBeeColorDone(save, c.id)).length;
+    const colorBearDoneCount = HIVE_COLOR_CATALOG.filter(
+      (c) =>
+        (save.colorBearCompletedColors ?? []).includes(c.id) ||
+        (save.colorBearSteps?.[c.id] ?? 0) >= COLOR_BEAR_QUEST_COUNT,
+    ).length;
+    const allColorBeeDone = areAllColorBeeColorsCompleted(save);
+    const allColorBearDone = areAllColorBearColorsCompleted(save);
+    const hasRainbowBee = save.bees.some((b) => b.speciesId === 'rainbow');
+    const hasRainbowHoney = save.honey >= RAINBOW_BEE_COST_HONEY;
+    const hiveHasOpenSlot = save.bees.length < save.unlockedSlots;
+    const safeReplaceIdx = Math.min(Math.max(0, selectedReplaceSlot), Math.max(0, save.bees.length - 1));
+    const canBuyRainbowBee =
+      treeActivated && !hasRainbowBee && allColorBeeDone && allColorBearDone && hasRainbowHoney;
+
+    const rainbowSp = BEE_CATALOG.rainbow;
+
+    return (
+      <div className="pointer-events-none fixed inset-0 z-30 flex items-end justify-center p-2.5 sm:p-6">
+        <div className="pointer-events-auto max-h-[88dvh] w-full max-w-2xl overflow-hidden rounded-3xl border-[4px] border-[#14100c] bg-[#1b1628] text-amber-50 shadow-[0_6px_0_#14100c,0_24px_64px_rgba(0,0,0,0.88)]">
+          <div className="bss-gloss flex items-center justify-between border-b-[3.5px] border-[#14100c] bg-gradient-to-r from-rose-500 via-amber-400 via-emerald-400 to-sky-500 px-4 py-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-display text-base font-bold text-white bss-cartoon-stroke-sm truncate">
+                🌈 Gökkuşağı Ağacı (30 Arı Bölgesi)
+              </span>
+              <span className="rounded-lg border-2 border-[#14100c] bg-[#17120e]/90 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 shrink-0">
+                {treeActivated ? 'Aktif ✓' : 'Kilitli'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kapat"
+              className="bss-gloss flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition"
+            >
+              <X className="h-3.5 w-3.5 stroke-[3]" />
+            </button>
+          </div>
+
+          <div className="p-4 space-y-3.5 max-h-[76vh] overflow-y-auto custom-scroll">
+            {!treeActivated ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border-2 border-amber-400/60 bg-gradient-to-br from-[#261a38] to-[#14101d] p-3.5 text-xs leading-relaxed text-amber-100 space-y-1.5">
+                  <div className="font-display text-sm font-extrabold text-[#ffe259]">
+                    🌳 Kadim Gökkuşağı Ağacını Uyandır!
+                  </div>
+                  <p>
+                    Gökkuşağı Ağacı çalıştırıldığında hem <strong>Color Bee</strong> hem de{' '}
+                    <strong>Color Bear</strong> için seçili tek renk kilidi kalkar ve{' '}
+                    <strong className="text-emerald-300">diğer tüm renklerin görev serilerini</strong>{' '}
+                    yapabilirsin! Tüm renk görevlerini bitirdiğinde ağacın altından{' '}
+                    <strong className="text-cyan-300">Rainbow Bee</strong> alabilirsin.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border-2 border-[#14100c] bg-[#14101a] p-3 space-y-2 text-xs font-extrabold">
+                  <div className="text-[11px] uppercase tracking-wide text-amber-300/80">
+                    Çalıştırma Gereksinimleri
+                  </div>
+                  <div className={`flex items-center justify-between rounded-lg border px-3 py-2 ${hasEnoughBees ? 'border-emerald-500/70 bg-emerald-950/35 text-emerald-300' : 'border-rose-700/70 bg-rose-950/30 text-rose-200'}`}>
+                    <span>🐝 {RAINBOW_TREE_REQ_BEES} Arı Sahip Ol</span>
+                    <span className="font-mono-num">
+                      {Math.min(save.bees.length, RAINBOW_TREE_REQ_BEES)}/{RAINBOW_TREE_REQ_BEES} {hasEnoughBees ? '✓' : ''}
+                    </span>
+                  </div>
+                  <div className={`flex items-center justify-between rounded-lg border px-3 py-2 ${hasEnoughStars ? 'border-emerald-500/70 bg-emerald-950/35 text-emerald-300' : 'border-rose-700/70 bg-rose-950/30 text-rose-200'}`}>
+                    <span>★ {RAINBOW_TREE_REQ_STAR_BEES} Star Bee (Yıldızlı Arı)</span>
+                    <span className="font-mono-num">
+                      {Math.min(starBeeCount, RAINBOW_TREE_REQ_STAR_BEES)}/{RAINBOW_TREE_REQ_STAR_BEES} {hasEnoughStars ? '✓' : ''}
+                    </span>
+                  </div>
+                  <div className={`flex items-center justify-between rounded-lg border px-3 py-2 ${hasActivationHoney ? 'border-emerald-500/70 bg-emerald-950/35 text-emerald-300' : 'border-rose-700/70 bg-rose-950/30 text-rose-200'}`}>
+                    <span>🍯 Bal Bedeli</span>
+                    <span className="font-mono-num">
+                      {Math.floor(save.honey).toLocaleString('tr-TR')} / {RAINBOW_TREE_ACTIVATION_HONEY.toLocaleString('tr-TR')} {hasActivationHoney ? '✓' : ''}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="rounded-xl border-2 border-b-4 border-[#14100c] bg-[#2d2635] px-4 py-2 text-xs font-extrabold text-amber-100 hover:brightness-110"
+                  >
+                    Kapat
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canActivate}
+                    onClick={onActivateRainbowTree}
+                    className="bss-gloss rounded-xl border-2 border-b-4 border-[#14100c] bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-500 px-5 py-2 font-display text-xs font-extrabold text-white bss-cartoon-stroke-sm hover:brightness-110 disabled:opacity-45 disabled:grayscale active:translate-y-0.5 active:border-b-2 transition"
+                  >
+                    🌈 Gökkuşağı Ağacını Çalıştır
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="rounded-xl border-2 border-emerald-500/60 bg-emerald-950/30 px-3.5 py-2 text-xs font-extrabold text-emerald-200">
+                  ✓ Gökkuşağı Ağacı Aktif! Color Bee ve Color Bear’da tüm 5 rengin görevlerini yapabilirsin.
+                </div>
+
+                {/* Rainbow Bee Showcase */}
+                <div className="rounded-2xl border-2 border-cyan-300/70 bg-gradient-to-br from-[#271b3b] via-[#1c1a32] to-[#112432] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-base font-extrabold text-white">
+                        🌈 {rainbowSp.name}
+                      </span>
+                      <span className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${getRarityStyle('Rainbow').badge}`}>
+                        Rainbow
+                      </span>
+                    </div>
+                    <span className="font-mono-num text-xs font-extrabold text-amber-300">
+                      1.000.000.000.000.000 Bal
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono-num text-[11px] font-extrabold">
+                    <div className="rounded-lg border border-[#14100c] bg-[#130f1d] px-2 py-1 text-amber-300">
+                      🍯 {rainbowSp.convertAmount.toLocaleString('tr-TR')} bal/sn
+                    </div>
+                    <div className="rounded-lg border border-[#14100c] bg-[#130f1d] px-2 py-1 text-rose-300">
+                      ⚔ {rainbowSp.attack} Hasar
+                    </div>
+                    <div className="rounded-lg border border-[#14100c] bg-[#130f1d] px-2 py-1 text-emerald-300">
+                      🌸 {rainbowSp.gatherAmount} Polen
+                    </div>
+                    <div className="rounded-lg border border-[#14100c] bg-[#130f1d] px-2 py-1 text-cyan-300">
+                      ⚡ {rainbowSp.speed} Hız
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10.5px]">
+                    <div className="rounded-lg border border-white/15 bg-[#120e1c] p-2">
+                      <div className="font-extrabold text-pink-300">🌈 Rainbow Token (35sn)</div>
+                      <div className="text-amber-100/80">Stacklenemez. 15sn boyunca +%100 Anında Bal &amp; +%100 Tüm Polen verir.</div>
+                    </div>
+                    <div className="rounded-lg border border-white/15 bg-[#120e1c] p-2">
+                      <div className="font-extrabold text-amber-300">💣 Rainbow Bomb (20sn)</div>
+                      <div className="text-amber-100/80">Gökyüzünden 3 gökkuşağı bombası düşer, her biri 4×4 alandaki tüm polenleri toplar.</div>
+                    </div>
+                    <div className="rounded-lg border border-white/15 bg-[#120e1c] p-2">
+                      <div className="font-extrabold text-sky-300">☁️ Cloud Token (35sn)</div>
+                      <div className="text-amber-100/80">11sn duran bir bulut oluşturur. Bulutun içinde durursan %100 anında dönüşüm verir.</div>
+                    </div>
+                    <div className="rounded-lg border border-white/15 bg-[#120e1c] p-2">
+                      <div className="font-extrabold text-cyan-300">🌊 Tsunami Token (25sn)</div>
+                      <div className="text-amber-100/80">Peş peşe 3 tsunami dalgası gönderip tüm çiçekleri en yüksek haline büyütür.</div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-yellow-300/40 bg-yellow-950/30 px-2.5 py-1.5 text-[11px] font-bold text-yellow-200">
+                    ★ Yıldızlı Bonus: {rainbowSp.giftedBonusLabel}
+                  </div>
+                </div>
+
+                {/* Rainbow Bee Unlock Checklist */}
+                <div className="rounded-xl border-2 border-[#14100c] bg-[#14101a] p-3 space-y-1.5 text-xs font-extrabold">
+                  <div className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${allColorBeeDone ? 'border-emerald-500/70 bg-emerald-950/35 text-emerald-300' : 'border-rose-700/70 bg-rose-950/30 text-rose-200'}`}>
+                    <span>🌈 Color Bee Tüm Renk Görevleri (10/10)</span>
+                    <span className="font-mono-num">{colorBeeDoneCount}/5 {allColorBeeDone ? '✓' : ''}</span>
+                  </div>
+                  <div className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${allColorBearDone ? 'border-emerald-500/70 bg-emerald-950/35 text-emerald-300' : 'border-rose-700/70 bg-rose-950/30 text-rose-200'}`}>
+                    <span>🎨 Color Bear Tüm Renk Görevleri (44/44)</span>
+                    <span className="font-mono-num">{colorBearDoneCount}/5 {allColorBearDone ? '✓' : ''}</span>
+                  </div>
+                  <div className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${hasRainbowHoney ? 'border-emerald-500/70 bg-emerald-950/35 text-emerald-300' : 'border-rose-700/70 bg-rose-950/30 text-rose-200'}`}>
+                    <span>🍯 Rainbow Bee Bedeli</span>
+                    <span className="font-mono-num">
+                      {Math.floor(save.honey).toLocaleString('tr-TR')} / {RAINBOW_BEE_COST_HONEY.toLocaleString('tr-TR')} {hasRainbowHoney ? '✓' : ''}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Purchase / Replace Selector */}
+                {hasRainbowBee ? (
+                  <div className="rounded-xl border-2 border-emerald-400/70 bg-emerald-950/40 p-3 text-center text-xs font-extrabold text-emerald-200">
+                    ✓ Rainbow Bee zaten kovanında!
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {!hiveHasOpenSlot && save.bees.length > 0 && (
+                      <div className="rounded-xl border-2 border-amber-400/50 bg-[#14101a] p-2.5 space-y-2">
+                        <div className="text-[11px] font-extrabold text-amber-200">
+                          Kovanın dolu ({save.bees.length}/{save.unlockedSlots}). Rainbow Bee ile değiştirmek istediğin peteği seç:
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto custom-scroll pr-1">
+                          {save.bees.map((bee, idx) => {
+                            const sp = BEE_CATALOG[bee.speciesId];
+                            const selected = safeReplaceIdx === idx;
+                            return (
+                              <button
+                                key={bee.uid}
+                                type="button"
+                                onClick={() => setSelectedReplaceSlot(idx)}
+                                className={`rounded-lg border px-2 py-1 text-left text-[10px] font-bold transition ${
+                                  selected
+                                    ? 'border-cyan-300 bg-cyan-950/70 text-white'
+                                    : 'border-[#2d2538] bg-[#1e1828] text-amber-100/80 hover:border-amber-400/50'
+                                }`}
+                              >
+                                <div className="truncate font-extrabold">
+                                  #{idx + 1} {bee.gifted ? '★ ' : ''}{sp?.name ?? bee.speciesId}
+                                </div>
+                                <div className="text-[9px] text-amber-200/70">Lv.{bee.level}</div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-xl border-2 border-b-4 border-[#14100c] bg-[#2d2635] px-4 py-2 text-xs font-extrabold text-amber-100 hover:brightness-110"
+                      >
+                        Kapat
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canBuyRainbowBee}
+                        onClick={() => onBuyRainbowBee(hiveHasOpenSlot ? undefined : safeReplaceIdx)}
+                        className="bss-gloss rounded-xl border-2 border-b-4 border-[#14100c] bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-500 px-5 py-2 font-display text-xs font-extrabold text-white bss-cartoon-stroke-sm hover:brightness-110 disabled:opacity-45 disabled:grayscale active:translate-y-0.5 active:border-b-2 transition"
+                      >
+                        {hiveHasOpenSlot
+                          ? '🌈 Rainbow Bee Al (1 Katrilyon Bal)'
+                          : `🌈 Petek #${safeReplaceIdx + 1} Yerine Rainbow Bee Al`}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // COLOR BEE DIALOGUE OVERLAY (25-Bee Zone NPC - Permanent until Rainbow Tree, then all 5 colors unlock)
   if (activeModal === 'color_bee') {
     const needsBees = save.bees.length < 25;
     const needsBlackBear = save.questIndex < BLACK_BEAR_STORY_QUEST_COUNT;
+    const treeActivated = Boolean(save.rainbowTreeActivated);
     const chosenColor = save.colorBeeChosenColor ?? null;
     const locked = !chosenColor && (needsBees || needsBlackBear);
     const colorDef = chosenColor ? HIVE_COLOR_CATALOG.find((c) => c.id === chosenColor) : null;
-    const stepIdx = Math.max(0, Math.min(COLOR_BEE_QUESTS.length - 1, save.colorBeeQuestStep ?? 0));
+    const stepRaw = chosenColor ? getColorBeeStepForColor(save, chosenColor) : 0;
+    const stepIdx = Math.max(0, Math.min(COLOR_BEE_QUESTS.length - 1, stepRaw));
     const currentQuest = COLOR_BEE_QUESTS[stepIdx];
-    const progress = Math.floor(save.colorBeeProgress ?? 0);
-    const completed = Boolean(save.colorBeeCompleted);
+    const progress = chosenColor ? Math.floor(getColorBeeProgressForColor(save, chosenColor)) : 0;
+    const completed = chosenColor ? isColorBeeColorDone(save, chosenColor) : false;
     const readyToClaim = Boolean(chosenColor && !completed && progress >= currentQuest.targetPollen);
+    const doneColorsCount = HIVE_COLOR_CATALOG.filter((c) => isColorBeeColorDone(save, c.id)).length;
 
     const colorRewardDesc: Record<HiveColorId, string> = {
       blue: '+%25 Blue Polen · +%25 Depolama + Mavi Kalkan',
@@ -1116,13 +1400,13 @@ export const Modals: React.FC<ModalsProps> = ({
       <div className="pointer-events-none fixed inset-0 z-30 flex items-end justify-center p-2.5 sm:p-6">
         <div className="pointer-events-auto max-h-[86dvh] w-full max-w-2xl overflow-hidden rounded-3xl border-[4px] border-[#14100c] bg-[#241b2e] text-amber-50 shadow-[0_6px_0_#14100c,0_24px_64px_rgba(0,0,0,0.88)]">
           <div className={`bss-gloss flex items-center justify-between border-b-[3.5px] border-[#14100c] bg-gradient-to-r ${activeHeader} px-4 py-2.5`}>
-            <div className="flex items-center gap-2">
-              <span className="font-display text-base font-bold text-white bss-cartoon-stroke-sm">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-display text-base font-bold text-white bss-cartoon-stroke-sm truncate">
                 🌈 Color Bee (25 Arı Bölgesi)
               </span>
               {colorDef && (
-                <span className="rounded-lg border-2 border-[#14100c] bg-[#17120e]/90 px-2 py-0.5 text-[11px] font-extrabold text-amber-200">
-                  {colorDef.name} · {completed ? '10/10 Tamamlandı' : `Görev ${currentQuest.step}/10`}
+                <span className="rounded-lg border-2 border-[#14100c] bg-[#17120e]/90 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 shrink-0">
+                  {colorDef.name} · {completed ? '10/10 ✓' : `Görev ${currentQuest.step}/10`}
                 </span>
               )}
             </div>
@@ -1130,13 +1414,50 @@ export const Modals: React.FC<ModalsProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Kapat"
-              className="bss-gloss flex h-7 w-7 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition"
+              className="bss-gloss flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition"
             >
               <X className="h-3.5 w-3.5 stroke-[3]" />
             </button>
           </div>
 
           <div className="p-4 space-y-3.5 max-h-[75vh] overflow-y-auto custom-scroll">
+            {!locked && treeActivated && (
+              <div className="rounded-xl border-2 border-[#14100c] bg-[#130f1a] p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold text-amber-200">
+                  <span>🌈 Gökkuşağı Ağacı Aktif — Tüm Renkleri Tamamla:</span>
+                  <span className="text-emerald-300">Tamamlanan: {doneColorsCount}/5 Renk</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                  {HIVE_COLOR_CATALOG.map((c) => {
+                    const s = getColorBeeStepForColor(save, c.id);
+                    const isSel = chosenColor === c.id;
+                    const isDone = isColorBeeColorDone(save, c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => onChooseColorBee(c.id)}
+                        className={`flex flex-col items-center gap-0.5 rounded-xl border-2 px-2 py-1.5 text-center transition ${
+                          isSel
+                            ? 'border-[#ffe259] bg-[#2a2038] shadow'
+                            : 'border-[#272033] bg-[#1c1626] hover:border-amber-400/60'
+                        }`}
+                      >
+                        <span
+                          className="h-4 w-4 rounded-full border border-[#14100c]"
+                          style={{ backgroundColor: c.primaryColor }}
+                        />
+                        <span className="text-[11px] font-extrabold text-white">{c.label}</span>
+                        <span className={`font-mono-num text-[9.5px] font-extrabold ${isDone ? 'text-emerald-300' : 'text-amber-200/80'}`}>
+                          {isDone ? '10/10 ✓' : `${s}/10`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {locked ? (
               <div className="rounded-xl border-2 border-rose-800 bg-[#141018] p-5 text-center space-y-2.5">
                 <Lock className="mx-auto h-7 w-7 text-rose-400" />
@@ -1160,8 +1481,16 @@ export const Modals: React.FC<ModalsProps> = ({
             ) : !chosenColor ? (
               <div className="space-y-3">
                 <div className="rounded-xl border-2 border-amber-500/60 bg-amber-950/35 px-3.5 py-2.5 text-xs leading-relaxed text-amber-100">
-                  <strong className="text-amber-300">⚠️ Kalıcı Seçim Uyarısı:</strong> Bir kovan rengi seçtiğinde o renk için{' '}
-                  <strong>10 devasa polen görevi</strong> açılır ve seçtiğin renk <strong>bir daha değiştirilemez!</strong> Tüm 10 görevi tamamladığında kalıcı kovan gücü + karakterinin etrafında <strong>Renk Kalkanı</strong> kazanırsın.
+                  {treeActivated ? (
+                    <>
+                      <strong className="text-emerald-300">🌈 Gökkuşağı Ağacı Aktif:</strong> Yukarıdan veya aşağıdan istediğin rengi seçip 10 görevini yapabilir ve dilediğin zaman diğer renklere geçebilirsin!
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-amber-300">⚠️ Kilitli Seçim Uyarısı:</strong> Bir kovan rengi seçtiğinde o renk için{' '}
+                      <strong>10 devasa polen görevi</strong> açılır. Diğer renkleri açmak için <strong>30 Arı Bölgesindeki Gökkuşağı Ağacını</strong> çalıştırman gerekir!
+                    </>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {HIVE_COLOR_CATALOG.map((c) => (
@@ -1186,7 +1515,7 @@ export const Modals: React.FC<ModalsProps> = ({
                         onClick={() => onChooseColorBee(c.id)}
                         className="mt-3 w-full rounded-lg border-2 border-b-4 border-[#14100c] bg-gradient-to-b from-[#fde047] to-[#f59e0b] py-1.5 text-xs font-extrabold text-[#2b1603] hover:brightness-105 active:translate-y-0.5 active:border-b-2 transition"
                       >
-                        {c.label} Seç (Kalıcı)
+                        {c.label} Seç
                       </button>
                     </div>
                   ))}
@@ -1198,7 +1527,9 @@ export const Modals: React.FC<ModalsProps> = ({
                   🛡️ {colorDef?.name} Kalkanı ve Kadim Güçlendirme Aktif!
                 </div>
                 <p className="text-xs text-amber-100/90">
-                  Color Bee’nin 10 görevinin tamamını bitirdin! Kalıcı güçlendirmen:
+                  {treeActivated
+                    ? 'Bu rengin 10 görevini bitirdin! Yukarıdan başka bir renk seçerek kalan renklere devam edebilirsin.'
+                    : 'Color Bee’nin 10 görevinin tamamını bitirdin! Diğer renkleri yapmak için 30 Arı Bölgesindeki Gökkuşağı Ağacını çalıştır.'}
                 </p>
                 <div className="inline-block rounded-lg border border-emerald-500/60 bg-[#141018] px-3.5 py-2 text-xs font-extrabold text-emerald-300">
                   {colorRewardDesc[chosenColor]}
@@ -1308,6 +1639,322 @@ export const Modals: React.FC<ModalsProps> = ({
     );
   }
 
+  // COLOR BEAR DIALOGUE OVERLAY (30-Bee Zone NPC - 44 escalating quests per color, locked to 1 color until Rainbow Tree)
+  if (activeModal === 'color_bear') {
+    const unlocked = Boolean(save.colorBeeCompleted || (save.colorBeeCompletedColors?.length ?? 0) > 0);
+    const treeActivated = Boolean(save.rainbowTreeActivated);
+    const activeColor = save.colorBearActiveColor ?? null;
+    const colorDef = activeColor ? HIVE_COLOR_CATALOG.find((c) => c.id === activeColor) : null;
+    const stepIdx = activeColor
+      ? Math.max(0, Math.floor(save.colorBearSteps?.[activeColor] ?? 0))
+      : 0;
+    const currentQuest = getColorBearQuest(activeColor, stepIdx);
+    const prog = (activeColor ? save.colorBearProgressByColor?.[activeColor] : undefined) ?? {};
+    const colorDone = Boolean(activeColor && stepIdx >= COLOR_BEAR_QUEST_COUNT);
+    const readyToClaim = Boolean(
+      unlocked &&
+        activeColor &&
+        currentQuest &&
+        currentQuest.objectives.every((obj) => Math.floor(prog[obj.id] ?? 0) >= obj.required),
+    );
+    const masteredColors = save.colorBearCompletedColors ?? [];
+
+    const colorTheme: Record<HiveColorId, { header: string; pill: string; bar: string }> = {
+      blue: { header: 'from-sky-500 to-blue-800', pill: 'text-sky-300 border-sky-500/60', bar: 'from-sky-400 to-blue-600' },
+      red: { header: 'from-rose-500 to-red-800', pill: 'text-rose-300 border-rose-500/60', bar: 'from-rose-400 to-red-600' },
+      black: { header: 'from-purple-600 to-zinc-900', pill: 'text-purple-300 border-purple-500/60', bar: 'from-purple-400 to-fuchsia-700' },
+      green: { header: 'from-emerald-500 to-green-800', pill: 'text-emerald-300 border-emerald-500/60', bar: 'from-emerald-400 to-green-600' },
+      white: { header: 'from-slate-200 to-slate-500', pill: 'text-slate-100 border-slate-300/60', bar: 'from-white to-slate-400' },
+    };
+
+    const berryNameMap: Record<HiveColorId, string> = {
+      red: 'Redberry',
+      blue: 'Blueberry',
+      black: 'Blackberry',
+      green: 'Greenberry',
+      white: 'Whiteberry',
+    };
+    const potionNameMap: Record<HiveColorId, string> = {
+      red: 'Red Potion',
+      blue: 'Blue Potion',
+      black: 'Black Potion',
+      green: 'Green Potion',
+      white: 'White Potion',
+    };
+
+    const activeHeader = activeColor
+      ? colorTheme[activeColor].header
+      : 'from-[#ef4444] via-[#eab308] to-[#3b82f6]';
+
+    return (
+      <div className="pointer-events-none fixed inset-0 z-30 flex items-end justify-center p-2.5 sm:p-6">
+        <div className="pointer-events-auto max-h-[88dvh] w-full max-w-2xl overflow-hidden rounded-3xl border-[4px] border-[#14100c] bg-[#1e1726] text-amber-50 shadow-[0_6px_0_#14100c,0_24px_64px_rgba(0,0,0,0.88)]">
+          <div className={`bss-gloss flex items-center justify-between border-b-[3.5px] border-[#14100c] bg-gradient-to-r ${activeHeader} px-4 py-2.5`}>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-display text-base font-bold text-white bss-cartoon-stroke-sm truncate">
+                🎨 Color Bear (30 Arı Bölgesi)
+              </span>
+              {colorDef && (
+                <span className="rounded-lg border-2 border-[#14100c] bg-[#17120e]/90 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 shrink-0">
+                  {colorDef.label} · {colorDone ? '44/44 ✓' : `Görev ${stepIdx + 1}/${COLOR_BEAR_QUEST_COUNT}`}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kapat"
+              className="bss-gloss flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow hover:brightness-110 active:translate-y-0.5 active:border-b-2 transition"
+            >
+              <X className="h-3.5 w-3.5 stroke-[3]" />
+            </button>
+          </div>
+
+          <div className="p-4 space-y-3.5 max-h-[76vh] overflow-y-auto custom-scroll">
+            {!unlocked ? (
+              <div className="rounded-xl border-2 border-rose-800 bg-[#141018] p-5 text-center space-y-2.5">
+                <Lock className="mx-auto h-7 w-7 text-rose-400" />
+                <div className="font-display text-sm font-extrabold text-white">
+                  Color Bear Görevleri Kilitli
+                </div>
+                <p className="text-xs text-amber-100/85 leading-relaxed">
+                  Color Bear’ın her renk için 44 zorlu görevini açabilmen için önce{' '}
+                  <strong className="text-pink-300">Color Bee’nin 10 görevini</strong> tamamen bitirmen gerekiyor!
+                </p>
+                <div className="mx-auto max-w-sm rounded-lg border border-rose-700/70 bg-rose-950/35 px-3 py-2 text-xs font-extrabold text-rose-200 flex items-center justify-between">
+                  <span>🌈 Color Bee İlerlemesi</span>
+                  <span>
+                    {save.colorBeeChosenColor
+                      ? `${getColorBeeStepForColor(save, save.colorBeeChosenColor)}/10`
+                      : 'Henüz Başlanmadı (0/10)'}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Color Selector Strip (Locked to 1 color until Rainbow Tree is activated) */}
+                <div className="rounded-xl border-2 border-[#14100c] bg-[#130f1a] p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold text-amber-200">
+                    <span>
+                      {treeActivated
+                        ? 'Polen Rengini Seç (Her Renk 44 Görev):'
+                        : activeColor
+                          ? 'Seçili Renk (Diğerleri Gökkuşağı Ağacıyla Açılır):'
+                          : 'Polen Rengini Seç (Gökkuşağı Ağacına Kadar Tek Renk):'}
+                    </span>
+                    {masteredColors.length > 0 && (
+                      <span className="text-emerald-300">
+                        Ustalaşılan: {masteredColors.length}/5 (+%{masteredColors.length * 10} Tüm Polen)
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                    {HIVE_COLOR_CATALOG.map((c) => {
+                      const s = Math.min(COLOR_BEAR_QUEST_COUNT, Math.floor(save.colorBearSteps?.[c.id] ?? 0));
+                      const isSel = activeColor === c.id;
+                      const isMastered = s >= COLOR_BEAR_QUEST_COUNT;
+                      const isLockedOut = Boolean(!treeActivated && activeColor && activeColor !== c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={isLockedOut}
+                          onClick={() => onSelectColorBearColor(c.id)}
+                          className={`flex flex-col items-center gap-0.5 rounded-xl border-2 px-2 py-1.5 text-center transition ${
+                            isSel
+                              ? 'border-[#ffe259] bg-[#2a2038] shadow'
+                              : isLockedOut
+                                ? 'border-[#231d2d] bg-[#15111c] opacity-45 cursor-not-allowed'
+                                : 'border-[#272033] bg-[#1c1626] hover:border-amber-400/60'
+                          }`}
+                        >
+                          <span
+                            className="h-4 w-4 rounded-full border border-[#14100c]"
+                            style={{ backgroundColor: c.primaryColor }}
+                          />
+                          <span className="text-[11px] font-extrabold text-white">{c.label}</span>
+                          <span
+                            className={`font-mono-num text-[9.5px] font-extrabold ${
+                              isMastered ? 'text-emerald-300' : 'text-amber-200/80'
+                            }`}
+                          >
+                            {isLockedOut ? '🔒 Ağaç' : isMastered ? '44/44 ✓' : `${s}/44`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {!activeColor ? (
+                  <div className="rounded-xl border-2 border-amber-500/60 bg-amber-950/30 p-4 text-center space-y-2">
+                    <div className="font-display text-sm font-extrabold text-[#ffe259]">
+                      🎨 İstediğin Polen Rengini Seç!
+                    </div>
+                    <p className="text-xs text-amber-100/85 leading-relaxed">
+                      Her renk için <strong>44 görev</strong> vardır. {!treeActivated && (
+                        <>
+                          <strong className="text-amber-300">Gökkuşağı Ağacı çalıştırılana kadar sadece 1 renk seçebilirsin!</strong>{' '}
+                        </>
+                      )}Görevler sadece renk poleni değil, o rengin çoğunlukta olduğu tarlalardan da polen ister ve ilerledikçe çok zorlaşır. Ödüller arasında dev Bal, Meyve, Elmas &amp; Super Egg, Star Treat ve her 44/44 tamamlamada kalıcı{' '}
+                      <strong className="text-emerald-300">+%35 Renk Poleni &amp; +%10 Tüm Polen</strong> ustalık bonusu bulunur!
+                    </p>
+                  </div>
+                ) : colorDone || !currentQuest ? (
+                  <div className="rounded-xl border-2 border-emerald-500/70 bg-emerald-950/30 p-4 text-center space-y-2">
+                    <div className="font-display text-base font-extrabold text-emerald-300">
+                      👑 {colorDef?.name} Serisi (44/44) Tamamlandı!
+                    </div>
+                    <p className="text-xs text-amber-100/90">
+                      Bu rengin 44 görevini de bitirdin! Kalıcı bonusun aktif:{' '}
+                      <strong className="text-emerald-300">+%35 {colorDef?.label} Polen &amp; +%10 Tüm Polen</strong>.{' '}
+                      {treeActivated
+                        ? 'Yukarıdan başka bir renk seçerek diğer 44 görevlik serilere devam edebilirsin!'
+                        : 'Diğer renklerin 44 görevlik serilerini açmak için 30 Arı Bölgesindeki Gökkuşağı Ağacını çalıştır!'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="rounded-xl border-2 border-[#14100c] bg-[#141018] p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-display text-sm font-extrabold text-[#ffe259]">
+                          {currentQuest.step}/44 · {currentQuest.title}
+                        </span>
+                        <span className={`rounded border bg-[#1c1622] px-2 py-0.5 text-[10.5px] font-extrabold ${colorTheme[activeColor].pill}`}>
+                          {colorDef?.label} Yolu
+                        </span>
+                      </div>
+                      <p className="text-xs text-amber-100/85 leading-relaxed">{currentQuest.dialogue}</p>
+
+                      {/* Multi-objective progress bars */}
+                      <div className="space-y-1.5">
+                        {currentQuest.objectives.map((obj) => {
+                          const cur = Math.min(obj.required, Math.floor(prog[obj.id] ?? 0));
+                          const pct = Math.min(100, (cur / obj.required) * 100);
+                          const done = cur >= obj.required;
+                          return (
+                            <div
+                              key={obj.id}
+                              className="relative h-7 overflow-hidden rounded-lg border-2 border-[#14100c] bg-[#0d0a12]"
+                            >
+                              <div
+                                className={`h-full bg-gradient-to-r ${
+                                  done ? 'from-emerald-400 to-green-600' : colorTheme[activeColor].bar
+                                } transition-all`}
+                                style={{ width: `${pct}%` }}
+                              />
+                              <div className="absolute inset-0 flex items-center justify-between gap-2 px-2.5 font-mono-num text-[10.5px] font-extrabold text-white drop-shadow-[0_1px_1px_#000]">
+                                <span className="truncate font-sans">{obj.label}</span>
+                                <span className="shrink-0">
+                                  {cur.toLocaleString('tr-TR')} / {obj.required.toLocaleString('tr-TR')}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Rewards Preview */}
+                      <div className="pt-1 space-y-1">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wide text-amber-300/85">
+                          Görev Ödülleri:
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 text-[10.5px] font-extrabold">
+                          <span className="rounded border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-amber-300">
+                            +{currentQuest.rewards.honey.toLocaleString('tr-TR')} Bal
+                          </span>
+                          {currentQuest.rewards.berries && (
+                            <span className="rounded border border-pink-500/40 bg-pink-950/40 px-2 py-0.5 text-pink-200">
+                              +{currentQuest.rewards.berries.toLocaleString('tr-TR')} {berryNameMap[activeColor]}
+                            </span>
+                          )}
+                          {currentQuest.rewards.allBerries && (
+                            <span className="rounded border border-emerald-400/50 bg-emerald-950/40 px-2 py-0.5 text-emerald-200">
+                              +{currentQuest.rewards.allBerries.toLocaleString('tr-TR')} Tüm Meyveler
+                            </span>
+                          )}
+                          {currentQuest.rewards.royalJellies && (
+                            <span className="rounded border border-purple-500/40 bg-purple-950/40 px-2 py-0.5 text-purple-300">
+                              +{currentQuest.rewards.royalJellies.toLocaleString('tr-TR')} Royal Jelly
+                            </span>
+                          )}
+                          {currentQuest.rewards.treats && (
+                            <span className="rounded border border-orange-500/40 bg-orange-950/40 px-2 py-0.5 text-orange-200">
+                              +{currentQuest.rewards.treats.toLocaleString('tr-TR')} Treat
+                            </span>
+                          )}
+                          {currentQuest.rewards.tickets && (
+                            <span className="rounded border border-yellow-500/40 bg-yellow-950/40 px-2 py-0.5 text-yellow-200">
+                              +{currentQuest.rewards.tickets.toLocaleString('tr-TR')} 🎫
+                            </span>
+                          )}
+                          {currentQuest.rewards.potions && (
+                            <span className="rounded border border-cyan-500/40 bg-cyan-950/40 px-2 py-0.5 text-cyan-200">
+                              +{currentQuest.rewards.potions} {potionNameMap[activeColor]}
+                            </span>
+                          )}
+                          {currentQuest.rewards.superPotions && (
+                            <span className="rounded border border-fuchsia-400/50 bg-fuchsia-950/40 px-2 py-0.5 text-fuchsia-200">
+                              +{currentQuest.rewards.superPotions} Super Potion
+                            </span>
+                          )}
+                          {currentQuest.rewards.instantConverters && (
+                            <span className="rounded border border-sky-400/50 bg-sky-950/40 px-2 py-0.5 text-sky-200">
+                              +{currentQuest.rewards.instantConverters} Instant Converter
+                            </span>
+                          )}
+                          {currentQuest.rewards.diamondEggs && (
+                            <span className="rounded border border-sky-300/60 bg-sky-900/50 px-2 py-0.5 text-sky-200">
+                              💎 +{currentQuest.rewards.diamondEggs} Diamond Egg
+                            </span>
+                          )}
+                          {currentQuest.rewards.starTreats && (
+                            <span className="rounded border border-yellow-300/70 bg-yellow-900/50 px-2 py-0.5 text-yellow-200">
+                              ★ +{currentQuest.rewards.starTreats} Star Treat
+                            </span>
+                          )}
+                          {currentQuest.rewards.superEggs && (
+                            <span className="rounded border border-rose-400/80 bg-rose-950/60 px-2 py-0.5 text-rose-200">
+                              🥚 +{currentQuest.rewards.superEggs} Super Egg
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] font-bold text-amber-200/75">
+                        Çoğunluk Tarlalar:{' '}
+                        {COLOR_BEAR_MAJORITY_FIELDS[activeColor].map((f) => f.name.replace(' Field', '')).join(', ')}
+                      </div>
+                      {readyToClaim ? (
+                        <button
+                          type="button"
+                          onClick={onClaimColorBearQuest}
+                          className="shrink-0 rounded-xl border-2 border-b-4 border-[#15803d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-5 py-2 text-xs font-extrabold text-[#052e16] hover:brightness-105 active:translate-y-0.5 active:border-b-2 transition"
+                        >
+                          Ödülü Al &amp; İlerle ({currentQuest.step}/44)
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={onClose}
+                          className="shrink-0 rounded-xl border-2 border-b-4 border-[#14100c] bg-[#2d2635] px-4 py-1.5 text-xs font-extrabold text-amber-100 hover:brightness-110"
+                        >
+                          Devam Et
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // BSS Left-Anchored Vertical Slide-Out Drawer (No Kovan Honeycomb GUI)
   if (isDrawer) {
     const drawerWidth = 'w-[325px] sm:w-[340px] max-w-[calc(100vw-16px)]';
@@ -1406,6 +2053,22 @@ export const Modals: React.FC<ModalsProps> = ({
               <span>{save.inventory.tickets} 🎫</span>
             </div>
           </div>
+
+          {activeModal === 'items' && (save.toolId === 'peak_shovel' || save.ownedTools.includes('peak_shovel')) && (() => {
+            const pLvl = Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(save.peakShovelLevel ?? 0)));
+            const pXp = Math.max(0, Math.floor(save.peakShovelXp ?? 0));
+            const pNeed = getPeakShovelXpNeeded(pLvl);
+            return (
+              <div className="flex items-center justify-between border-b-2 border-[#14100c] bg-[#1a120c] px-3 py-1 font-mono-num text-[10.5px] font-extrabold text-yellow-200">
+                <span>⛏️ Peak Shovel Sv.{pLvl}/{MAX_PEAK_SHOVEL_LEVEL}</span>
+                <span className="text-emerald-300">+%{pLvl * 4} Polen</span>
+                <span className="text-amber-100/80">
+                  {pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 'MAX' : `${pXp}/${pNeed} XP`}
+                </span>
+              </div>
+            );
+          })()}
+
 
           {/* BEES TAB - Full Bee Swarm & Species Catalog Inspector */}
           {activeModal === 'hive' && (
@@ -1812,6 +2475,7 @@ export const Modals: React.FC<ModalsProps> = ({
                         Legendary: 3,
                         Mythic: 4,
                         Super: 5,
+                        Rainbow: 6,
                       };
                       return order[a.rarity] - order[b.rarity];
                     })
@@ -2457,11 +3121,12 @@ export const Modals: React.FC<ModalsProps> = ({
               {(() => {
                 const chosen = save.colorBeeChosenColor;
                 const cDef = chosen ? HIVE_COLOR_CATALOG.find((c) => c.id === chosen) : null;
-                const cStep = Math.max(0, Math.min(COLOR_BEE_QUESTS.length - 1, save.colorBeeQuestStep ?? 0));
-                const cQuest = COLOR_BEE_QUESTS[cStep];
-                const cProg = Math.floor(save.colorBeeProgress ?? 0);
-                const cDone = Boolean(save.colorBeeCompleted);
+                const cStep = chosen ? getColorBeeStepForColor(save, chosen) : 0;
+                const cQuest = COLOR_BEE_QUESTS[Math.max(0, Math.min(COLOR_BEE_QUESTS.length - 1, cStep))];
+                const cProg = chosen ? Math.floor(getColorBeeProgressForColor(save, chosen)) : 0;
+                const cDone = chosen ? isColorBeeColorDone(save, chosen) : false;
                 const cReady = Boolean(chosen && !cDone && cProg >= cQuest.targetPollen);
+                const doneColorsCount = HIVE_COLOR_CATALOG.filter((c) => isColorBeeColorDone(save, c.id)).length;
                 return (
                   <div className="overflow-hidden rounded-xl border-[3px] border-[#14100c] bg-[#211829] text-amber-50 shadow-xl">
                     <div className="flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#c084fc] to-[#7e22ce] px-3.5 py-2">
@@ -2469,7 +3134,13 @@ export const Modals: React.FC<ModalsProps> = ({
                         🌈 Color Bee (25 Arı Bölgesi)
                       </div>
                       <span className="rounded bg-[#140d1b] px-2 py-0.5 text-[10px] font-extrabold text-purple-200">
-                        {cDone ? '10/10 Tamamlandı' : chosen ? `${cQuest.step}/10` : 'Seçilmedi'}
+                        {save.rainbowTreeActivated
+                          ? `${doneColorsCount}/5 Renk`
+                          : cDone
+                            ? '10/10 Tamamlandı'
+                            : chosen
+                              ? `${cQuest.step}/10`
+                              : 'Seçilmedi'}
                       </span>
                     </div>
                     <div className="p-3 space-y-2">
@@ -2483,14 +3154,19 @@ export const Modals: React.FC<ModalsProps> = ({
                             </>
                           ) : (
                             <>
-                              25 Arı Bölgesindeki <strong>Color Bee</strong> ile konuşup kalıcı kovan rengini seç ve 10 görevlik efsanevi seriyi başlat!
+                              25 Arı Bölgesindeki <strong>Color Bee</strong> ile konuşup kovan rengini seç ve 10 görevlik efsanevi seriyi başlat!
                             </>
                           )}
                         </p>
                       ) : cDone ? (
                         <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-300">
                           <CheckCircle2 className="h-4 w-4 shrink-0" />
-                          <span>{cDef?.name} kalkanı ve kalıcı güçlendirmesi aktif!</span>
+                          <span>
+                            {cDef?.name} kalkanı aktif!
+                            {save.rainbowTreeActivated
+                              ? ` (${doneColorsCount}/5 renk tamamlandı — Color Bee’den başka renk seçebilirsin)`
+                              : ' (Diğer renkler 30 Arı Gökkuşağı Ağacıyla açılır)'}
+                          </span>
                         </div>
                       ) : (
                         <>
@@ -2513,6 +3189,98 @@ export const Modals: React.FC<ModalsProps> = ({
                           {cReady && (
                             <div className="rounded-lg border-2 border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-2.5 py-1.5 text-center text-[11px] font-extrabold text-[#052e16]">
                               Tamamlandı! 25 Arı Bölgesindeki Color Bee’ye teslim et [E]
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 30-Bee Zone Color Bear Quest Card in Quest Log */}
+              {(() => {
+                const cbUnlocked = Boolean(save.colorBeeCompleted || (save.colorBeeCompletedColors?.length ?? 0) > 0);
+                const cbColor = save.colorBearActiveColor ?? null;
+                const cbDef = cbColor ? HIVE_COLOR_CATALOG.find((c) => c.id === cbColor) : null;
+                const cbStep = cbColor
+                  ? Math.max(0, Math.floor(save.colorBearSteps?.[cbColor] ?? 0))
+                  : 0;
+                const cbQuest = getColorBearQuest(cbColor, cbStep);
+                const cbProg = (cbColor ? save.colorBearProgressByColor?.[cbColor] : undefined) ?? {};
+                const cbColorDone = Boolean(cbColor && cbStep >= COLOR_BEAR_QUEST_COUNT);
+                const cbReady = Boolean(
+                  cbUnlocked &&
+                    cbQuest &&
+                    cbQuest.objectives.every((obj) => Math.floor(cbProg[obj.id] ?? 0) >= obj.required),
+                );
+                return (
+                  <div className="overflow-hidden rounded-xl border-[3px] border-[#14100c] bg-[#1e1726] text-amber-50 shadow-xl">
+                    <div className="flex items-center justify-between border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#fb923c] to-[#be185d] px-3.5 py-2">
+                      <div className="font-display text-xs font-extrabold text-white drop-shadow-[0_1px_0_#000]">
+                        🎨 Color Bear (30 Arı Bölgesi · Her Renk 44 Görev)
+                      </div>
+                      <span className="rounded bg-[#140d1b] px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
+                        {!cbUnlocked
+                          ? 'Kilitli'
+                          : cbColorDone
+                            ? `${cbDef?.label} 44/44 ✓`
+                            : cbQuest
+                              ? `${cbDef?.label} ${cbQuest.step}/44`
+                              : 'Renk Seç'}
+                      </span>
+                    </div>
+                    <div className="p-3 space-y-2">
+                      {!cbUnlocked ? (
+                        <p className="text-[11px] text-amber-100/80">
+                          Color Bear görevlerini açmak için önce 25 Arı Bölgesindeki{' '}
+                          <strong>Color Bee’nin 10 görevini</strong> bitir!
+                        </p>
+                      ) : !cbColor ? (
+                        <p className="text-[11px] text-amber-100/85">
+                          30 Arı Bölgesindeki <strong>Color Bear</strong> ile konuşup polen rengini seç ve 44 görevlik seriye başla!
+                        </p>
+                      ) : cbColorDone || !cbQuest ? (
+                        <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-300">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" />
+                          <span>
+                            {cbDef?.name} (44/44) tamamlandı!{' '}
+                            {save.rainbowTreeActivated
+                              ? 'Color Bear’dan başka bir renk seçebilirsin.'
+                              : 'Diğer renkler 30 Arı Gökkuşağı Ağacıyla açılır.'}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-xs font-extrabold text-[#ffe259]">
+                            {cbQuest.title} ({cbDef?.label})
+                          </div>
+                          <div className="space-y-1">
+                            {cbQuest.objectives.map((obj) => {
+                              const cur = Math.min(obj.required, Math.floor(cbProg[obj.id] ?? 0));
+                              const pct = Math.min(100, (cur / obj.required) * 100);
+                              return (
+                                <div
+                                  key={obj.id}
+                                  className="relative h-5 overflow-hidden rounded-md border border-[#14100c] bg-[#120d17]"
+                                >
+                                  <div
+                                    className="h-full bg-gradient-to-b from-[#fb923c] to-[#c2410c] transition-all"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                  <div className="absolute inset-0 flex items-center justify-between gap-2 px-2 text-[9.5px] font-extrabold text-white drop-shadow-[0_1px_0_#000]">
+                                    <span className="truncate">{obj.label}</span>
+                                    <span className="font-mono-num shrink-0">
+                                      {cur.toLocaleString('tr-TR')} / {obj.required.toLocaleString('tr-TR')}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {cbReady && (
+                            <div className="rounded-lg border-2 border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-2.5 py-1.5 text-center text-[11px] font-extrabold text-[#052e16]">
+                              Tamamlandı! 30 Arı Bölgesindeki Color Bear’a teslim et [E]
                             </div>
                           )}
                         </>
@@ -4907,6 +5675,7 @@ export const RoyalJellyRevealModal: React.FC<RoyalJellyRevealModalProps> = ({
   const sp = BEE_CATALOG[reveal.speciesId] ?? BEE_CATALOG.basic;
   const rs = getRarityStyle(sp.rarity);
   const hasJellies = royalJellies > 0;
+  const isRainbow = sp.rarity === 'Rainbow';
   const isSuper = sp.rarity === 'Super';
   const isMythic = sp.rarity === 'Mythic';
   const isLegendary = sp.rarity === 'Legendary';
@@ -4923,13 +5692,15 @@ export const RoyalJellyRevealModal: React.FC<RoyalJellyRevealModalProps> = ({
         className={`animate-jelly-pop w-full max-w-sm overflow-hidden rounded-3xl border-[4px] border-[#14100c] bss-wood-frame text-amber-50 ${
           reveal.gifted
             ? 'ring-4 ring-yellow-300/80'
-            : isSuper
-              ? 'ring-4 ring-rose-400/85'
-              : isMythic
-                ? 'ring-4 ring-amber-400/75'
-                : isLegendary
-                  ? 'ring-4 ring-cyan-400/70'
-                  : ''
+            : isRainbow
+              ? 'ring-4 ring-cyan-300/90'
+              : isSuper
+                ? 'ring-4 ring-rose-400/85'
+                : isMythic
+                  ? 'ring-4 ring-amber-400/75'
+                  : isLegendary
+                    ? 'ring-4 ring-cyan-400/70'
+                    : ''
         }`}
       >
         {/* Top Ribbon */}
@@ -5009,15 +5780,17 @@ export const RoyalJellyRevealModal: React.FC<RoyalJellyRevealModalProps> = ({
                 className={`absolute inset-2 rounded-full blur-md opacity-60 ${
                   reveal.gifted
                     ? 'bg-yellow-300'
-                    : isSuper
-                      ? 'bg-rose-500'
-                      : isMythic
-                        ? 'bg-amber-400'
-                        : isLegendary
-                          ? 'bg-cyan-400'
-                          : sp.rarity === 'Epic'
-                            ? 'bg-purple-500'
-                            : 'bg-sky-400'
+                    : isRainbow
+                      ? 'bg-gradient-to-tr from-rose-400 via-yellow-300 to-cyan-400'
+                      : isSuper
+                        ? 'bg-rose-500'
+                        : isMythic
+                          ? 'bg-amber-400'
+                          : isLegendary
+                            ? 'bg-cyan-400'
+                            : sp.rarity === 'Epic'
+                              ? 'bg-purple-500'
+                              : 'bg-sky-400'
                 }`}
               />
 

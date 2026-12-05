@@ -13,6 +13,8 @@ import { BeeSwarm2DEngine } from './game/BeeSwarm2DEngine';
 import { sound } from './game/sound';
 import {
   ActiveBuff,
+  areAllColorBearColorsCompleted,
+  areAllColorBeeColorsCompleted,
   AutoJellySettings,
   BAG_CATALOG,
   BEE_CATALOG,
@@ -22,6 +24,7 @@ import {
   BOOTS_CATALOG,
   BootMaterialKey,
   BugStatus,
+  COLOR_BEAR_QUEST_COUNT,
   COLOR_BEE_QUESTS,
   computeGlobalBonuses,
   DEFAULT_AUTO_JELLY_SETTINGS,
@@ -31,6 +34,9 @@ import {
   getBatchJellyPrice,
   getBatchTreatPrice,
   getBerryFeedReward,
+  getColorBearQuest,
+  getColorBeeProgressForColor,
+  getColorBeeStepForColor,
   getEffectiveBagCapacity,
   addXpToAllBees,
   getEggPrice,
@@ -48,6 +54,7 @@ import {
   HiveDraggableItem,
   INITIAL_SAVE_STATE,
   isAutoJellyActive,
+  isColorBeeColorDone,
   LootLogEntry,
   MASK_CATALOG,
   matchesAutoJellyCondition,
@@ -57,8 +64,13 @@ import {
   MAX_TOTAL_SLOTS,
   NearbyInteractable,
   normalizeSaveState,
+  OwnedBee,
   POTION_CATALOG,
   PotionDef,
+  RAINBOW_BEE_COST_HONEY,
+  RAINBOW_TREE_ACTIVATION_HONEY,
+  RAINBOW_TREE_REQ_BEES,
+  RAINBOW_TREE_REQ_STAR_BEES,
   rollSpeciesFromEgg,
   SaveState,
   ShopTabId,
@@ -112,10 +124,10 @@ export default function App() {
 
   const pushLootLog = useCallback((icon: string, text: string, color: string) => {
     const id = lootLogIdRef.current++;
-    setLootLogs((prev) => [...prev.slice(-6), { id, icon, text, color }]);
+    setLootLogs((prev) => [...prev.slice(-9), { id, icon, text, color }]);
     window.setTimeout(() => {
       setLootLogs((prev) => prev.filter((item) => item.id !== id));
-    }, 4600);
+    }, 5600);
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -134,6 +146,10 @@ export default function App() {
     } else if (activeModal === 'highland_npc' && nearby?.type !== 'highland_npc') {
       setActiveModal(null);
     } else if (activeModal === 'color_bee' && nearby?.type !== 'color_bee') {
+      setActiveModal(null);
+    } else if (activeModal === 'color_bear' && nearby?.type !== 'color_bear') {
+      setActiveModal(null);
+    } else if (activeModal === 'rainbow_tree' && nearby?.type !== 'rainbow_tree') {
       setActiveModal(null);
     }
   }, [activeModal, nearby]);
@@ -350,8 +366,10 @@ export default function App() {
             }
 
             let nextColorBeeProgress = prev.colorBeeProgress ?? 0;
-            if (prev.colorBeeChosenColor && !prev.colorBeeCompleted) {
-              const activeColorQuest = COLOR_BEE_QUESTS[prev.colorBeeQuestStep ?? 0];
+            let nextColorBeeProgressByColor = prev.colorBeeProgressByColor;
+            if (prev.colorBeeChosenColor && !isColorBeeColorDone(prev, prev.colorBeeChosenColor)) {
+              const activeStep = getColorBeeStepForColor(prev, prev.colorBeeChosenColor);
+              const activeColorQuest = COLOR_BEE_QUESTS[activeStep];
               if (activeColorQuest) {
                 const colorGain =
                   prev.colorBeeChosenColor === 'red'
@@ -364,10 +382,58 @@ export default function App() {
                           ? addG + instG
                           : addW + instW;
                 if (colorGain > 0) {
+                  const baseProg = getColorBeeProgressForColor(prev, prev.colorBeeChosenColor);
                   nextColorBeeProgress = Math.min(
                     activeColorQuest.targetPollen,
-                    nextColorBeeProgress + colorGain,
+                    baseProg + colorGain,
                   );
+                  nextColorBeeProgressByColor = {
+                    ...(prev.colorBeeProgressByColor ?? {}),
+                    [prev.colorBeeChosenColor]: nextColorBeeProgress,
+                  };
+                }
+              }
+            }
+
+            let nextColorBearProgressByColor = prev.colorBearProgressByColor;
+            const cbColor = prev.colorBearActiveColor;
+            if (prev.colorBeeCompleted && cbColor) {
+              const cbStepIdx = Math.max(0, Math.floor(prev.colorBearSteps?.[cbColor] ?? 0));
+              const cbQuest = getColorBearQuest(cbColor, cbStepIdx);
+              if (cbQuest) {
+                const prevColorMap = prev.colorBearProgressByColor?.[cbColor] ?? {};
+                let updatedColorMap: Record<string, number> | null = null;
+                for (const obj of cbQuest.objectives) {
+                  let gain = 0;
+                  if (obj.type === 'pollen_color') {
+                    gain =
+                      obj.targetKey === 'red'
+                        ? addR + instR
+                        : obj.targetKey === 'blue'
+                          ? addB + instB
+                          : obj.targetKey === 'black'
+                            ? addBk + instBk
+                            : obj.targetKey === 'green'
+                              ? addG + instG
+                              : addW + instW;
+                  } else if (obj.type === 'pollen_field') {
+                    const bagFieldGain = Math.floor((fieldCounts[obj.targetKey] ?? 0) * scale);
+                    const instFieldGain = instantFieldCounts?.[obj.targetKey] ?? 0;
+                    gain = bagFieldGain + instFieldGain;
+                  }
+                  if (gain > 0) {
+                    if (!updatedColorMap) updatedColorMap = { ...prevColorMap };
+                    updatedColorMap[obj.id] = Math.min(
+                      obj.required,
+                      (updatedColorMap[obj.id] ?? 0) + gain,
+                    );
+                  }
+                }
+                if (updatedColorMap) {
+                  nextColorBearProgressByColor = {
+                    ...(prev.colorBearProgressByColor ?? {}),
+                    [cbColor]: updatedColorMap,
+                  };
                 }
               }
             }
@@ -385,6 +451,8 @@ export default function App() {
               questProgress: nextProgress,
               highlandQuestProgress: nextHighlandProgress,
               colorBeeProgress: nextColorBeeProgress,
+              colorBeeProgressByColor: nextColorBeeProgressByColor,
+              colorBearProgressByColor: nextColorBearProgressByColor,
               stats: {
                 ...prev.stats,
                 totalPollenCollected: prev.stats.totalPollenCollected + grandPollenTotal,
@@ -416,6 +484,25 @@ export default function App() {
               }
             }
 
+            let nextColorBearProgressByColor = prev.colorBearProgressByColor;
+            const cbColor = prev.colorBearActiveColor;
+            if (prev.colorBeeCompleted && cbColor && honeyGained > 0) {
+              const cbStepIdx = Math.max(0, Math.floor(prev.colorBearSteps?.[cbColor] ?? 0));
+              const cbQuest = getColorBearQuest(cbColor, cbStepIdx);
+              if (cbQuest && cbQuest.objectives.some((o) => o.type === 'convert_honey')) {
+                const prevMap = { ...(prev.colorBearProgressByColor?.[cbColor] ?? {}) };
+                for (const obj of cbQuest.objectives) {
+                  if (obj.type === 'convert_honey') {
+                    prevMap[obj.id] = Math.min(obj.required, (prevMap[obj.id] ?? 0) + honeyGained);
+                  }
+                }
+                nextColorBearProgressByColor = {
+                  ...(prev.colorBearProgressByColor ?? {}),
+                  [cbColor]: prevMap,
+                };
+              }
+            }
+
             return {
               ...prev,
               honey: prev.honey + honeyGained,
@@ -431,6 +518,7 @@ export default function App() {
                     }
                   : prev.pollen,
               questProgress: nextProgress,
+              colorBearProgressByColor: nextColorBearProgressByColor,
             };
           });
         },
@@ -780,6 +868,8 @@ export default function App() {
     else if (nearby.type === 'bear') setActiveModal('bear');
     else if (nearby.type === 'highland_npc') setActiveModal('highland_npc');
     else if (nearby.type === 'color_bee') setActiveModal('color_bee');
+    else if (nearby.type === 'color_bear') setActiveModal('color_bear');
+    else if (nearby.type === 'rainbow_tree') setActiveModal('rainbow_tree');
     else if (nearby.type === 'shop') {
       if (nearby.shopTab) setShopTab(nearby.shopTab);
       setActiveModal('shop');
@@ -1882,12 +1972,31 @@ export default function App() {
           }
         }
       }
+      let nextColorBearProgressByColor = prev.colorBearProgressByColor;
+      const cbColor = prev.colorBearActiveColor;
+      if (prev.colorBeeCompleted && cbColor && gain > 0) {
+        const cbStepIdx = Math.max(0, Math.floor(prev.colorBearSteps?.[cbColor] ?? 0));
+        const cbQuest = getColorBearQuest(cbColor, cbStepIdx);
+        if (cbQuest && cbQuest.objectives.some((o) => o.type === 'convert_honey')) {
+          const prevMap = { ...(prev.colorBearProgressByColor?.[cbColor] ?? {}) };
+          for (const obj of cbQuest.objectives) {
+            if (obj.type === 'convert_honey') {
+              prevMap[obj.id] = Math.min(obj.required, (prevMap[obj.id] ?? 0) + gain);
+            }
+          }
+          nextColorBearProgressByColor = {
+            ...(prev.colorBearProgressByColor ?? {}),
+            [cbColor]: prevMap,
+          };
+        }
+      }
       return {
         ...prev,
         honey: prev.honey + gain,
         totalHoneyEarned: prev.totalHoneyEarned + gain,
         pollen: { white: 0, red: 0, blue: 0, black: 0, green: 0 },
         questProgress: nextProgress,
+        colorBearProgressByColor: nextColorBearProgressByColor,
         inventory: {
           ...prev.inventory,
           instantConverters: curCount - 1,
@@ -2305,21 +2414,35 @@ export default function App() {
       );
       return;
     }
-    if (cur.colorBeeChosenColor) {
-      showToast('Color Bee rengi kalıcıdır ve bir daha değiştirilemez!');
+    if (!cur.rainbowTreeActivated && cur.colorBeeChosenColor) {
+      showToast('Gökkuşağı Ağacını çalıştırana kadar başka renk seçemezsin! (30 Arı Bölgesi)');
       return;
     }
     const def = HIVE_COLOR_CATALOG.find((c) => c.id === colorId);
+    const stepForColor = getColorBeeStepForColor(cur, colorId);
     sound.playFanfare();
-    showToast(`🌈 ${def?.name ?? colorId} yolu seçildi! 10 bölümlük büyük renk görevi başladı!`);
+    showToast(
+      stepForColor >= COLOR_BEE_QUESTS.length
+        ? `🌈 Color Bee: ${def?.name ?? colorId} (10/10) zaten tamamlandı!`
+        : `🌈 ${def?.name ?? colorId} yolu seçildi! (${stepForColor + 1}/10)`,
+    );
     setSave((prev) => {
-      if (prev.colorBeeChosenColor) return prev;
+      if (!prev.rainbowTreeActivated && prev.colorBeeChosenColor) return prev;
+      const nextStep = getColorBeeStepForColor(prev, colorId);
+      const nextProg = getColorBeeProgressForColor(prev, colorId);
       return {
         ...prev,
         colorBeeChosenColor: colorId,
-        colorBeeQuestStep: 0,
-        colorBeeProgress: 0,
-        colorBeeCompleted: false,
+        colorBeeQuestStep: nextStep,
+        colorBeeProgress: nextProg,
+        colorBeeStepsByColor: {
+          ...(prev.colorBeeStepsByColor ?? {}),
+          [colorId]: nextStep,
+        },
+        colorBeeProgressByColor: {
+          ...(prev.colorBeeProgressByColor ?? {}),
+          [colorId]: nextProg,
+        },
       };
     });
   };
@@ -2327,11 +2450,11 @@ export default function App() {
   const handleClaimColorBeeQuest = () => {
     const cur = saveRef.current;
     const chosen = cur.colorBeeChosenColor;
-    if (!chosen || cur.colorBeeCompleted) return;
-    const stepIdx = Math.max(0, Math.floor(cur.colorBeeQuestStep ?? 0));
+    if (!chosen || isColorBeeColorDone(cur, chosen)) return;
+    const stepIdx = getColorBeeStepForColor(cur, chosen);
     const quest = COLOR_BEE_QUESTS[stepIdx];
     if (!quest) return;
-    if ((cur.colorBeeProgress ?? 0) < quest.targetPollen) return;
+    if (getColorBeeProgressForColor(cur, chosen) < quest.targetPollen) return;
 
     const berryKeyMap: Record<HiveColorId, BerryInventoryKey> = {
       red: 'redberries',
@@ -2342,14 +2465,34 @@ export default function App() {
     };
     const bKey = berryKeyMap[chosen];
     const nextStep = stepIdx + 1;
-    const finishedAll = nextStep >= COLOR_BEE_QUESTS.length;
+    const finishedColor = nextStep >= COLOR_BEE_QUESTS.length;
 
     sound.playFanfare();
-    if (finishedAll) {
+    const berryMetaMap: Record<HiveColorId, { icon: string; name: string; color: string }> = {
+      red: { icon: '🍓', name: 'Redberry', color: '#fb7185' },
+      blue: { icon: '🫐', name: 'Blueberry', color: '#60a5fa' },
+      black: { icon: '🍇', name: 'Blackberry', color: '#c084fc' },
+      green: { icon: '🍏', name: 'Greenberry', color: '#4ade80' },
+      white: { icon: '🤍', name: 'Whiteberry', color: '#f8fafc' },
+    };
+    const bMeta = berryMetaMap[chosen];
+    if (finishedColor) {
       showToast('🛡️ EFSANEVİ! Color Bee’nin 10 görevini de bitirdin! Renk Kalkanı & Kovan Boostu açıldı!');
       pushLootLog('🛡️', 'Color Bee Ustası: Renk Kalkanı ve kalıcı Kovan Boost aktif!', '#fde047');
     } else {
       showToast(`🌈 Color Bee Görev ${quest.step}/10 Tamamlandı! Sıradaki görev açıldı.`);
+    }
+    if (quest.rewardHoney) {
+      pushLootLog('🍯', `+${quest.rewardHoney.toLocaleString('tr-TR')} Bal geldi`, '#fde047');
+    }
+    if (quest.rewardRoyalJelly) {
+      pushLootLog('🧪', `+${quest.rewardRoyalJelly.toLocaleString('tr-TR')} Royal Jelly geldi`, '#c084fc');
+    }
+    if (quest.rewardTickets) {
+      pushLootLog('🎫', `+${quest.rewardTickets.toLocaleString('tr-TR')} Bilet geldi`, '#fde047');
+    }
+    if (quest.rewardBerries) {
+      pushLootLog(bMeta.icon, `+${quest.rewardBerries.toLocaleString('tr-TR')} ${bMeta.name} geldi`, bMeta.color);
     }
     if (quest.rewardStarTreat) {
       pushLootLog('🌟', `+${quest.rewardStarTreat} Yıldız Bisküvisi geldi`, '#fde047');
@@ -2358,22 +2501,191 @@ export default function App() {
       pushLootLog('🌌', `+${quest.rewardSuperEgg} Super Egg geldi`, '#fb7185');
     }
 
-    setSave((prev) => ({
-      ...prev,
-      honey: prev.honey + quest.rewardHoney,
-      totalHoneyEarned: prev.totalHoneyEarned + quest.rewardHoney,
-      colorBeeQuestStep: finishedAll ? COLOR_BEE_QUESTS.length : nextStep,
-      colorBeeProgress: 0,
-      colorBeeCompleted: finishedAll,
-      inventory: {
+    setSave((prev) => {
+      const curDoneColors = prev.colorBeeCompletedColors ?? [];
+      const nextDoneColors =
+        finishedColor && !curDoneColors.includes(chosen)
+          ? [...curDoneColors, chosen]
+          : curDoneColors;
+      return {
+        ...prev,
+        honey: prev.honey + quest.rewardHoney,
+        totalHoneyEarned: prev.totalHoneyEarned + quest.rewardHoney,
+        colorBeeQuestStep: finishedColor ? COLOR_BEE_QUESTS.length : nextStep,
+        colorBeeProgress: 0,
+        colorBeeCompleted: Boolean(prev.colorBeeCompleted || finishedColor || nextDoneColors.length > 0),
+        colorBeeStepsByColor: {
+          ...(prev.colorBeeStepsByColor ?? {}),
+          [chosen]: finishedColor ? COLOR_BEE_QUESTS.length : nextStep,
+        },
+        colorBeeProgressByColor: {
+          ...(prev.colorBeeProgressByColor ?? {}),
+          [chosen]: 0,
+        },
+        colorBeeCompletedColors: nextDoneColors,
+        inventory: {
+          ...prev.inventory,
+          royalJellies: prev.inventory.royalJellies + quest.rewardRoyalJelly,
+          tickets: prev.inventory.tickets + quest.rewardTickets,
+          starTreats: prev.inventory.starTreats + (quest.rewardStarTreat ?? 0),
+          superEggs: (prev.inventory.superEggs ?? 0) + (quest.rewardSuperEgg ?? 0),
+          [bKey]: (prev.inventory[bKey] ?? 0) + quest.rewardBerries,
+        },
+      };
+    });
+  };
+
+  const handleSelectColorBearColor = (colorId: HiveColorId) => {
+    const cur = saveRef.current;
+    if (!cur.colorBeeCompleted) {
+      showToast('Color Bear görevlerini açmak için önce Color Bee’nin 10 görevini bitirmelisin!');
+      return;
+    }
+    if (!cur.rainbowTreeActivated && cur.colorBearActiveColor && cur.colorBearActiveColor !== colorId) {
+      showToast('Diğer renk görevleri 30 Arı Bölgesindeki Gökkuşağı Ağacını çalıştırınca açılır!');
+      return;
+    }
+    const def = HIVE_COLOR_CATALOG.find((c) => c.id === colorId);
+    const step = cur.colorBearSteps?.[colorId] ?? 0;
+    sound.playFanfare();
+    showToast(
+      step >= COLOR_BEAR_QUEST_COUNT
+        ? `🎨 Color Bear: ${def?.name ?? colorId} serisi (44/44) zaten tamamlandı!`
+        : `🎨 Color Bear: ${def?.name ?? colorId} (${step + 1}/44) yolu seçildi!`,
+    );
+    setSave((prev) => {
+      if (!prev.colorBeeCompleted) return prev;
+      if (!prev.rainbowTreeActivated && prev.colorBearActiveColor && prev.colorBearActiveColor !== colorId) {
+        return prev;
+      }
+      return {
+        ...prev,
+        colorBearActiveColor: colorId,
+      };
+    });
+  };
+
+  const handleClaimColorBearQuest = () => {
+    const cur = saveRef.current;
+    if (!cur.colorBeeCompleted) return;
+    const color = cur.colorBearActiveColor;
+    if (!color) return;
+    const stepIdx = Math.max(0, Math.floor(cur.colorBearSteps?.[color] ?? 0));
+    const quest = getColorBearQuest(color, stepIdx);
+    if (!quest) return;
+    const prog = cur.colorBearProgressByColor?.[color] ?? {};
+    const ready = quest.objectives.every((obj) => Math.floor(prog[obj.id] ?? 0) >= obj.required);
+    if (!ready) return;
+
+    const berryKeyMap: Record<HiveColorId, BerryInventoryKey> = {
+      red: 'redberries',
+      blue: 'blueberries',
+      black: 'blackberries',
+      green: 'greenberries',
+      white: 'whiteberries',
+    };
+    const potionKeyMap: Record<
+      HiveColorId,
+      'redPotions' | 'bluePotions' | 'blackPotions' | 'greenPotions' | 'whitePotions'
+    > = {
+      red: 'redPotions',
+      blue: 'bluePotions',
+      black: 'blackPotions',
+      green: 'greenPotions',
+      white: 'whitePotions',
+    };
+
+    const bKey = berryKeyMap[color];
+    const pKey = potionKeyMap[color];
+    const nextStep = stepIdx + 1;
+    const finishedColor = nextStep >= COLOR_BEAR_QUEST_COUNT;
+    const def = HIVE_COLOR_CATALOG.find((c) => c.id === color);
+    const r = quest.rewards;
+
+    sound.playFanfare();
+    const berryMetaMap: Record<HiveColorId, { icon: string; name: string; color: string }> = {
+      red: { icon: '🍓', name: 'Redberry', color: '#fb7185' },
+      blue: { icon: '🫐', name: 'Blueberry', color: '#60a5fa' },
+      black: { icon: '🍇', name: 'Blackberry', color: '#c084fc' },
+      green: { icon: '🍏', name: 'Greenberry', color: '#4ade80' },
+      white: { icon: '🤍', name: 'Whiteberry', color: '#f8fafc' },
+    };
+    const potionLabelMap: Record<HiveColorId, string> = {
+      red: 'Red Potion',
+      blue: 'Blue Potion',
+      black: 'Black Potion',
+      green: 'Green Potion',
+      white: 'White Potion',
+    };
+    const bMeta = berryMetaMap[color];
+    if (finishedColor) {
+      showToast(
+        `👑 EFSANEVİ! Color Bear ${def?.name ?? color} (44/44) tamamlandı! +%35 ${def?.label} Polen & +%10 Tüm Polen kalıcı olarak açıldı!`,
+      );
+      pushLootLog('🎨', `Color Bear ${def?.name ?? color} 44/44 Ustası!`, '#fde047');
+    } else {
+      showToast(`🎨 Color Bear (${def?.label ?? color}) Görev ${quest.step}/44 Tamamlandı!`);
+    }
+    if (r.honey) pushLootLog('🍯', `+${r.honey.toLocaleString('tr-TR')} Bal geldi`, '#fde047');
+    if (r.treats) pushLootLog('🍪', `+${r.treats.toLocaleString('tr-TR')} Ödül Bisküvisi geldi`, '#fdba74');
+    if (r.royalJellies) pushLootLog('🧪', `+${r.royalJellies.toLocaleString('tr-TR')} Royal Jelly geldi`, '#c084fc');
+    if (r.tickets) pushLootLog('🎫', `+${r.tickets.toLocaleString('tr-TR')} Bilet geldi`, '#fde047');
+    if (r.berries) pushLootLog(bMeta.icon, `+${r.berries.toLocaleString('tr-TR')} ${bMeta.name} geldi`, bMeta.color);
+    if (r.allBerries) pushLootLog('🍓', `+${r.allBerries.toLocaleString('tr-TR')} Tüm Meyveler geldi`, '#f472b6');
+    if (r.potions) pushLootLog('🧪', `+${r.potions} ${potionLabelMap[color]} geldi`, bMeta.color);
+    if (r.superPotions) pushLootLog('⚗️', `+${r.superPotions} Super Potion geldi`, '#f472b6');
+    if (r.instantConverters) pushLootLog('⚡', `+${r.instantConverters} Instant Converter geldi`, '#22d3ee');
+    if (r.diamondEggs) pushLootLog('💎', `+${r.diamondEggs} Diamond Egg geldi`, '#38bdf8');
+    if (r.starTreats) pushLootLog('🌟', `+${r.starTreats} Star Treat geldi`, '#fde047');
+    if (r.superEggs) pushLootLog('🌌', `+${r.superEggs} Super Egg geldi`, '#fb7185');
+
+    setSave((prev) => {
+      if (!prev.colorBeeCompleted) return prev;
+      const curCompleted = prev.colorBearCompletedColors ?? [];
+      const nextCompleted =
+        finishedColor && !curCompleted.includes(color)
+          ? [...curCompleted, color]
+          : curCompleted;
+      const nextInv = {
         ...prev.inventory,
-        royalJellies: prev.inventory.royalJellies + quest.rewardRoyalJelly,
-        tickets: prev.inventory.tickets + quest.rewardTickets,
-        starTreats: prev.inventory.starTreats + (quest.rewardStarTreat ?? 0),
-        superEggs: (prev.inventory.superEggs ?? 0) + (quest.rewardSuperEgg ?? 0),
-        [bKey]: (prev.inventory[bKey] ?? 0) + quest.rewardBerries,
-      },
-    }));
+        royalJellies: prev.inventory.royalJellies + (r.royalJellies ?? 0),
+        treats: prev.inventory.treats + (r.treats ?? 0),
+        tickets: prev.inventory.tickets + (r.tickets ?? 0),
+        diamondEggs: prev.inventory.diamondEggs + (r.diamondEggs ?? 0),
+        superEggs: (prev.inventory.superEggs ?? 0) + (r.superEggs ?? 0),
+        starTreats: prev.inventory.starTreats + (r.starTreats ?? 0),
+        superPotions: (prev.inventory.superPotions ?? 0) + (r.superPotions ?? 0),
+        instantConverters: (prev.inventory.instantConverters ?? 0) + (r.instantConverters ?? 0),
+      };
+      if (r.berries) {
+        nextInv[bKey] = (nextInv[bKey] ?? 0) + r.berries;
+      }
+      if (r.allBerries) {
+        nextInv.redberries = (nextInv.redberries ?? 0) + r.allBerries;
+        nextInv.blueberries = (nextInv.blueberries ?? 0) + r.allBerries;
+        nextInv.blackberries = (nextInv.blackberries ?? 0) + r.allBerries;
+        nextInv.whiteberries = (nextInv.whiteberries ?? 0) + r.allBerries;
+        nextInv.greenberries = (nextInv.greenberries ?? 0) + r.allBerries;
+      }
+      if (r.potions) {
+        nextInv[pKey] = (nextInv[pKey] ?? 0) + r.potions;
+      }
+      return {
+        ...prev,
+        honey: prev.honey + r.honey,
+        totalHoneyEarned: prev.totalHoneyEarned + r.honey,
+        colorBearSteps: {
+          ...(prev.colorBearSteps ?? {}),
+          [color]: finishedColor ? COLOR_BEAR_QUEST_COUNT : nextStep,
+        },
+        colorBearProgressByColor: {
+          ...(prev.colorBearProgressByColor ?? {}),
+          [color]: {},
+        },
+        colorBearCompletedColors: nextCompleted,
+        inventory: nextInv,
+      };
+    });
   };
 
   const handleConvertBerries = (
@@ -2421,6 +2733,111 @@ export default function App() {
           [fromKey]: (prev.inventory[fromKey] ?? 0) - safeAmt,
           [toKey]: (prev.inventory[toKey] ?? 0) + safeAmt,
         },
+      };
+    });
+  };
+
+  const handleActivateRainbowTree = () => {
+    const cur = saveRef.current;
+    if (cur.rainbowTreeActivated) return;
+    if (cur.bees.length < RAINBOW_TREE_REQ_BEES) {
+      showToast(`Gökkuşağı Ağacı için ${RAINBOW_TREE_REQ_BEES} Arı gerekli!`);
+      return;
+    }
+    const starCount = cur.bees.filter((b) => b.gifted).length;
+    if (starCount < RAINBOW_TREE_REQ_STAR_BEES) {
+      showToast(`Gökkuşağı Ağacı için en az ${RAINBOW_TREE_REQ_STAR_BEES} ★ Star Bee gerekli! (${starCount}/${RAINBOW_TREE_REQ_STAR_BEES})`);
+      return;
+    }
+    if (cur.honey < RAINBOW_TREE_ACTIVATION_HONEY) {
+      showToast('Yeterli balın yok!');
+      return;
+    }
+    sound.playFanfare();
+    showToast('🌈 Gökkuşağı Ağacı çalıştırıldı! Color Bee ve Color Bear’daki diğer tüm renkler açıldı!');
+    pushLootLog('🌈', 'Gökkuşağı Ağacı Aktif: Tüm Renk Görev Yolları Açıldı!', '#f472b6');
+    setSave((prev) => {
+      if (prev.rainbowTreeActivated) return prev;
+      if (prev.bees.length < RAINBOW_TREE_REQ_BEES) return prev;
+      if (prev.bees.filter((b) => b.gifted).length < RAINBOW_TREE_REQ_STAR_BEES) return prev;
+      if (prev.honey < RAINBOW_TREE_ACTIVATION_HONEY) return prev;
+      return {
+        ...prev,
+        honey: prev.honey - RAINBOW_TREE_ACTIVATION_HONEY,
+        rainbowTreeActivated: true,
+      };
+    });
+  };
+
+  const handleBuyRainbowBee = (replaceSlotIndex?: number) => {
+    const cur = saveRef.current;
+    if (!cur.rainbowTreeActivated) {
+      showToast('Önce Gökkuşağı Ağacını çalıştırmalısın!');
+      return;
+    }
+    if (cur.bees.some((b) => b.speciesId === 'rainbow')) {
+      showToast('Kovanında zaten bir Rainbow Bee var!');
+      return;
+    }
+    if (!areAllColorBeeColorsCompleted(cur) || !areAllColorBearColorsCompleted(cur)) {
+      showToast('Önce Color Bee ve Color Bear’daki TÜM renk görevlerini bitirmelisin!');
+      return;
+    }
+    if (cur.honey < RAINBOW_BEE_COST_HONEY) {
+      showToast('Rainbow Bee için 1 Katrilyon Bal (1,000,000,000,000,000) gerekli!');
+      return;
+    }
+    const needsReplace = cur.bees.length >= cur.unlockedSlots;
+    if (needsReplace && typeof replaceSlotIndex !== 'number') {
+      showToast('Kovanın dolu olduğu için değiştirmek istediğin bir arı yuvası seçmelisin!');
+      return;
+    }
+
+    sound.playFanfare();
+    showToast('🌈 EFSANEVİ! Rainbow Bee kovanına katıldı!');
+    pushLootLog('🌈', 'Rainbow Bee Kovanına Eklendi! (999.999 bal/sn, 333 Hasar)', '#fde047');
+
+    setSave((prev) => {
+      if (!prev.rainbowTreeActivated || prev.bees.some((b) => b.speciesId === 'rainbow')) return prev;
+      if (!areAllColorBeeColorsCompleted(prev) || !areAllColorBearColorsCompleted(prev)) return prev;
+      if (prev.honey < RAINBOW_BEE_COST_HONEY) return prev;
+
+      if (prev.bees.length < prev.unlockedSlots) {
+        const used = new Set(prev.bees.map((b) => b.slotIndex));
+        let freeSlot = 0;
+        while (used.has(freeSlot) && freeSlot < prev.unlockedSlots) freeSlot++;
+        const newBee: OwnedBee = {
+          uid: `bee_rainbow_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          slotIndex: freeSlot,
+          speciesId: 'rainbow',
+          level: 1,
+          xp: 0,
+          gifted: false,
+        };
+        return {
+          ...prev,
+          honey: prev.honey - RAINBOW_BEE_COST_HONEY,
+          bees: [...prev.bees, newBee],
+        };
+      }
+
+      if (typeof replaceSlotIndex !== 'number') return prev;
+      const hasSlot = prev.bees.some((b) => b.slotIndex === replaceSlotIndex);
+      if (!hasSlot) return prev;
+      return {
+        ...prev,
+        honey: prev.honey - RAINBOW_BEE_COST_HONEY,
+        bees: prev.bees.map((b) =>
+          b.slotIndex === replaceSlotIndex
+            ? {
+                ...b,
+                speciesId: 'rainbow',
+                level: 1,
+                xp: 0,
+                gifted: false,
+              }
+            : b,
+        ),
       };
     });
   };
@@ -2555,9 +2972,13 @@ export default function App() {
         onClaimHighlandQuest={handleClaimHighlandQuest}
         onChooseColorBee={handleChooseColorBee}
         onClaimColorBeeQuest={handleClaimColorBeeQuest}
+        onSelectColorBearColor={handleSelectColorBearColor}
+        onClaimColorBearQuest={handleClaimColorBearQuest}
         onUpdateAutoJelly={handleUpdateAutoJelly}
         onToggleAutoConverter={handleToggleAutoConverter}
         onConvertBerries={handleConvertBerries}
+        onActivateRainbowTree={handleActivateRainbowTree}
+        onBuyRainbowBee={handleBuyRainbowBee}
       />
 
       <RoyalJellyRevealModal

@@ -2,7 +2,7 @@ export type PollenColor = 'white' | 'red' | 'blue' | 'black' | 'green';
 
 export type PollenCounts = Record<PollenColor, number>;
 
-export type BeeRarity = 'Basic' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Super';
+export type BeeRarity = 'Basic' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Super' | 'Rainbow';
 
 export type ShopTier = 'noob' | 'pro' | 'advanced' | 'master' | 'wand' | 'peak';
 
@@ -27,7 +27,11 @@ export type TokenType =
   | 'demon_token'
   | 'flower_token'
   | 'demon_bomb'
-  | 'flower_ulti';
+  | 'flower_ulti'
+  | 'rainbow_token'
+  | 'rainbow_bomb'
+  | 'cloud_token'
+  | 'tsunami_token';
 
 export const TOKEN_DETAILS: Record<
   TokenType,
@@ -173,6 +177,34 @@ export const TOKEN_DETAILS: Record<
     fg: '#fef08a',
     effect: 'Tarladaki TÜM çiçeklerde patlama yaratır ve hepsinden %30 polen toplar',
   },
+  rainbow_token: {
+    name: 'Rainbow Token',
+    symbol: '🌈',
+    bg: '#ec4899',
+    fg: '#fef08a',
+    effect: 'Stacklenemez. 15 sn boyunca %100 Anında Dönüşüm ve +%100 Tüm Polen verir (35 sn CD)',
+  },
+  rainbow_bomb: {
+    name: 'Rainbow Bomb',
+    symbol: '☄️',
+    bg: '#8b5cf6',
+    fg: '#fef08a',
+    effect: 'Gökyüzünden 4×4 alana 3 gökkuşağı bombası düşer ve düştüğü yerdeki TÜM polenleri toplar (20 sn CD)',
+  },
+  cloud_token: {
+    name: 'Cloud Token',
+    symbol: '☁️',
+    bg: '#38bdf8',
+    fg: '#f8fafc',
+    effect: '11 sn duran bir bulut çıkartır; bulutun içinde kalarak toplarken %100 Anında Dönüşüm sağlar (35 sn CD)',
+  },
+  tsunami_token: {
+    name: 'Tsunami Token',
+    symbol: '🌊',
+    bg: '#0284c7',
+    fg: '#e0f2fe',
+    effect: 'Ard arda 3 tsunami gelir ve tarladaki tüm çiçekleri en yüksek haline yetiştirir (25 sn CD)',
+  },
 };
 
 export type HiveDraggableItem =
@@ -194,9 +226,9 @@ export type BerryFeedKind = 'redberry' | 'blueberry' | 'blackberry' | 'whiteberr
 
 const FAVORITE_BERRY_SPECIES: Record<BerryFeedKind, string[]> = {
   redberry: ['red', 'spicey'],
-  blueberry: ['blue', 'ice'],
+  blueberry: ['blue', 'ice', 'tsunami_bee'],
   blackberry: ['dash', 'blax', 'vordoculus', 'darkness'],
-  whiteberry: ['white', 'music', 'eye', 'wooo', 'bomber', 'flower'],
+  whiteberry: ['white', 'music', 'eye', 'wooo', 'bomber', 'flower', 'cloud_bee'],
   greenberry: ['green', 'greenbutch', 'dino'],
 };
 
@@ -223,6 +255,9 @@ const CUSTOM_BERRY_GIFTED_ODDS: Record<string, { berry: BerryFeedKind; chance: n
   tv: 'star_treat_only',
   demon: 'star_treat_only',
   flower: { berry: 'whiteberry', chance: 0.0006 },
+  cloud_bee: { berry: 'whiteberry', chance: 0.0045 },
+  tsunami_bee: { berry: 'blueberry', chance: 0.006 },
+  rainbow: 'star_treat_only',
 };
 
 export function getBerryFeedReward(
@@ -717,7 +752,17 @@ export interface WorldShopDef {
 }
 
 export interface NearbyInteractable {
-  type: 'hive' | 'bear' | 'highland_npc' | 'color_bee' | 'slot_machine' | 'instant_converter' | 'shop' | 'gate';
+  type:
+    | 'hive'
+    | 'bear'
+    | 'highland_npc'
+    | 'color_bee'
+    | 'color_bear'
+    | 'rainbow_tree'
+    | 'slot_machine'
+    | 'instant_converter'
+    | 'shop'
+    | 'gate';
   label: string;
   sublabel?: string;
   shopTab?: ShopTabId;
@@ -812,6 +857,14 @@ export interface SaveState {
   colorBeeQuestStep?: number;
   colorBeeProgress?: number;
   colorBeeCompleted?: boolean;
+  colorBeeStepsByColor?: Partial<Record<HiveColorId, number>>;
+  colorBeeProgressByColor?: Partial<Record<HiveColorId, number>>;
+  colorBeeCompletedColors?: HiveColorId[];
+  colorBearActiveColor?: HiveColorId | null;
+  colorBearSteps?: Partial<Record<HiveColorId, number>>;
+  colorBearProgressByColor?: Partial<Record<HiveColorId, Record<string, number>>>;
+  colorBearCompletedColors?: HiveColorId[];
+  rainbowTreeActivated?: boolean;
   stats: {
     totalPollenCollected: number;
     bugsDefeated: number;
@@ -1229,6 +1282,67 @@ export const BEE_CATALOG: Record<string, BeeSpecies> = {
     giftedBonusLabel: '+%50 Flower Token Gücü',
     giftedBonus: { type: 'flower_boost', value: 0.5 },
     description: 'Renksiz Super arı. 6.730 bal/sn, 1 Saldırı! Flower Boost (11-22sn) ve Flower Ulti (34-43sn) çıkartır. (Whiteberry ile %0.06 ★ şansı)',
+  },
+  rainbow: {
+    id: 'rainbow',
+    name: 'Rainbow Bee',
+    rarity: 'Rainbow',
+    bodyColor: '#f472b6',
+    stripeColor: '#38bdf8',
+    wingTint: '#e0f2fe',
+    colorless: true,
+    starTreatRequired: true,
+    gatherAmount: 240,
+    convertAmount: 999_999,
+    speed: 25,
+    attack: 333,
+    maxEnergy: 999,
+    tokens: ['rainbow_token', 'rainbow_bomb', 'cloud_token', 'tsunami_token'],
+    abilityLabel: 'Rainbow Token + Rainbow Bomb + Cloud + Tsunami',
+    giftedBonusLabel: '+%33 Tüm Polen · +%3 Anında Bal · %15 Daha Hızlı Yetenekler (Star Treat Zorunlu)',
+    giftedBonus: { type: 'all_pollen', value: 0.33 },
+    secondaryGiftedBonus: { type: 'instant_convert', value: 0.03 },
+    description:
+      'Gökkuşağı Ağacından kazanılan eşsiz Rainbow arı! 999.999 bal/sn, 333 Saldırı! Rainbow Token (35sn), Rainbow Bomb (20sn), Cloud Token (35sn) ve Tsunami Token (25sn) çıkartır.',
+  },
+  cloud_bee: {
+    id: 'cloud_bee',
+    name: 'Cloud Bee',
+    rarity: 'Mythic',
+    bodyColor: '#f0f9ff',
+    stripeColor: '#38bdf8',
+    wingTint: '#ffffff',
+    colorless: true,
+    gatherAmount: 52,
+    convertAmount: 327,
+    speed: 20,
+    attack: 3,
+    maxEnergy: 75,
+    tokens: ['cloud_token'],
+    abilityLabel: 'Cloud Token (40-50sn)',
+    giftedBonusLabel: 'Cloud Token Süresi 30-35sn (Whiteberry %0.45 ★)',
+    giftedBonus: { type: 'instant_convert', value: 0.05 },
+    description:
+      'Bulut ustası Mitik arı. 327 bal/sn, 3 Saldırı. 40-50sn aralığında Cloud Token çıkartır; bulut içinde kalınca %100 Anında Bal sağlar. (Whiteberry ile %0.45 ★ şansı)',
+  },
+  tsunami_bee: {
+    id: 'tsunami_bee',
+    name: 'Tsunami Bee',
+    rarity: 'Mythic',
+    bodyColor: '#0284c7',
+    stripeColor: '#0c4a6e',
+    wingTint: '#bae6fd',
+    gatherAmount: 50,
+    convertAmount: 257,
+    speed: 21,
+    attack: 7,
+    maxEnergy: 75,
+    tokens: ['tsunami_token'],
+    abilityLabel: 'Tsunami Token (15-30sn)',
+    giftedBonusLabel: '+%15 Tsunami Gücü & Tsunami Büyüttüğü Kadar Polen Toplar (Blueberry %0.6 ★)',
+    giftedBonus: { type: 'blue_pollen', value: 0.15 },
+    description:
+      'Okyanus dalgaları taşıyan Mitik arı. 257 bal/sn, 7 Saldırı. 15-30sn aralığında 1 adet Tsunami Token çıkartır; çiçekleri %30 + %1/Lv büyütür. (Blueberry ile %0.6 ★ şansı)',
   },
 };
 
@@ -4160,7 +4274,7 @@ export function getQuestAt(index: number): QuestDef | null {
 const RARE_BEES = ['red', 'blue', 'green', 'white', 'bomber'];
 const EPIC_BEES = ['greenbutch', 'dash', 'blax'];
 const LEGENDARY_BEES = ['music', 'attacker', 'vordoculus', 'honey'];
-const MYTHIC_BEES = ['spicey', 'eye', 'wooo', 'dino', 'ice', 'darkness'];
+const MYTHIC_BEES = ['spicey', 'eye', 'wooo', 'dino', 'ice', 'darkness', 'cloud_bee', 'tsunami_bee'];
 const SUPER_BEES = ['tv', 'demon', 'flower'];
 
 export const ROYAL_JELLY_BEE_IDS: string[] = [
@@ -4293,7 +4407,12 @@ function pick<T>(arr: T[]): T {
 export const MAX_BEE_LEVEL = 30;
 
 export function getXpForNextLevel(level: number): number {
-  return Math.floor(100 * Math.pow(2, level - 1));
+  const lvl = Math.max(1, Math.floor(level));
+  if (lvl < 15) {
+    return Math.floor(180 * Math.pow(2.15, lvl - 1));
+  }
+  // Endgame (Level 15 to 30) becomes extremely rigorous and slow, requiring treats and heavy investment
+  return Math.floor(180 * Math.pow(2.15, 14) * Math.pow(3.6, lvl - 15));
 }
 
 export const BASIC_EGG_PRICE = 1000;
@@ -4320,22 +4439,19 @@ export function getPeakShovelXpNeeded(level: number): number {
   return PEAK_SHOVEL_XP_THRESHOLDS[safe] ?? 600;
 }
 
-export const TREAT_PRICE_CAP = 200;
+export const TREAT_PRICE_CAP = Number.MAX_SAFE_INTEGER;
 
 export function getSingleTreatPrice(boughtCount: number): number {
-  return Math.min(TREAT_PRICE_CAP, Math.floor(10 * Math.pow(1.035, boughtCount)));
+  const safe = Math.max(0, Math.floor(boughtCount));
+  return Math.floor(10 * Math.pow(1.075, safe));
 }
 
 export function getBatchTreatPrice(boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
+  const bought = Math.max(0, Math.floor(boughtCount));
   let total = 0;
-  let i = 0;
-  while (i < safeQty && boughtCount + i < 88) {
-    total += getSingleTreatPrice(boughtCount + i);
-    i++;
-  }
-  if (i < safeQty) {
-    total += (safeQty - i) * TREAT_PRICE_CAP;
+  for (let i = 0; i < safeQty; i++) {
+    total += getSingleTreatPrice(bought + i);
   }
   return total;
 }
@@ -4355,22 +4471,19 @@ export function addXpToAllBees(bees: OwnedBee[], xpGain: number): OwnedBee[] {
   });
 }
 
-export const JELLY_PRICE_CAP = 25_000;
+export const JELLY_PRICE_CAP = Number.MAX_SAFE_INTEGER;
 
 export function getJellyPrice(boughtCount: number): number {
-  return Math.min(JELLY_PRICE_CAP, Math.floor(250 * Math.pow(1.045, boughtCount)));
+  const safe = Math.max(0, Math.floor(boughtCount));
+  return Math.floor(250 * Math.pow(1.09, safe));
 }
 
 export function getBatchJellyPrice(boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
+  const bought = Math.max(0, Math.floor(boughtCount));
   let total = 0;
-  let i = 0;
-  while (i < safeQty && boughtCount + i < 105) {
-    total += getJellyPrice(boughtCount + i);
-    i++;
-  }
-  if (i < safeQty) {
-    total += (safeQty - i) * JELLY_PRICE_CAP;
+  for (let i = 0; i < safeQty; i++) {
+    total += getJellyPrice(bought + i);
   }
   return total;
 }
@@ -4528,6 +4641,272 @@ export const COLOR_BEE_QUESTS: ColorBeeQuestDef[] = [
     rewardSuperEgg: 1,
   },
 ];
+
+export const COLOR_BEAR_QUEST_COUNT = 44;
+
+export interface ColorBearObjective {
+  id: string;
+  label: string;
+  type: 'pollen_color' | 'pollen_field' | 'convert_honey';
+  targetKey: string;
+  required: number;
+}
+
+export interface ColorBearQuestRewards {
+  honey: number;
+  treats?: number;
+  royalJellies?: number;
+  tickets?: number;
+  berries?: number;
+  allBerries?: number;
+  potions?: number;
+  superPotions?: number;
+  instantConverters?: number;
+  diamondEggs?: number;
+  starTreats?: number;
+  superEggs?: number;
+}
+
+export interface ColorBearQuestDef {
+  step: number; // 1..44
+  color: HiveColorId;
+  title: string;
+  dialogue: string;
+  objectives: ColorBearObjective[];
+  rewards: ColorBearQuestRewards;
+}
+
+export const COLOR_BEAR_MAJORITY_FIELDS: Record<
+  HiveColorId,
+  Array<{ id: string; name: string; pctLabel: string }>
+> = {
+  red: [
+    { id: 'rose', name: 'Rose Field', pctLabel: '%100 Kırmızı' },
+    { id: 'mushroom', name: 'Mushroom Field', pctLabel: '%90 Kırmızı' },
+  ],
+  blue: [
+    { id: 'ocean', name: 'Ocean Field', pctLabel: '%93 Mavi' },
+    { id: 'pine', name: 'Pine Field', pctLabel: '%90 Mavi' },
+  ],
+  black: [
+    { id: 'orchid', name: 'Orchid Field', pctLabel: '%100 Siyah' },
+    { id: 'lavender', name: 'Lavender Field', pctLabel: '%90 Siyah' },
+  ],
+  green: [
+    { id: 'tree', name: 'Tree Field', pctLabel: '%100 Yeşil' },
+    { id: 'leaf', name: 'Leaf Field', pctLabel: '%95 Yeşil' },
+  ],
+  white: [
+    { id: 'cloud', name: 'Cloud Field', pctLabel: '%100 Beyaz' },
+  ],
+};
+
+function roundNiceColorBearAmount(raw: number): number {
+  if (raw >= 1_000_000_000_000) return Math.round(raw / 50_000_000_000) * 50_000_000_000;
+  if (raw >= 100_000_000_000) return Math.round(raw / 5_000_000_000) * 5_000_000_000;
+  if (raw >= 10_000_000_000) return Math.round(raw / 1_000_000_000) * 1_000_000_000;
+  return Math.round(raw / 250_000_000) * 250_000_000;
+}
+
+const COLOR_BEAR_TITLES: Record<HiveColorId, string[]> = {
+  red: ['Kızıl Çiğ', 'Alev Yaprağı', 'Yakut Fırtınası', 'Gül İmparatoru'],
+  blue: ['Mavi Dalga', 'Buzul Akıntısı', 'Okyanus Derinliği', 'Safir Hükümdarı'],
+  black: ['Gece Gölgesi', 'Mor Orkide', 'Hiçlik Fısıltısı', 'Karanlık Efsanesi'],
+  green: ['Orman Filizi', 'Zümrüt Rüzgarı', 'Kadim Ağaçlar', 'Doğa Hükümdarı'],
+  white: ['Bulut Tozu', 'Papatya Işığı', 'Gökyüzü Tahtı', 'Elmas Işıltısı'],
+};
+
+const COLOR_BEAR_LABELS: Record<HiveColorId, string> = {
+  red: 'Kırmızı',
+  blue: 'Mavi',
+  black: 'Siyah',
+  green: 'Yeşil',
+  white: 'Beyaz',
+};
+
+function buildColorBearQuestsForColor(color: HiveColorId): ColorBearQuestDef[] {
+  const fields = COLOR_BEAR_MAJORITY_FIELDS[color];
+  const colorWord = COLOR_BEAR_LABELS[color];
+  const tierNames = COLOR_BEAR_TITLES[color];
+  const list: ColorBearQuestDef[] = [];
+
+  for (let step = 1; step <= COLOR_BEAR_QUEST_COUNT; step++) {
+    const colorTarget = roundNiceColorBearAmount(15_000_000_000 * Math.pow(1.178, step - 1));
+    const tierIdx = step <= 11 ? 0 : step <= 22 ? 1 : step <= 33 ? 2 : 3;
+    const tierStep = ((step - 1) % 11) + 1;
+    const title =
+      step === COLOR_BEAR_QUEST_COUNT
+        ? `${colorWord} Zirve Ustası (44/44 Final)`
+        : `${tierNames[tierIdx]} ${tierStep}`;
+
+    const objectives: ColorBearObjective[] = [
+      {
+        id: `cb_${color}_${step}_color`,
+        label: `${colorWord} Polen Topla`,
+        type: 'pollen_color',
+        targetKey: color,
+        required: colorTarget,
+      },
+    ];
+
+    // Majority fields (10+ Bee Zones only) — progressively include more fields & harsher amounts
+    if (step <= 10 || fields.length <= 1) {
+      const f = fields[(step - 1) % fields.length];
+      objectives.push({
+        id: `cb_${color}_${step}_f1`,
+        label: `${f.name} Poleni (${f.pctLabel})`,
+        type: 'pollen_field',
+        targetKey: f.id,
+        required: roundNiceColorBearAmount(
+          colorTarget * (step <= 10 ? 0.55 + step * 0.015 : step <= 24 ? 0.78 : 0.85),
+        ),
+      });
+      if (step > 24 && fields.length <= 1) {
+        objectives.push({
+          id: `cb_${color}_${step}_honey`,
+          label: 'Bal Dönüştür',
+          type: 'convert_honey',
+          targetKey: 'honey',
+          required: roundNiceColorBearAmount(colorTarget * (step <= 36 ? 0.8 : 0.95)),
+        });
+      }
+    } else if (step <= 24) {
+      const f1 = fields[0];
+      const f2 = fields[1 + ((step - 1) % (fields.length - 1))];
+      objectives.push({
+        id: `cb_${color}_${step}_f1`,
+        label: `${f1.name} Poleni (${f1.pctLabel})`,
+        type: 'pollen_field',
+        targetKey: f1.id,
+        required: roundNiceColorBearAmount(colorTarget * 0.65),
+      });
+      objectives.push({
+        id: `cb_${color}_${step}_f2`,
+        label: `${f2.name} Poleni (${f2.pctLabel})`,
+        type: 'pollen_field',
+        targetKey: f2.id,
+        required: roundNiceColorBearAmount(colorTarget * 0.4),
+      });
+    } else if (step <= 36) {
+      fields.slice(0, Math.min(3, fields.length)).forEach((f, idx) => {
+        const mult = idx === 0 ? 0.72 : idx === 1 ? 0.45 : 0.3;
+        objectives.push({
+          id: `cb_${color}_${step}_f${idx + 1}`,
+          label: `${f.name} Poleni (${f.pctLabel})`,
+          type: 'pollen_field',
+          targetKey: f.id,
+          required: roundNiceColorBearAmount(colorTarget * mult),
+        });
+      });
+      objectives.push({
+        id: `cb_${color}_${step}_honey`,
+        label: 'Bal Dönüştür',
+        type: 'convert_honey',
+        targetKey: 'honey',
+        required: roundNiceColorBearAmount(colorTarget * 0.8),
+      });
+    } else {
+      fields.forEach((f, idx) => {
+        const mult = idx === 0 ? 0.78 : idx === 1 ? 0.52 : idx === 2 ? 0.36 : 0.25;
+        objectives.push({
+          id: `cb_${color}_${step}_f${idx + 1}`,
+          label: `${f.name} Poleni (${f.pctLabel})`,
+          type: 'pollen_field',
+          targetKey: f.id,
+          required: roundNiceColorBearAmount(colorTarget * mult),
+        });
+      });
+      objectives.push({
+        id: `cb_${color}_${step}_honey`,
+        label: 'Bal Dönüştür',
+        type: 'convert_honey',
+        targetKey: 'honey',
+        required: roundNiceColorBearAmount(colorTarget * 0.95),
+      });
+    }
+
+    const fieldSummary = objectives
+      .filter((o) => o.type === 'pollen_field')
+      .map((o) => o.label.replace(/ \(.*\)/, ''))
+      .join(', ');
+
+    const dialogue =
+      step === COLOR_BEAR_QUEST_COUNT
+        ? `${colorWord} renginin 44. ve son sınavı! ${fieldSummary} bölgelerinden dev polen toplayıp bala dönüştür — efsanevi hazine ve kalıcı ${colorWord} Ustalığı seni bekliyor!`
+        : step >= 25
+          ? `${colorWord} yolu giderek sertleşiyor! ${fieldSummary} tarlalarından yoğun ${colorWord} poleni topla ve bal dönüştür.`
+          : `${colorWord} renginin çoğunlukta olduğu ${fieldSummary} bölgelerine git ve saf ${colorWord} poleni ile görevi tamamla!`;
+
+    const rewards: ColorBearQuestRewards = {
+      honey: roundNiceColorBearAmount(colorTarget * 1.25),
+      royalJellies: Math.min(50_000, Math.round(250 * Math.pow(1.125, step - 1))),
+      treats: Math.round((150_000 * Math.pow(1.135, step - 1)) / 10_000) * 10_000,
+      tickets: Math.max(1, Math.round(1 + step * 0.45 + (step >= 40 ? 5 : 0))),
+      berries: Math.round(180 * Math.pow(1.105, step - 1)),
+    };
+
+    if (step % 2 === 0 || step === COLOR_BEAR_QUEST_COUNT) {
+      rewards.potions = Math.min(8, 1 + Math.floor(step / 8));
+    }
+    if (step % 3 === 0 || step === COLOR_BEAR_QUEST_COUNT) {
+      rewards.instantConverters = 1 + Math.floor(step / 12);
+    }
+    if (step % 4 === 0 || step === COLOR_BEAR_QUEST_COUNT) {
+      rewards.diamondEggs = step === COLOR_BEAR_QUEST_COUNT ? 5 : step >= 36 ? 3 : step >= 20 ? 2 : 1;
+    }
+    if (step % 5 === 0 || step === COLOR_BEAR_QUEST_COUNT) {
+      rewards.allBerries = Math.round(300 * Math.pow(1.09, step - 1));
+      rewards.superPotions = step === COLOR_BEAR_QUEST_COUNT ? 10 : step >= 30 ? 3 : step >= 15 ? 2 : 1;
+    }
+    // Star Treat nerf: ONLY 1 Star Treat at the ultimate 44th quest (no early/mid rewards)
+    if (step === COLOR_BEAR_QUEST_COUNT) {
+      rewards.starTreats = 1;
+    }
+    // Super egg: only at late milestones (40 and 44)
+    if (step === 40 || step === COLOR_BEAR_QUEST_COUNT) {
+      rewards.superEggs = 1;
+    }
+
+    list.push({
+      step,
+      color,
+      title,
+      dialogue,
+      objectives,
+      rewards,
+    });
+  }
+
+  return list;
+}
+
+export const COLOR_BEAR_QUESTS: Record<HiveColorId, ColorBearQuestDef[]> = {
+  red: buildColorBearQuestsForColor('red'),
+  blue: buildColorBearQuestsForColor('blue'),
+  black: buildColorBearQuestsForColor('black'),
+  green: buildColorBearQuestsForColor('green'),
+  white: buildColorBearQuestsForColor('white'),
+};
+
+export function getColorBearQuest(
+  color: HiveColorId | null | undefined,
+  stepIdx: number,
+): ColorBearQuestDef | null {
+  if (!color) return null;
+  const list = COLOR_BEAR_QUESTS[color];
+  if (!list || stepIdx < 0 || stepIdx >= list.length) return null;
+  return list[stepIdx];
+}
+
+export function isColorBearQuestReady(save: SaveState): boolean {
+  if (!save.colorBeeCompleted || !save.colorBearActiveColor) return false;
+  const color = save.colorBearActiveColor;
+  const stepIdx = Math.max(0, Math.floor(save.colorBearSteps?.[color] ?? 0));
+  const quest = getColorBearQuest(color, stepIdx);
+  if (!quest) return false;
+  const prog = save.colorBearProgressByColor?.[color] ?? {};
+  return quest.objectives.every((obj) => Math.floor(prog[obj.id] ?? 0) >= obj.required);
+}
 
 export const MAX_HIVE_UPGRADE_LEVEL = 10_000;
 
@@ -4819,23 +5198,38 @@ export function computeGlobalBonuses(save: SaveState) {
     capacityMult *= 1.5;
   }
 
-  // Color Bee Endgame Hive Boosts (Permanently unlocked after finishing all 10 Color Bee quests)
+  // Color Bee Endgame Hive Boosts (Permanently unlocked per completed color)
+  const completedColorBeeSet = new Set<HiveColorId>(save.colorBeeCompletedColors ?? []);
   if (save.colorBeeCompleted && save.colorBeeChosenColor) {
-    if (save.colorBeeChosenColor === 'blue') {
+    completedColorBeeSet.add(save.colorBeeChosenColor);
+  }
+  for (const cbColor of completedColorBeeSet) {
+    if (cbColor === 'blue') {
       bluePollen *= 1.25;
       capacityMult *= 1.25;
-    } else if (save.colorBeeChosenColor === 'red') {
+    } else if (cbColor === 'red') {
       redPollen *= 1.35;
       attackMult *= 1.15;
-    } else if (save.colorBeeChosenColor === 'black') {
+    } else if (cbColor === 'black') {
       blackPollen *= 1.45;
       instantConvert += 0.1;
-    } else if (save.colorBeeChosenColor === 'green') {
+    } else if (cbColor === 'green') {
       greenPollen *= 1.4;
       starBeeChanceMult *= 1.5;
-    } else if (save.colorBeeChosenColor === 'white') {
+    } else if (cbColor === 'white') {
       whitePollen *= 1.77;
     }
+  }
+
+  // Color Bear Mastery Bonuses (+35% matching color pollen & +10% all pollen per 44/44 mastered color)
+  const masteredColors = save.colorBearCompletedColors ?? [];
+  for (const mc of masteredColors) {
+    allPollen *= 1.1;
+    if (mc === 'red') redPollen *= 1.35;
+    else if (mc === 'blue') bluePollen *= 1.35;
+    else if (mc === 'black') blackPollen *= 1.35;
+    else if (mc === 'green') greenPollen *= 1.35;
+    else if (mc === 'white') whitePollen *= 1.35;
   }
 
   convertRate *= convertRateMult;
@@ -4945,12 +5339,63 @@ export const INITIAL_SAVE_STATE: SaveState = {
   colorBeeQuestStep: 0,
   colorBeeProgress: 0,
   colorBeeCompleted: false,
+  colorBeeStepsByColor: {},
+  colorBeeProgressByColor: {},
+  colorBeeCompletedColors: [],
+  colorBearActiveColor: null,
+  colorBearSteps: {},
+  colorBearProgressByColor: {},
+  colorBearCompletedColors: [],
+  rainbowTreeActivated: false,
   stats: {
     totalPollenCollected: 0,
     bugsDefeated: 0,
     tokensCollected: 0,
   },
 };
+
+export const RAINBOW_TREE_ACTIVATION_HONEY = 99_999_999_999_999;
+export const RAINBOW_BEE_COST_HONEY = 1_000_000_000_000_000;
+export const RAINBOW_TREE_REQ_BEES = 40;
+export const RAINBOW_TREE_REQ_STAR_BEES = 10;
+
+export function getColorBeeStepForColor(save: SaveState, color: HiveColorId): number {
+  const byColor = save.colorBeeStepsByColor?.[color];
+  if (typeof byColor === 'number') {
+    return Math.min(COLOR_BEE_QUESTS.length, Math.max(0, Math.floor(byColor)));
+  }
+  if (save.colorBeeChosenColor === color) {
+    if (save.colorBeeCompleted) return COLOR_BEE_QUESTS.length;
+    return Math.min(COLOR_BEE_QUESTS.length, Math.max(0, Math.floor(save.colorBeeQuestStep ?? 0)));
+  }
+  return (save.colorBeeCompletedColors ?? []).includes(color) ? COLOR_BEE_QUESTS.length : 0;
+}
+
+export function getColorBeeProgressForColor(save: SaveState, color: HiveColorId): number {
+  const byColor = save.colorBeeProgressByColor?.[color];
+  if (typeof byColor === 'number') return Math.max(0, byColor);
+  if (save.colorBeeChosenColor === color) return Math.max(0, save.colorBeeProgress ?? 0);
+  return 0;
+}
+
+export function isColorBeeColorDone(save: SaveState, color: HiveColorId): boolean {
+  return (
+    (save.colorBeeCompletedColors ?? []).includes(color) ||
+    getColorBeeStepForColor(save, color) >= COLOR_BEE_QUESTS.length
+  );
+}
+
+export function areAllColorBeeColorsCompleted(save: SaveState): boolean {
+  return HIVE_COLOR_CATALOG.every((c) => isColorBeeColorDone(save, c.id));
+}
+
+export function areAllColorBearColorsCompleted(save: SaveState): boolean {
+  return HIVE_COLOR_CATALOG.every(
+    (c) =>
+      (save.colorBearCompletedColors ?? []).includes(c.id) ||
+      (save.colorBearSteps?.[c.id] ?? 0) >= COLOR_BEAR_QUEST_COUNT,
+  );
+}
 
 export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined): SaveState {
   if (!parsed || typeof parsed !== 'object') return INITIAL_SAVE_STATE;
@@ -5079,13 +5524,103 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
       HIVE_COLOR_CATALOG.some((c) => c.id === parsed.hiveColor)
         ? parsed.hiveColor
         : null,
-    colorBeeChosenColor:
-      typeof parsed.colorBeeChosenColor === 'string' &&
-      HIVE_COLOR_CATALOG.some((c) => c.id === parsed.colorBeeChosenColor)
-        ? parsed.colorBeeChosenColor
+    ...(() => {
+      const chosen =
+        typeof parsed.colorBeeChosenColor === 'string' &&
+        HIVE_COLOR_CATALOG.some((c) => c.id === parsed.colorBeeChosenColor)
+          ? parsed.colorBeeChosenColor
+          : null;
+      const legacyStep = Math.min(COLOR_BEE_QUESTS.length, safeNum(parsed.colorBeeQuestStep));
+      const legacyProg = Math.max(0, Number(parsed.colorBeeProgress) || 0);
+      const legacyCompleted = Boolean(parsed.colorBeeCompleted);
+
+      const stepsByColor: Partial<Record<HiveColorId, number>> = {};
+      const progByColor: Partial<Record<HiveColorId, number>> = {};
+      const rawSteps = (parsed.colorBeeStepsByColor ?? {}) as Record<string, unknown>;
+      const rawProgs = (parsed.colorBeeProgressByColor ?? {}) as Record<string, unknown>;
+      for (const c of HIVE_COLOR_CATALOG) {
+        const s = Math.min(COLOR_BEE_QUESTS.length, safeNum(rawSteps[c.id]));
+        if (s > 0) stepsByColor[c.id] = s;
+        const p = Math.max(0, Number(rawProgs[c.id]) || 0);
+        if (p > 0) progByColor[c.id] = p;
+      }
+      if (chosen && stepsByColor[chosen] === undefined) {
+        stepsByColor[chosen] = legacyCompleted ? COLOR_BEE_QUESTS.length : legacyStep;
+      }
+      if (chosen && progByColor[chosen] === undefined && legacyProg > 0) {
+        progByColor[chosen] = legacyProg;
+      }
+
+      const completedColorsSet = new Set<HiveColorId>(
+        Array.isArray(parsed.colorBeeCompletedColors)
+          ? parsed.colorBeeCompletedColors.filter((c): c is HiveColorId =>
+              HIVE_COLOR_CATALOG.some((item) => item.id === c),
+            )
+          : [],
+      );
+      if (chosen && (legacyCompleted || (stepsByColor[chosen] ?? 0) >= COLOR_BEE_QUESTS.length)) {
+        completedColorsSet.add(chosen);
+      }
+      for (const c of HIVE_COLOR_CATALOG) {
+        if ((stepsByColor[c.id] ?? 0) >= COLOR_BEE_QUESTS.length) {
+          completedColorsSet.add(c.id);
+        } else if (completedColorsSet.has(c.id)) {
+          stepsByColor[c.id] = COLOR_BEE_QUESTS.length;
+        }
+      }
+
+      const activeStep = chosen ? (stepsByColor[chosen] ?? 0) : legacyStep;
+      const activeProg = chosen ? (progByColor[chosen] ?? 0) : legacyProg;
+
+      return {
+        colorBeeChosenColor: chosen,
+        colorBeeQuestStep: activeStep,
+        colorBeeProgress: activeProg,
+        colorBeeCompleted: legacyCompleted || completedColorsSet.size > 0,
+        colorBeeStepsByColor: stepsByColor,
+        colorBeeProgressByColor: progByColor,
+        colorBeeCompletedColors: Array.from(completedColorsSet),
+      };
+    })(),
+    colorBearActiveColor:
+      typeof parsed.colorBearActiveColor === 'string' &&
+      HIVE_COLOR_CATALOG.some((c) => c.id === parsed.colorBearActiveColor)
+        ? parsed.colorBearActiveColor
         : null,
-    colorBeeQuestStep: safeNum(parsed.colorBeeQuestStep),
-    colorBeeProgress: Math.max(0, Number(parsed.colorBeeProgress) || 0),
-    colorBeeCompleted: Boolean(parsed.colorBeeCompleted),
+    colorBearSteps: (() => {
+      const raw = parsed.colorBearSteps ?? {};
+      const out: Partial<Record<HiveColorId, number>> = {};
+      for (const c of HIVE_COLOR_CATALOG) {
+        const val = Math.min(COLOR_BEAR_QUEST_COUNT, safeNum((raw as Record<string, unknown>)[c.id]));
+        if (val > 0) out[c.id] = val;
+      }
+      return out;
+    })(),
+    colorBearProgressByColor: (() => {
+      const raw = parsed.colorBearProgressByColor ?? {};
+      const out: Partial<Record<HiveColorId, Record<string, number>>> = {};
+      for (const c of HIVE_COLOR_CATALOG) {
+        const colorObj = (raw as Record<string, unknown>)[c.id];
+        if (colorObj && typeof colorObj === 'object') {
+          const clean: Record<string, number> = {};
+          for (const [k, v] of Object.entries(colorObj as Record<string, unknown>)) {
+            const num = Math.max(0, Number(v) || 0);
+            if (num > 0) clean[k] = num;
+          }
+          if (Object.keys(clean).length > 0) out[c.id] = clean;
+        }
+      }
+      return out;
+    })(),
+    colorBearCompletedColors: Array.isArray(parsed.colorBearCompletedColors)
+      ? Array.from(
+          new Set(
+            parsed.colorBearCompletedColors.filter((c): c is HiveColorId =>
+              HIVE_COLOR_CATALOG.some((item) => item.id === c),
+            ),
+          ),
+        )
+      : [],
+    rainbowTreeActivated: Boolean(parsed.rainbowTreeActivated),
   };
 }

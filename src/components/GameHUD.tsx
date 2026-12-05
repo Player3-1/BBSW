@@ -2,10 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActiveBuff,
   BugStatus,
+  COLOR_BEAR_QUEST_COUNT,
   COLOR_BEE_QUESTS,
   computeGlobalBonuses,
   FieldDef,
   FloatingPopup,
+  getColorBearQuest,
+  getColorBeeProgressForColor,
+  getColorBeeStepForColor,
   getEffectiveBagCapacity,
   getHiveUpgradePrice,
   getMaxHiveUpgradeAffordable,
@@ -15,6 +19,8 @@ import {
   HIGHLAND_QUEST_TARGET,
   HIVE_COLOR_CATALOG,
   isAutoJellyActive,
+  isColorBearQuestReady,
+  isColorBeeColorDone,
   LootLogEntry,
   MAX_HIVE_UPGRADE_LEVEL,
   MAX_PEAK_SHOVEL_LEVEL,
@@ -31,7 +37,9 @@ export type MenuModalType =
   | 'shop'
   | 'bear'
   | 'highland_npc'
-  | 'color_bee';
+  | 'color_bee'
+  | 'color_bear'
+  | 'rainbow_tree';
 
 interface GameHUDProps {
   save: SaveState;
@@ -84,6 +92,8 @@ function getBuffDurationMs(id: string): number {
   if (id === 'hallucination') return 25000;
   if (id === 'demon_token') return 18000;
   if (id === 'flower_token') return 11000;
+  if (id === 'rainbow_token') return 15000;
+  if (id === 'cloud_instant') return 11000;
   return 10000;
 }
 
@@ -109,6 +119,8 @@ function getBuffSymbol(id: string): string {
   if (id === 'hallucination') return '◈';
   if (id === 'demon_token') return '🔥';
   if (id === 'flower_token') return '✿';
+  if (id === 'rainbow_token') return '🌈';
+  if (id === 'cloud_instant') return '☁️';
   if (id === 'dwarf_boost') return '🧝';
   return '★';
 }
@@ -217,13 +229,23 @@ function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.16): { effect: stri
       };
     case 'demon_token':
       return {
-        effect: 'Vurulan Moblara Yanma (%5 Max Can/sn)',
+        effect: 'Vurulan Moblara Yanma (%5 Mevcut Can/sn, Can <%25 iken %10)',
         perStack: '18 saniyelik Demon Bee yanma aurası',
       };
     case 'flower_token':
       return {
         effect: 'Çiçekten +%50 (+%75 ★) Polen · Item 2x (3x ★) Polen',
         perStack: '11 saniyelik Flower Bee çiçek ve item güçlendirmesi',
+      };
+    case 'rainbow_token':
+      return {
+        effect: '+%100 Anında Dönüşüm · +%100 Tüm Polen',
+        perStack: '15 saniyelik stacklenemez Rainbow Bee güçlendirmesi',
+      };
+    case 'cloud_instant':
+      return {
+        effect: '%100 Anında Dönüşüm (Bulut Alanı)',
+        perStack: 'Bulutun içinde durduğun sürece aktif (11sn)',
       };
     default:
       return {
@@ -277,6 +299,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [showBearCard, setShowBearCard] = useState(true);
   const [showHighlandCard, setShowHighlandCard] = useState(true);
   const [showColorBeeCard, setShowColorBeeCard] = useState(true);
+  const [showColorBearCard, setShowColorBearCard] = useState(true);
   const [showResetMenu, setShowResetMenu] = useState(false);
   const [confirmSaveWipe, setConfirmSaveWipe] = useState(false);
   const [hoveredBuffId, setHoveredBuffId] = useState<string | null>(null);
@@ -368,20 +391,37 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       (f) => Math.floor(highlandProg[f.id] ?? 0) >= HIGHLAND_QUEST_TARGET,
     );
 
-  const colorStepIdx = Math.max(0, Math.floor(save.colorBeeQuestStep ?? 0));
-  const activeColorQuest = COLOR_BEE_QUESTS[colorStepIdx];
-  const hasColorBeeCard = Boolean(
-    save.colorBeeChosenColor && !save.colorBeeCompleted && activeColorQuest,
-  );
+  const chosenColorBee = save.colorBeeChosenColor ?? null;
+  const colorStepIdx = chosenColorBee ? getColorBeeStepForColor(save, chosenColorBee) : 0;
+  const activeColorQuest =
+    chosenColorBee && !isColorBeeColorDone(save, chosenColorBee)
+      ? COLOR_BEE_QUESTS[Math.min(COLOR_BEE_QUESTS.length - 1, colorStepIdx)]
+      : undefined;
+  const hasColorBeeCard = Boolean(chosenColorBee && activeColorQuest);
+  const colorBeeProgressCur = chosenColorBee ? getColorBeeProgressForColor(save, chosenColorBee) : 0;
   const colorBeeReady =
     hasColorBeeCard &&
-    Math.floor(save.colorBeeProgress ?? 0) >= (activeColorQuest?.targetPollen ?? Infinity);
+    Math.floor(colorBeeProgressCur) >= (activeColorQuest?.targetPollen ?? Infinity);
+
+  const cbColor = save.colorBearActiveColor ?? null;
+  const cbStepIdx = cbColor ? Math.max(0, Math.floor(save.colorBearSteps?.[cbColor] ?? 0)) : 0;
+  const colorBeeUnlockedAny = Boolean(save.colorBeeCompleted || (save.colorBeeCompletedColors?.length ?? 0) > 0);
+  const activeColorBearQuest =
+    colorBeeUnlockedAny && cbColor ? getColorBearQuest(cbColor, cbStepIdx) : null;
+  const hasColorBearCard = Boolean(activeColorBearQuest);
+  const colorBearReady = isColorBearQuestReady(save);
 
   const anyQuestCardOpen =
-    showBearCard || (hasHighlandCard && showHighlandCard) || (hasColorBeeCard && showColorBeeCard);
+    showBearCard ||
+    (hasHighlandCard && showHighlandCard) ||
+    (hasColorBeeCard && showColorBeeCard) ||
+    (hasColorBearCard && showColorBearCard);
   const anyQuestCardClosed =
-    !showBearCard || (hasHighlandCard && !showHighlandCard) || (hasColorBeeCard && !showColorBeeCard);
-  const anyQuestReady = questReadyToClaim || highlandReady || colorBeeReady;
+    !showBearCard ||
+    (hasHighlandCard && !showHighlandCard) ||
+    (hasColorBeeCard && !showColorBeeCard) ||
+    (hasColorBearCard && !showColorBearCard);
+  const anyQuestReady = questReadyToClaim || highlandReady || colorBeeReady || colorBearReady;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
@@ -703,30 +743,47 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
 
-            {/* Bag / Pollen Capacity Bar (Full centered width on portrait phones, 2nd on tablet/desktop) */}
-            <div className="col-span-2 sm:col-span-1 sm:order-2 flex h-7 sm:h-auto sm:min-w-[245px] items-center gap-1 sm:gap-2 rounded-xl sm:rounded-2xl border-2 sm:border-[3px] border-[#14100c] bss-wood-frame p-0.5 sm:p-1">
-              <span className="ml-1 text-xs sm:text-base leading-none shrink-0" aria-hidden="true">
-                🎒
-              </span>
-              <div className="relative h-full sm:h-6 flex-1 overflow-hidden rounded-lg sm:rounded-xl border border-[#14100c] sm:border-2 bg-[#160f0a] shadow-inner">
-                <div
-                  className={`bss-gloss h-full transition-all duration-150 ${
-                    isFull
-                      ? 'bg-gradient-to-b from-[#f87171] to-[#dc2626]'
-                      : converting
-                        ? 'bg-gradient-to-b from-[#fde047] to-[#ea580c]'
-                        : 'bg-gradient-to-b from-[#fbbf24] to-[#ea580c]'
-                  }`}
-                  style={{ width: `${pollenPct}%` }}
-                />
-                <div className="absolute inset-0 flex items-center justify-center gap-1 sm:gap-1.5 px-2 text-center text-[10.5px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
-                  <span>{isFull ? 'DOLU!' : converting ? 'Bal...' : 'Çanta'}</span>
-                  <span className="opacity-75">·</span>
-                  <span className="font-mono-num">
-                    {fmtNum(totalPollen)} / {fmtNum(capacity)}
-                  </span>
+            {/* Bag / Pollen Capacity Bar & Peak Shovel Badge */}
+            <div className="col-span-2 sm:col-span-1 sm:order-2 relative flex flex-col items-center">
+              <div className="flex w-full h-7 sm:h-auto sm:min-w-[245px] items-center gap-1 sm:gap-2 rounded-xl sm:rounded-2xl border-2 sm:border-[3px] border-[#14100c] bss-wood-frame p-0.5 sm:p-1">
+                <span className="ml-1 text-xs sm:text-base leading-none shrink-0" aria-hidden="true">
+                  🎒
+                </span>
+                <div className="relative h-full sm:h-6 flex-1 overflow-hidden rounded-lg sm:rounded-xl border border-[#14100c] sm:border-2 bg-[#160f0a] shadow-inner">
+                  <div
+                    className={`bss-gloss h-full transition-all duration-150 ${
+                      isFull
+                        ? 'bg-gradient-to-b from-[#f87171] to-[#dc2626]'
+                        : converting
+                          ? 'bg-gradient-to-b from-[#fde047] to-[#ea580c]'
+                          : 'bg-gradient-to-b from-[#fbbf24] to-[#ea580c]'
+                    }`}
+                    style={{ width: `${pollenPct}%` }}
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center gap-1 sm:gap-1.5 px-2 text-center text-[10.5px] sm:text-[11px] font-extrabold text-white bss-cartoon-stroke-sm whitespace-nowrap">
+                    <span>{isFull ? 'DOLU!' : converting ? 'Bal...' : 'Çanta'}</span>
+                    <span className="opacity-75">·</span>
+                    <span className="font-mono-num">
+                      {fmtNum(totalPollen)} / {fmtNum(capacity)}
+                    </span>
+                  </div>
                 </div>
               </div>
+
+              {save.toolId === 'peak_shovel' && (() => {
+                const pLvl = Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(save.peakShovelLevel ?? 0)));
+                const pXp = Math.max(0, Math.floor(save.peakShovelXp ?? 0));
+                const pNeed = getPeakShovelXpNeeded(pLvl);
+                return (
+                  <div className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-[#14100c] bg-[#1a120c]/95 px-2 py-0.5 text-[9.5px] sm:text-[10px] font-mono-num font-extrabold text-yellow-200 shadow whitespace-nowrap">
+                    <span>⛏️ Peak Shovel Sv.{pLvl}/{MAX_PEAK_SHOVEL_LEVEL}</span>
+                    <span className="text-emerald-300">(+%{pLvl * 4})</span>
+                    <span className="text-amber-100/80">
+                      {pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 'MAX' : `${pXp}/${pNeed} XP`}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -740,21 +797,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <span className="text-purple-300" title="Siyah">S:{fmtNum(save.pollen.black ?? 0)}</span>
         </div>
       </header>
-
-      {save.toolId === 'peak_shovel' && (() => {
-        const pLvl = Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(save.peakShovelLevel ?? 0)));
-        const pXp = Math.max(0, Math.floor(save.peakShovelXp ?? 0));
-        const pNeed = getPeakShovelXpNeeded(pLvl);
-        return (
-          <div className="pointer-events-none mt-1 ml-1.5 sm:mt-1.5 sm:ml-2.5 inline-flex items-center gap-2 rounded-xl border-2 border-[#14100c] bg-[#1a120c]/95 px-2.5 py-1 text-[10.5px] font-mono-num font-extrabold text-yellow-200 shadow">
-            <span>⛏️ Peak Sv.{pLvl}/{MAX_PEAK_SHOVEL_LEVEL}</span>
-            <span className="text-emerald-300">(+%{pLvl * 4})</span>
-            <span className="text-amber-100/80">
-              {pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 'MAX' : `${pXp}/${pNeed} XP`}
-            </span>
-          </div>
-        );
-      })()}
 
       {/* BSS-Style Square Glossy Buff Tiles */}
       {buffs.length > 0 && (() => {
@@ -897,6 +939,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <span>🌈</span>
                 <span>Color Bee</span>
                 {colorBeeReady && (
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#14100c] bg-emerald-300 text-[9px] font-extrabold text-[#052e16]">
+                    ?
+                  </span>
+                )}
+              </button>
+            )}
+            {hasColorBearCard && !showColorBearCard && (
+              <button
+                type="button"
+                onClick={() => setShowColorBearCard(true)}
+                title="Color Bear görev kartını aç"
+                className="bss-gloss flex items-center gap-1 rounded-xl border-2 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#fb923c] to-[#c2410c] px-2.5 py-1 font-display text-[11px] font-bold text-white bss-cartoon-stroke-sm shadow-[0_2px_0_#14100c] hover:brightness-105 active:translate-y-0.5 transition"
+              >
+                <span>🎨</span>
+                <span>Color Bear</span>
+                {colorBearReady && (
                   <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#14100c] bg-emerald-300 text-[9px] font-extrabold text-[#052e16]">
                     ?
                   </span>
@@ -1072,7 +1130,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {hasColorBeeCard && showColorBeeCard && activeColorQuest && (() => {
           const colorDef = HIVE_COLOR_CATALOG.find((c) => c.id === save.colorBeeChosenColor);
-          const cur = Math.min(activeColorQuest.targetPollen, Math.floor(save.colorBeeProgress ?? 0));
+          const cur = Math.min(activeColorQuest.targetPollen, Math.floor(colorBeeProgressCur));
           const pct = Math.min(100, (cur / activeColorQuest.targetPollen) * 100);
           return (
             <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bg-[#231936] text-white shadow-[0_5px_0_#14100c]">
@@ -1116,6 +1174,68 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     className="bss-gloss w-full rounded-xl border-2 border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-2 py-1 text-center font-display text-[10.5px] font-bold text-white bss-cartoon-stroke-sm"
                   >
                     Tamamlandı! Color Bee’ye Dön [E]
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {hasColorBearCard && showColorBearCard && activeColorBearQuest && cbColor && (() => {
+          const colorDef = HIVE_COLOR_CATALOG.find((c) => c.id === cbColor);
+          const prog = save.colorBearProgressByColor?.[cbColor] ?? {};
+          return (
+            <div className="overflow-hidden rounded-2xl border-[3px] border-[#14100c] bg-[#1e1829] text-white shadow-[0_5px_0_#14100c]">
+              <div className="bss-gloss flex items-center justify-between gap-1.5 border-b-[3px] border-[#14100c] bg-gradient-to-b from-[#fb923c] to-[#be185d] px-3 py-1.5">
+                <span className="font-display text-xs font-bold text-white bss-cartoon-stroke-sm truncate">
+                  🎨 Color Bear ({colorDef?.label ?? cbColor})
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="rounded-lg border-2 border-[#14100c] bg-[#140d1d] px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-[#fde047]">
+                    {activeColorBearQuest.step}/{COLOR_BEAR_QUEST_COUNT}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowColorBearCard(false)}
+                    title="Görev kartını kapat"
+                    aria-label="Color Bear görev kartını kapat"
+                    className="flex h-5 w-5 items-center justify-center rounded-lg border-2 border-[#14100c] bg-rose-600 text-[10px] font-extrabold text-white hover:bg-rose-500"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div className="p-2 space-y-1">
+                <div className="text-[10px] font-extrabold text-amber-100 truncate">
+                  {activeColorBearQuest.title}
+                </div>
+                {activeColorBearQuest.objectives.map((obj) => {
+                  const cur = Math.min(obj.required, Math.floor(prog[obj.id] ?? 0));
+                  const pct = Math.min(100, (cur / obj.required) * 100);
+                  const done = cur >= obj.required;
+                  return (
+                    <div
+                      key={obj.id}
+                      className="relative h-4 overflow-hidden rounded-md border-2 border-[#14100c] bg-[#0f172a]"
+                    >
+                      <div
+                        className={`bss-gloss h-full transition-all ${done ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                      <div className="absolute inset-0 flex items-center justify-between gap-1 px-1.5 text-[8.5px] font-extrabold text-white bss-cartoon-stroke-sm">
+                        <span className="truncate">{obj.label.replace(/ \(.*\)/, '')}</span>
+                        <span className="font-mono-num shrink-0">{Math.floor(pct)}%</span>
+                      </div>
+                    </div>
+                  );
+                })}
+                {colorBearReady && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal(nearby?.type === 'color_bear' ? 'color_bear' : 'quests')}
+                    className="bss-gloss w-full rounded-xl border-2 border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-2 py-1 text-center font-display text-[10.5px] font-bold text-white bss-cartoon-stroke-sm"
+                  >
+                    Tamamlandı! Color Bear’a Dön [E]
                   </button>
                 )}
               </div>
