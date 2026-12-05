@@ -9,6 +9,7 @@ import {
   getEffectiveBagCapacity,
   getHiveUpgradePrice,
   getMaxHiveUpgradeAffordable,
+  getPeakShovelXpNeeded,
   getQuestAt,
   HIGHLAND_QUEST_FIELDS,
   HIGHLAND_QUEST_TARGET,
@@ -16,6 +17,7 @@ import {
   isAutoJellyActive,
   LootLogEntry,
   MAX_HIVE_UPGRADE_LEVEL,
+  MAX_PEAK_SHOVEL_LEVEL,
   NearbyInteractable,
   SaveState,
 } from '../game/types';
@@ -111,7 +113,7 @@ function getBuffSymbol(id: string): string {
   return '★';
 }
 
-function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.25): { effect: string; perStack: string } {
+function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.16): { effect: string; perStack: string } {
   switch (b.id) {
     case 'dino_love':
       return {
@@ -130,48 +132,48 @@ function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.25): { effect: stri
       };
     case 'red_potion':
       return {
-        effect: 'x1.25 Kırmızı Polen',
+        effect: 'x1.20 Kırmızı Polen',
         perStack: '10 dakikalık Kırmızı İksir güçlendirmesi',
       };
     case 'blue_potion':
       return {
-        effect: 'x1.25 Mavi Polen',
+        effect: 'x1.20 Mavi Polen',
         perStack: '10 dakikalık Mavi İksir güçlendirmesi',
       };
     case 'black_potion':
       return {
-        effect: 'x1.25 Siyah Polen',
+        effect: 'x1.20 Siyah Polen',
         perStack: '10 dakikalık Siyah İksir güçlendirmesi',
       };
     case 'white_potion':
       return {
-        effect: 'x1.25 Beyaz Polen',
+        effect: 'x1.20 Beyaz Polen',
         perStack: '10 dakikalık Beyaz İksir güçlendirmesi',
       };
     case 'green_potion':
       return {
-        effect: 'x1.25 Yeşil Polen',
+        effect: 'x1.20 Yeşil Polen',
         perStack: '10 dakikalık Yeşil İksir güçlendirmesi',
       };
     case 'super_potion':
       return {
-        effect: 'x2 Tüm Polen · x2 Depolama Kapasitesi',
+        effect: 'x1.65 Tüm Polen · x1.75 Depolama Kapasitesi',
         perStack: '20 dakikalık Super Potion güçlendirmesi',
       };
     case 'red_boost':
       return {
-        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Kırmızı Polen`,
-        perStack: 'Yük başına 1.25x Kırmızı Polen',
+        effect: `x${Math.pow(1.16, b.stacks).toFixed(2)} Kırmızı Polen`,
+        perStack: 'Yük başına 1.16x Kırmızı Polen',
       };
     case 'blue_boost':
       return {
-        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Mavi Polen`,
-        perStack: 'Yük başına 1.25x Mavi Polen',
+        effect: `x${Math.pow(1.16, b.stacks).toFixed(2)} Mavi Polen`,
+        perStack: 'Yük başına 1.16x Mavi Polen',
       };
     case 'white_boost':
       return {
-        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Beyaz Polen`,
-        perStack: 'Yük başına 1.25x Beyaz Polen',
+        effect: `x${Math.pow(1.16, b.stacks).toFixed(2)} Beyaz Polen`,
+        perStack: 'Yük başına 1.16x Beyaz Polen',
       };
     case 'black_boost':
       return {
@@ -180,8 +182,8 @@ function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.25): { effect: stri
       };
     case 'green_boost':
       return {
-        effect: `x${Math.pow(1.25, b.stacks).toFixed(2)} Yeşil Polen`,
-        perStack: 'Yük başına 1.25x Yeşil Polen',
+        effect: `x${Math.pow(1.16, b.stacks).toFixed(2)} Yeşil Polen`,
+        perStack: 'Yük başına 1.16x Yeşil Polen',
       };
     case 'attack_boost':
       return {
@@ -200,8 +202,8 @@ function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.25): { effect: stri
       };
     case 'eye':
       return {
-        effect: `x${Math.pow(1.5, b.stacks).toFixed(2)} Tüm Polen Türleri`,
-        perStack: 'Yük başına 1.50x Tüm Polenler',
+        effect: `x${Math.pow(1.3, b.stacks).toFixed(2)} Tüm Polen Türleri`,
+        perStack: 'Yük başına 1.30x Tüm Polenler',
       };
     case 'dwarf_boost':
       return {
@@ -739,9 +741,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       </header>
 
+      {save.toolId === 'peak_shovel' && (() => {
+        const pLvl = Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(save.peakShovelLevel ?? 0)));
+        const pXp = Math.max(0, Math.floor(save.peakShovelXp ?? 0));
+        const pNeed = getPeakShovelXpNeeded(pLvl);
+        return (
+          <div className="pointer-events-none mt-1 ml-1.5 sm:mt-1.5 sm:ml-2.5 inline-flex items-center gap-2 rounded-xl border-2 border-[#14100c] bg-[#1a120c]/95 px-2.5 py-1 text-[10.5px] font-mono-num font-extrabold text-yellow-200 shadow">
+            <span>⛏️ Peak Sv.{pLvl}/{MAX_PEAK_SHOVEL_LEVEL}</span>
+            <span className="text-emerald-300">(+%{pLvl * 4})</span>
+            <span className="text-amber-100/80">
+              {pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 'MAX' : `${pXp}/${pNeed} XP`}
+            </span>
+          </div>
+        );
+      })()}
+
       {/* BSS-Style Square Glossy Buff Tiles */}
       {buffs.length > 0 && (() => {
-        const blackBoostBase = computeGlobalBonuses(save).blackBoost15x ? 1.5 : 1.25;
+        const blackBoostBase = computeGlobalBonuses(save).blackBoost15x ? 1.28 : 1.16;
         const hoveredBuff = hoveredBuffId ? buffs.find((b) => b.id === hoveredBuffId) ?? null : null;
         const hoveredInfo = hoveredBuff ? getBuffEffectText(hoveredBuff, blackBoostBase) : null;
         const hoveredSec = hoveredBuff
@@ -1125,7 +1142,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <li><strong className="text-[#ffe259]">E:</strong> Bal Dönüştür / Siyah Ayı / Dükkanlar</li>
             <li><strong className="text-[#ffe259]">Sürükle-Bırak:</strong> Kovan yanında Eşyalardan peteğe Jöle / Yumurta / Bisküvi bırak</li>
             <li><strong className="text-[#ffe259]">K / G:</strong> Arılarım / Görev Defteri</li>
-            <li><strong className="text-[#ffe259]">U / Y:</strong> Kovanı Yükselt (Dönüşüm Hızı +%10)</li>
+            <li><strong className="text-[#ffe259]">U / Y:</strong> Kovanı Yükselt (Dönüşüm Hızı +%15)</li>
             <li><strong className="text-[#ffe259]">R:</strong> Kovana Hızlı Dönüş</li>
           </ul>
         </div>
@@ -1170,8 +1187,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   disabled={maxed || !canAfford}
                   title={
                     maxed
-                      ? `Kovan maksimum seviyede (+%${(MAX_HIVE_UPGRADE_LEVEL * 25).toLocaleString('tr-TR')} Dönüşüm)`
-                      : `Kovanı Yükselt (Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')}) · ${cost.toLocaleString('tr-TR')} Bal (+%25 Dönüşüm Hızı) [Kısayol: U]`
+                      ? `Kovan maksimum seviyede (+%${(MAX_HIVE_UPGRADE_LEVEL * 15).toLocaleString('tr-TR')} Dönüşüm)`
+                      : `Kovanı Yükselt (Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')}) · ${cost.toLocaleString('tr-TR')} Bal (+%15 Dönüşüm Hızı) [Kısayol: U]`
                   }
                   className={`bss-gloss flex items-center gap-2 rounded-2xl border-[3px] border-b-[6px] border-[#14100c] px-3 sm:px-3.5 py-2 font-display text-xs font-bold shadow-[0_5px_0_#14100c] transition whitespace-nowrap active:translate-y-0.5 active:border-b-[3px] ${
                     maxed
@@ -1190,7 +1207,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </span>
                     <span className="mt-0.5 text-[9.5px] font-mono-num font-extrabold opacity-95">
                       {maxed
-                        ? `+%${(MAX_HIVE_UPGRADE_LEVEL * 25).toLocaleString('tr-TR')} Dönüşüm`
+                        ? `+%${(MAX_HIVE_UPGRADE_LEVEL * 15).toLocaleString('tr-TR')} Dönüşüm`
                         : `Sv.${hiveLvl}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} · ${fmtNum(cost)} Bal`}
                     </span>
                   </div>

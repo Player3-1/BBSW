@@ -254,18 +254,6 @@ export function AdminPanelModal({
     const sp = BEE_CATALOG[spawnSpeciesId];
     if (!sp) return;
     runMutation((prev) => {
-      if (spawnSpeciesId === 'tv') {
-        const existingTvIdx = prev.bees.findIndex((b) => b.speciesId === 'tv');
-        if (existingTvIdx !== -1) {
-          const updated = prev.bees.map((b, i) =>
-            i === existingTvIdx
-              ? { ...b, gifted: spawnGifted ? true : b.gifted, level: MAX_BEE_LEVEL, xp: 0 }
-              : b,
-          );
-          return { ...prev, bees: updated };
-        }
-      }
-
       const usedSlots = new Set(prev.bees.map((b) => b.slotIndex));
       let freeSlot = -1;
       for (let i = 0; i < prev.unlockedSlots; i++) {
@@ -839,15 +827,17 @@ export function AdminPanelModal({
                             ...prev,
                             toolId: 'peak_shovel',
                             bagId: 'peak_bag',
-                            bootsId: 'shiny_boots',
+                            bootsId: 'peak_jumper',
                             maskId: 'cloud_mask',
                             hasFrontPouch: true,
+                            peakShovelLevel: 20,
+                            peakShovelXp: 0,
                             ownedTools: Array.from(new Set([...prev.ownedTools, 'peak_shovel'])),
                             ownedBags: Array.from(new Set([...prev.ownedBags, 'peak_bag'])),
-                            ownedBoots: Array.from(new Set([...prev.ownedBoots, 'shiny_boots'])),
+                            ownedBoots: Array.from(new Set([...prev.ownedBoots, 'shiny_boots', 'peak_jumper'])),
                             ownedMasks: Array.from(new Set([...prev.ownedMasks, 'cloud_mask'])),
                           }),
-                          'Peak Seti kuşandı!',
+                          'Peak Seti (Peak Jumper + Peak Shovel Lv.20) kuşanıldı!',
                         )
                       }
                       className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-fuchsia-500 to-purple-800 py-2.5 px-3 font-display font-bold text-white"

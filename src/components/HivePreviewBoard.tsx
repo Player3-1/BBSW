@@ -388,7 +388,7 @@ export function HivePreviewBoard({ username, save: rawSave, standNumber, compact
 
                 {inspectedBee.gifted && (
                   <div className="rounded-xl border-2 border-[#14100c] bg-[#fff5dc] px-3 py-2 text-xs font-extrabold text-[#2b1603]">
-                    ★ Gifted Bonus: {inspectedSpecies.giftedBonusLabel}
+                    ★ Yıldızlı Bonus: {inspectedSpecies.giftedBonusLabel}
                   </div>
                 )}
               </div>

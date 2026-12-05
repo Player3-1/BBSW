@@ -38,6 +38,7 @@ import {
   getHiveUpgradePrice,
   getMaxHiveUpgradeAffordable,
   getJellyPrice,
+  getPeakShovelXpNeeded,
   getSingleTreatPrice,
   getQuestAt,
   getSlotPrice,
@@ -49,9 +50,11 @@ import {
   HiveColorId,
   HiveDraggableItem,
   isAutoJellyActive,
+  JELLY_PRICE_CAP,
   MASK_CATALOG,
   MAX_BEE_LEVEL,
   MAX_HIVE_UPGRADE_LEVEL,
+  MAX_PEAK_SHOVEL_LEVEL,
   MAX_TOTAL_SLOTS,
   POTION_CATALOG,
   PotionDef,
@@ -62,6 +65,7 @@ import {
   ShopTabId,
   TOKEN_DETAILS,
   TOOL_CATALOG,
+  TREAT_PRICE_CAP,
   WORLD_SHOPS,
 } from '../game/types';
 import { MenuModalType } from './GameHUD';
@@ -615,7 +619,7 @@ export const Modals: React.FC<ModalsProps> = ({
       dragItem: 'superEgg',
       name: 'Super Yumurta',
       count: save.inventory.superEggs ?? 0,
-      desc: 'Boş veya arılı peteğe sürükle: %100 Super arı çıkarır (TV Bee maks 1)!',
+      desc: 'Boş veya arılı peteğe sürükle: %100 Super arı çıkarır!',
     },
     {
       id: 'royalJelly',
@@ -987,18 +991,18 @@ export const Modals: React.FC<ModalsProps> = ({
                   ) : !hAccepted ? (
                     <>
                       “15 Arı Bölgesine hoş geldin! Kendini kanıtlamak istiyorsan buraya kadar olan her bölgedeki tarladan (8 tarlanın tamamından){' '}
-                      <strong className="text-amber-700">1.000.000 polen</strong> topla. Görevi bitirip bana getirdiğinde sana{' '}
+                      <strong className="text-amber-700">2.500.000 polen</strong> topla. Görevi bitirip bana getirdiğinde sana{' '}
                       <strong className="text-sky-700">Öne Takılan Çanta</strong> vereceğim — envanter kapasiten{' '}
                       <strong className="text-emerald-700">1.5x</strong> artacak!”
                     </>
                   ) : hReady ? (
                     <>
-                      “İnanılmaz! 8 tarlanın her birinden 1.000.000 polen toplamayı başardın. Söz verdiğim{' '}
+                      “İnanılmaz! 8 tarlanın her birinden 2.500.000 polen toplamayı başardın. Söz verdiğim{' '}
                       <strong className="text-sky-700">Öne Takılan Çanta (1.5x Kapasite)</strong> artık senin!”
                     </>
                   ) : (
                     <>
-                      “15 Arı Bölgesine kadar olan her bölgeden 1.000.000 polen toplamaya devam et. Tüm barlar dolduğunda çantanı teslim almaya gel!”
+                      “15 Arı Bölgesine kadar olan her bölgeden 2.500.000 polen toplamaya devam et. Tüm barlar dolduğunda çantanı teslim almaya gel!”
                     </>
                   )}
                 </div>
@@ -1027,7 +1031,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       <div className="absolute inset-0 flex items-center justify-between gap-1 px-2 text-[10px] font-extrabold text-white drop-shadow-[0_1px_0_#000]">
                         <span className="truncate">{f.name}</span>
                         <span className="font-mono-num shrink-0">
-                          {done ? '1M ✓' : `${Math.floor(cur / 1000).toLocaleString('tr-TR')}K/1M`}
+                          {done ? '2.5M ✓' : `${Math.floor(cur / 1000).toLocaleString('tr-TR')}K/2.5M`}
                         </span>
                       </div>
                     </div>
@@ -1646,12 +1650,18 @@ export const Modals: React.FC<ModalsProps> = ({
                                   {rs.label}
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between text-[10px] font-bold text-amber-200/80">
-                                <span>
+                              <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-amber-200/80">
+                                <span className="truncate">
                                   Sv.{bee.level}{isMaxLevel ? ' (MAX)' : ''} · {sp.colorless ? 'Renksiz' : sp.abilityLabel}
                                 </span>
-                                <span className="font-mono-num text-amber-300">
-                                  {bee.gifted ? '★ Yıldızlı (+%50)' : 'Normal'}
+                                <span className="shrink-0 text-right font-extrabold text-amber-300">
+                                  {bee.gifted ? (
+                                    <span className="inline-flex items-center gap-1 rounded border border-yellow-500/50 bg-yellow-400/15 px-1.5 py-0.5 text-[9.5px] text-yellow-300">
+                                      ★ {sp.giftedBonusLabel}
+                                    </span>
+                                  ) : (
+                                    <span className="text-amber-200/50">Normal</span>
+                                  )}
                                 </span>
                               </div>
                             </div>
@@ -1714,27 +1724,28 @@ export const Modals: React.FC<ModalsProps> = ({
                             </div>
                           </div>
 
+                          {/* Star Bonus Dedicated Line */}
+                          {bee.gifted && (
+                            <div
+                              className={`rounded border px-2 py-1 text-[10px] font-extrabold shadow-sm ${
+                                isUniqueGiftedActive
+                                  ? 'border-yellow-500/60 bg-yellow-500/15 text-yellow-200'
+                                  : 'border-amber-700/40 bg-amber-950/40 text-amber-300/75'
+                              }`}
+                            >
+                              {isUniqueGiftedActive
+                                ? `★ Kovan Bonusu Aktif: ${sp.giftedBonusLabel}`
+                                : `★ Kovan Bonusu Zaten Aktif (Aynı türden tek bonus): ${sp.giftedBonusLabel}`}
+                            </div>
+                          )}
+
                           <div className="relative h-3.5 overflow-hidden rounded border border-[#14100c] bg-[#14100c]">
                             <div
                               className="h-full bg-gradient-to-b from-emerald-400 to-emerald-600 transition-all"
                               style={{ width: `${xpPct}%` }}
                             />
                             <div className="absolute inset-0 flex items-center justify-between px-1.5 text-[9px] font-extrabold text-white drop-shadow-[0_1px_0_#000]">
-                              <span
-                                className={
-                                  isUniqueGiftedActive
-                                    ? 'text-yellow-200'
-                                    : isDuplicateGifted
-                                      ? 'text-amber-200/65'
-                                      : 'text-white/90'
-                                }
-                              >
-                                {isUniqueGiftedActive
-                                  ? `★ Aktif Bonus: ${sp.giftedBonusLabel}`
-                                  : isDuplicateGifted
-                                    ? `★ Zaten Aktif (Birleşmez): ${sp.giftedBonusLabel}`
-                                    : `★ Yıldızlı Bonus: ${sp.giftedBonusLabel}`}
-                              </span>
+                              <span>TP İlerlemesi</span>
                               <span className="font-mono-num">
                                 {isMaxLevel
                                   ? `MAX (Sv.${MAX_BEE_LEVEL})`
@@ -1915,11 +1926,33 @@ export const Modals: React.FC<ModalsProps> = ({
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#3b2e22] bg-[#2a221a] p-0.5">
                       <ToolVisualIcon toolId={curTool.id} primaryColor={curTool.primaryColor} accentColor={curTool.accentColor} className="h-5 w-5" />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="truncate text-[11px] font-extrabold text-white">{curTool.name}</div>
                       <div className="font-mono-num text-[9px] font-bold text-amber-300">
-                        {curTool.maxFlowers}×{curTool.pollenPerFlower} Pol
+                        {curTool.flowerPollenPct
+                          ? `${curTool.maxFlowers}×%${Math.round(curTool.flowerPollenPct * 100)} (${curTool.flowerOutputMult ?? 1}x)`
+                          : `${curTool.maxFlowers}×${curTool.pollenPerFlower} Pol`}
                       </div>
+                      {curTool.id === 'peak_shovel' && (() => {
+                        const pLvl = Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(save.peakShovelLevel ?? 0)));
+                        const pXp = Math.max(0, Math.floor(save.peakShovelXp ?? 0));
+                        const pNeed = getPeakShovelXpNeeded(pLvl);
+                        const pPct = pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 100 : Math.min(100, (pXp / pNeed) * 100);
+                        return (
+                          <div className="mt-1 space-y-0.5">
+                            <div className="flex items-center justify-between font-mono-num text-[8.5px] font-extrabold text-yellow-300">
+                              <span>Sv.{pLvl}/{MAX_PEAK_SHOVEL_LEVEL} (+%{pLvl * 4})</span>
+                              <span>{pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 'MAX' : `${pXp}/${pNeed} XP`}</span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#2a221a]">
+                              <div
+                                className="h-full bg-gradient-to-r from-rose-500 to-yellow-300 transition-all"
+                                style={{ width: `${pPct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 rounded-lg border-2 border-[#14100c] bg-[#17120e] p-1.5">
@@ -2370,7 +2403,7 @@ export const Modals: React.FC<ModalsProps> = ({
                     <div className="p-3 space-y-2">
                       {!hAccepted && !hCompleted ? (
                         <p className="text-[11px] font-semibold leading-snug text-[#064e3b]">
-                          15 Arı Bölgesindeki <strong>Gezgin Arıcı</strong> ile konuşarak 8 tarladan 1M polen görevini alabilirsin. Ödül: <strong>🎒 Öne Takılan Çanta (1.5x Kapasite)</strong>!
+                          15 Arı Bölgesindeki <strong>Gezgin Arıcı</strong> ile konuşarak 8 tarladan 2.5M polen görevini alabilirsin. Ödül: <strong>🎒 Öne Takılan Çanta (1.5x Kapasite)</strong>!
                         </p>
                       ) : hCompleted ? (
                         <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-700">
@@ -2398,7 +2431,7 @@ export const Modals: React.FC<ModalsProps> = ({
                                   <div className="absolute inset-0 flex items-center justify-between gap-2 px-2 text-[10px] font-extrabold text-white drop-shadow-[0_1px_0_#000]">
                                     <span className="truncate">{f.name}</span>
                                     <span className="font-mono-num shrink-0">
-                                      {cur.toLocaleString('tr-TR')} / 1.000.000
+                                      {cur.toLocaleString('tr-TR')} / {HIGHLAND_QUEST_TARGET.toLocaleString('tr-TR')}
                                     </span>
                                   </div>
                                 </div>
@@ -2682,7 +2715,7 @@ export const Modals: React.FC<ModalsProps> = ({
                     {
                       key: 'untilSuper' as const,
                       label: 'Until Super',
-                      desc: 'Super (%0.002) arı gelene kadar devam eder (TV Bee maks 1).',
+                      desc: 'Super (%0.002) arı gelene kadar devam eder.',
                       badgeClass: 'border-rose-400 bg-rose-950/80 text-rose-200',
                       activeClass: 'border-rose-400 bg-rose-950/50',
                     },
@@ -2788,6 +2821,16 @@ export const Modals: React.FC<ModalsProps> = ({
                   </span>
                 </button>
 
+                {autoJelly.untilBeeType &&
+                  (autoJelly.untilSuper ||
+                    autoJelly.untilMythic ||
+                    autoJelly.untilLegendary ||
+                    autoJelly.untilEpic) && (
+                    <div className="rounded-lg border border-amber-400/60 bg-amber-950/50 px-2.5 py-1.5 text-[10px] font-bold text-amber-200">
+                      ⚠️ Nadirlik hedefleri de açık! Başka bir nadirlik gelirse oto jöle hedef arıdan önce durur.
+                    </div>
+                  )}
+
                 <div className="rounded-lg border-2 border-[#14100c] bg-[#17120e] p-2 space-y-1.5">
                   <div className="flex items-center justify-between text-[10px] font-bold text-amber-200/80">
                     <span>Hedef Arı Türünü Seç:</span>
@@ -2806,6 +2849,10 @@ export const Modals: React.FC<ModalsProps> = ({
                           onClick={() =>
                             onUpdateAutoJelly({
                               ...autoJelly,
+                              untilSuper: false,
+                              untilMythic: false,
+                              untilLegendary: false,
+                              untilEpic: false,
                               untilBeeType: true,
                               targetBeeSpeciesId: beeId,
                             })
@@ -2898,6 +2945,7 @@ export const Modals: React.FC<ModalsProps> = ({
             const tierLocked = save.bees.length < tierInfo.requiredBees;
             const tierTools = TOOL_CATALOG.filter((t) => t.shopTier === shopTab);
             const tierBags = BAG_CATALOG.filter((b) => b.shopTier === shopTab);
+            const tierBoots = shopTab === 'peak' ? BOOTS_CATALOG.filter((b) => b.shopTier === 'peak') : [];
             const tierMasks = shopTab === 'peak' ? MASK_CATALOG.filter((m) => m.shopTab === 'peak') : [];
             return (
               <div className="space-y-5">
@@ -2989,8 +3037,21 @@ export const Modals: React.FC<ModalsProps> = ({
                                   </div>
                                   <p className="text-[11px] text-amber-100/80 line-clamp-2">{tool.description}</p>
                                   <div className="mt-1 font-mono-num text-[11px] font-bold text-[#ffe259]">
-                                    {tool.maxFlowers}×{tool.pollenPerFlower} Polen · {tool.cooldown}sn
+                                    {tool.flowerPollenPct
+                                      ? `${tool.maxFlowers}×%${Math.round(tool.flowerPollenPct * 100)} (${tool.flowerOutputMult ?? 1}x) · Özel: ${tool.specialMaxFlowers ?? tool.maxFlowers}×%${Math.round((tool.specialFlowerPollenPct ?? tool.flowerPollenPct) * 100)}`
+                                      : `${tool.maxFlowers}×${tool.pollenPerFlower} Polen`}{' '}
+                                    · {tool.cooldown}sn
                                   </div>
+                                  {tool.id === 'peak_shovel' && owned && (() => {
+                                    const pLvl = Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(save.peakShovelLevel ?? 0)));
+                                    const pXp = Math.max(0, Math.floor(save.peakShovelXp ?? 0));
+                                    const pNeed = getPeakShovelXpNeeded(pLvl);
+                                    return (
+                                      <div className="mt-1 font-mono-num text-[10px] font-extrabold text-emerald-300">
+                                        Seviye {pLvl}/{MAX_PEAK_SHOVEL_LEVEL} (+%{pLvl * 4} Polen) · {pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 'MAX' : `${pXp}/${pNeed} XP`}
+                                      </div>
+                                    );
+                                  })()}
                                   {tool.bonuses && (
                                     <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-extrabold">
                                       {tool.bonuses.allPollen && (
@@ -3198,6 +3259,113 @@ export const Modals: React.FC<ModalsProps> = ({
                       </div>
                     </section>
 
+                    {tierBoots.length > 0 && (
+                      <section className="space-y-2.5">
+                        <h3 className="font-display text-xs font-extrabold uppercase tracking-wide text-rose-300">
+                          Peak Zirve Ayakkabısı (Boots)
+                        </h3>
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                          {tierBoots.map((boot) => {
+                            const owned = save.ownedBoots.includes(boot.id);
+                            const equipped = save.bootsId === boot.id;
+                            const hasHoney = save.honey >= boot.price;
+                            const matEntries = Object.entries(boot.materials ?? {}) as Array<
+                              [keyof NonNullable<typeof boot.materials>, number]
+                            >;
+                            const hasMaterials = matEntries.every(
+                              ([k, req]) => (save.inventory[k] ?? 0) >= req,
+                            );
+                            const canBuy = hasHoney && hasMaterials;
+                            return (
+                              <div
+                                key={boot.id}
+                                className="bss-card-wood flex flex-col justify-between gap-3 p-4 sm:col-span-2"
+                              >
+                                <div className="flex items-start gap-3 min-w-0">
+                                  <div
+                                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-2 bg-[#18130e] p-1.5 shadow-inner"
+                                    style={{ borderColor: boot.color }}
+                                  >
+                                    <BootVisualIcon bootId={boot.id} color={boot.color} className="h-9 w-9 drop-shadow" />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <h4 className="font-display text-base font-extrabold text-white truncate">
+                                        {boot.name}
+                                      </h4>
+                                      <span className="shrink-0 rounded border border-emerald-600/60 bg-[#17120e] px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-emerald-300">
+                                        +{boot.speedBonus} Hız
+                                      </span>
+                                    </div>
+                                    <p className="mt-0.5 text-[11px] leading-snug text-amber-100/90">
+                                      {boot.description}
+                                    </p>
+                                    <div className="mt-2 flex flex-wrap gap-1.5 font-mono-num text-[10.5px] font-extrabold">
+                                      <span
+                                        className={`rounded-md border px-2 py-0.5 ${
+                                          hasHoney
+                                            ? 'border-amber-500/50 bg-[#17120e] text-[#ffe259]'
+                                            : 'border-rose-700/60 bg-[#17120e] text-rose-300'
+                                        }`}
+                                      >
+                                        {boot.price.toLocaleString('tr-TR')} Bal
+                                      </span>
+                                      {boot.jumpPollenPct && (
+                                        <span className="rounded-md border border-rose-500/60 bg-[#17120e] px-2 py-0.5 text-rose-300">
+                                          🥾 Zıplamada %{(boot.jumpPollenPct * 100).toFixed(0)} Polen
+                                        </span>
+                                      )}
+                                      {matEntries.map(([k, req]) => {
+                                        const cur = save.inventory[k] ?? 0;
+                                        const ok = cur >= req;
+                                        return (
+                                          <span
+                                            key={k}
+                                            className={`rounded-md border px-2 py-0.5 ${
+                                              ok
+                                                ? 'border-emerald-600/60 bg-[#17120e] text-emerald-300'
+                                                : 'border-rose-700/60 bg-[#17120e] text-rose-300'
+                                            }`}
+                                          >
+                                            {cur.toLocaleString('tr-TR')}/{req.toLocaleString('tr-TR')} {k}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div>
+                                  {equipped ? (
+                                    <div className="flex items-center justify-center gap-1.5 rounded-lg border-2 border-emerald-700 bg-emerald-950/80 py-2 text-xs font-extrabold text-emerald-300">
+                                      <Check className="h-4 w-4" />
+                                      <span>Giyildi</span>
+                                    </div>
+                                  ) : owned ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onEquipBoots(boot.id)}
+                                      className="w-full rounded-lg border-2 border-b-4 border-sky-900 bg-gradient-to-b from-sky-400 to-sky-600 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 active:translate-y-0.5 active:border-b-2 transition"
+                                    >
+                                      Giy
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!canBuy}
+                                      onClick={() => onBuyBoots(boot.id)}
+                                      className="w-full rounded-lg border-2 border-b-4 border-[#15803d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] py-2 px-2 text-xs font-extrabold text-[#052e16] hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
+                                    >
+                                      Satın Al ({boot.price.toLocaleString('tr-TR')} Bal)
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+
                     {tierMasks.length > 0 && (
                       <section className="space-y-2.5">
                         <h3 className="font-display text-xs font-extrabold uppercase tracking-wide text-rose-300">
@@ -3339,7 +3507,7 @@ export const Modals: React.FC<ModalsProps> = ({
           {shopTab === 'boots' && (
             <div className="space-y-4">
               <div className="rounded-xl border-2 border-[#14100c] bg-[#17120e] px-4 py-3 text-xs text-amber-100/85">
-                <strong className="text-[#ffe259]">Ayakkabı Dükkanı:</strong> Yürüme hızı (+1 ile +6), renkli/genel polen ve çanta kapasitesi artışı sağlayan tüm ayakkabılar.
+                <strong className="text-[#ffe259]">Ayakkabı Dükkanı:</strong> Yürüme hızı (+1 ile +5), renkli/genel polen ve çanta kapasitesi artışı sağlayan tüm ayakkabılar.
                 <div className="mt-2 flex flex-wrap gap-3 font-mono-num text-[11px] font-extrabold">
                   <span className="text-amber-300">Treat: {save.inventory.treats.toLocaleString('tr-TR')}</span>
                   <span className="text-rose-400">Redberry: {save.inventory.redberries}</span>
@@ -3350,7 +3518,7 @@ export const Modals: React.FC<ModalsProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {BOOTS_CATALOG.map((boot) => {
+                {BOOTS_CATALOG.filter((b) => b.shopTier !== 'peak').map((boot) => {
                   const owned = save.ownedBoots.includes(boot.id);
                   const equipped = save.bootsId === boot.id;
                   const hasHoney = save.honey >= boot.price;
@@ -3569,9 +3737,9 @@ export const Modals: React.FC<ModalsProps> = ({
                       Potion Crafter Machine
                     </div>
                     <div className="text-xs text-amber-100/80">
-                      Renk iksirleri için <strong className="text-purple-300">10 Royal Jelly</strong> ve{' '}
-                      <strong className="text-amber-200">20 ilgili renk meyve</strong> gerekir (10 dk · 1.25x Polen).{' '}
-                      <strong className="text-pink-300">Super Potion</strong> ise 20 dk boyunca <strong>2x Polen &amp; 2x Depolama</strong> verir!
+                      Renk iksirleri için <strong className="text-purple-300">25 Royal Jelly</strong> ve{' '}
+                      <strong className="text-amber-200">35 ilgili renk meyve</strong> gerekir (10 dk · 1.20x Polen).{' '}
+                      <strong className="text-pink-300">Super Potion</strong> ise 20 dk boyunca <strong>1.65x Polen &amp; 1.75x Depolama</strong> verir!
                     </div>
                   </div>
                   <span
@@ -3660,7 +3828,7 @@ export const Modals: React.FC<ModalsProps> = ({
                                     {potion.name}
                                   </h3>
                                   <div className="text-[11px] font-extrabold text-emerald-300">
-                                    {potion.isSuper ? '20 dk · 2x Tüm Polen & 2x Depolama' : `10 dk · 1.25x ${potion.colorLabel}`}
+                                    {potion.isSuper ? '20 dk · 1.65x Tüm Polen & 1.75x Depolama' : `10 dk · 1.20x ${potion.colorLabel}`}
                                   </div>
                                 </div>
                               </div>
@@ -3908,7 +4076,7 @@ export const Modals: React.FC<ModalsProps> = ({
                   <div className="flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-display text-base font-extrabold text-purple-300">
-                        Royal Jelly Dispenser (Kademeli Fiyat · Max 10.000 Bal)
+                        Royal Jelly Dispenser (Kademeli Fiyat · Max {JELLY_PRICE_CAP.toLocaleString('tr-TR')} Bal)
                       </h3>
                       <span className="rounded-md border border-[#14100c] bg-[#19140f] px-2.5 py-0.5 font-mono-num text-xs font-extrabold text-purple-200">
                         Sahip olunan: {save.inventory.royalJellies}
@@ -3936,14 +4104,14 @@ export const Modals: React.FC<ModalsProps> = ({
                     let h = Math.floor(save.honey);
                     let count = 0;
                     let idx = bought;
-                    while (idx < 100) {
+                    while (idx < 105) {
                       const p = getJellyPrice(idx);
-                      if (h < p) return count;
+                      if (h < p) return Math.max(1, count);
                       h -= p;
                       count++;
                       idx++;
                     }
-                    count += Math.floor(h / 10_000);
+                    count += Math.floor(h / JELLY_PRICE_CAP);
                     return Math.min(1_000_000, Math.max(1, count));
                   };
                   return (
@@ -4067,7 +4235,7 @@ export const Modals: React.FC<ModalsProps> = ({
                   </div>
                   <div>
                     <h3 className="font-display text-base font-extrabold text-orange-300">
-                      Ödül Bisküvisi Paketleri ({getSingleTreatPrice(save.treatsBoughtCount ?? 0).toLocaleString('tr-TR')} Bal / Bisküvi · Maks 100 · +10 TP)
+                      Ödül Bisküvisi Paketleri ({getSingleTreatPrice(save.treatsBoughtCount ?? 0).toLocaleString('tr-TR')} Bal / Bisküvi · Maks {TREAT_PRICE_CAP} · +10 TP)
                     </h3>
                     <p className="mt-0.5 text-xs text-amber-100/80">
                       Arılarına seviye atlatır. Sahip olunan:{' '}
@@ -4088,14 +4256,14 @@ export const Modals: React.FC<ModalsProps> = ({
                       let h = Math.floor(save.honey);
                       let count = 0;
                       let idx = bought;
-                      while (idx < 85) {
+                      while (idx < 88) {
                         const p = getSingleTreatPrice(idx);
-                        if (h < p) return count;
+                        if (h < p) return Math.max(1, count);
                         h -= p;
                         count++;
                         idx++;
                       }
-                      count += Math.floor(h / 100);
+                      count += Math.floor(h / TREAT_PRICE_CAP);
                       return Math.min(1_000_000, Math.max(1, count));
                     };
                     return (
@@ -4180,11 +4348,11 @@ export const Modals: React.FC<ModalsProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={save.inventory.tickets < 50}
+                      disabled={save.inventory.tickets < 75}
                       onClick={() => onBuyItem('silverEgg', 'tickets')}
                       className="mt-4 w-full rounded-lg border-2 border-b-4 border-slate-600 bg-gradient-to-b from-slate-200 to-slate-400 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
                     >
-                      50 Bilet ile Al
+                      75 Bilet ile Al
                     </button>
                   </div>
 
@@ -4200,11 +4368,11 @@ export const Modals: React.FC<ModalsProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={save.inventory.tickets < 100}
+                      disabled={save.inventory.tickets < 175}
                       onClick={() => onBuyItem('goldEgg', 'tickets')}
                       className="mt-4 w-full rounded-lg border-2 border-b-4 border-yellow-800 bg-gradient-to-b from-yellow-300 to-yellow-500 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
                     >
-                      100 Bilet ile Al
+                      175 Bilet ile Al
                     </button>
                   </div>
 
@@ -4220,11 +4388,11 @@ export const Modals: React.FC<ModalsProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={save.inventory.tickets < 200}
+                      disabled={save.inventory.tickets < 400}
                       onClick={() => onBuyItem('diamondEgg', 'tickets')}
                       className="mt-4 w-full rounded-lg border-2 border-b-4 border-sky-800 bg-gradient-to-b from-sky-300 to-sky-500 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
                     >
-                      200 Bilet ile Al
+                      400 Bilet ile Al
                     </button>
                   </div>
 
@@ -4240,11 +4408,11 @@ export const Modals: React.FC<ModalsProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={save.inventory.tickets < 400}
+                      disabled={save.inventory.tickets < 750}
                       onClick={() => onBuyItem('superEgg', 'tickets')}
                       className="mt-4 w-full rounded-lg border-2 border-b-4 border-rose-900 bg-gradient-to-b from-rose-400 to-rose-600 py-2 text-xs font-extrabold text-white hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
                     >
-                      400 Bilet ile Al
+                      750 Bilet ile Al
                     </button>
                   </div>
 
@@ -4255,16 +4423,16 @@ export const Modals: React.FC<ModalsProps> = ({
                       </div>
                       <div>
                         <h3 className="font-display text-base font-extrabold text-yellow-300">Yıldız Bisküvisi (★)</h3>
-                        <p className="mt-0.5 text-xs text-amber-100/80">Seçilen arıyı kalıcı Yıldızlı yapar (+%50 stat &amp; kovan bonusu).</p>
+                        <p className="mt-0.5 text-xs text-amber-100/80">Seçilen arıyı kalıcı Yıldızlı (Star Bee) yapar ve arının özel yıldızlı bonusunu açar.</p>
                       </div>
                     </div>
                     <button
                       type="button"
-                      disabled={save.inventory.tickets < 500}
+                      disabled={save.inventory.tickets < 1000}
                       onClick={() => onBuyItem('starTreat', 'tickets')}
                       className="mt-4 w-full rounded-lg border-2 border-b-4 border-yellow-800 bg-gradient-to-b from-yellow-300 to-yellow-500 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:border-[#14100c] disabled:from-[#19140f] disabled:to-[#19140f] disabled:text-slate-500 active:translate-y-0.5 active:border-b-2 transition"
                     >
-                      500 Bilet ile Al
+                      1.000 Bilet ile Al
                     </button>
                   </div>
                 </div>
@@ -4354,7 +4522,11 @@ export const Modals: React.FC<ModalsProps> = ({
                           >
                             <div className="text-[10px] font-extrabold">{idx + 1}. Ek (#{slotNum})</div>
                             <div className="text-xs font-extrabold mt-0.5">
-                              {unlocked ? '✓ Açık' : `${Math.round(price / 1_000_000)}M`}
+                              {unlocked
+                                ? '✓ Açık'
+                                : price >= 1_000_000_000
+                                  ? `${(price / 1_000_000_000).toFixed(price % 1_000_000_000 === 0 ? 0 : 1)}B`
+                                  : `${Math.round(price / 1_000_000)}M`}
                             </div>
                           </div>
                         );
@@ -4369,8 +4541,8 @@ export const Modals: React.FC<ModalsProps> = ({
           {shopTab === 'instant_converter' && (() => {
             const locked = save.bees.length < 25;
             const parsedQty = Math.max(1, Math.min(10_000, Math.floor(Number(customConverterQty) || 1)));
-            const reqJelly = 500 * parsedQty;
-            const reqTreats = 10_000 * parsedQty;
+            const reqJelly = 1_500 * parsedQty;
+            const reqTreats = 25_000 * parsedQty;
             const curJelly = save.inventory.royalJellies;
             const curTreats = save.inventory.treats;
             const hasJelly = curJelly >= reqJelly;
@@ -4378,7 +4550,7 @@ export const Modals: React.FC<ModalsProps> = ({
             const canCraft = !locked && hasJelly && hasTreats;
             const maxCraftable = Math.max(
               1,
-              Math.min(10_000, Math.min(Math.floor(curJelly / 500), Math.floor(curTreats / 10_000))),
+              Math.min(10_000, Math.min(Math.floor(curJelly / 1_500), Math.floor(curTreats / 25_000))),
             );
             return (
               <div className="space-y-4">
@@ -4802,23 +4974,32 @@ export const RoyalJellyRevealModal: React.FC<RoyalJellyRevealModalProps> = ({
           {!isAutoRolling && (reveal.autoRollsSpent ?? 0) > 1 && (
             <div
               className={`rounded-lg border px-3 py-1.5 text-center text-[11px] font-extrabold ${
-                reveal.outOfJellies
-                  ? 'border-rose-500/60 bg-rose-950/50 text-rose-200'
-                  : 'border-emerald-400/60 bg-emerald-950/50 text-emerald-200'
+                reveal.stoppedByMatch
+                  ? 'border-emerald-400/60 bg-emerald-950/50 text-emerald-200'
+                  : reveal.outOfJellies
+                    ? 'border-rose-500/60 bg-rose-950/50 text-rose-200'
+                    : 'border-amber-400/60 bg-amber-950/50 text-amber-200'
               }`}
             >
-              {reveal.outOfJellies
-                ? `${reveal.autoRollsSpent} Jöle harcandı — hedef gelmeden jöle bitti!`
-                : `${reveal.autoRollsSpent} Kraliyet Jölesi ile bulundu!`}
+              {reveal.stoppedByMatch
+                ? `${(reveal.autoRollsSpent ?? 0).toLocaleString('tr-TR')} Kraliyet Jölesi ile bulundu!`
+                : reveal.outOfJellies
+                  ? `${(reveal.autoRollsSpent ?? 0).toLocaleString('tr-TR')} Jöle harcandı — hedef gelmeden jöle bitti!`
+                  : `${(reveal.autoRollsSpent ?? 0).toLocaleString('tr-TR')} Jöle harcandı — hedef bulunmadan durduruldu.`}
             </div>
           )}
 
           {/* Bee Visual Showcase */}
           <div className="relative flex flex-col items-center rounded-xl border-2 border-[#14100c] bg-[#16110d] px-4 py-3.5 text-center shadow-[inset_0_2px_14px_rgba(0,0,0,0.75)]">
             {reveal.gifted && (
-              <div className="mb-1.5 inline-flex items-center gap-1 rounded-full border border-yellow-300/80 bg-yellow-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-yellow-200 shadow">
-                <Star className="h-3 w-3 fill-yellow-300 text-yellow-300" />
-                <span>★ YILDIZLI (GIFTED) ARI!</span>
+              <div className="mb-1.5 inline-flex flex-col items-center gap-0.5 rounded-xl border border-yellow-300/80 bg-yellow-500/20 px-3 py-1 text-center shadow">
+                <div className="flex items-center gap-1 text-[10px] font-extrabold text-yellow-200">
+                  <Star className="h-3 w-3 fill-yellow-300 text-yellow-300" />
+                  <span>★ YILDIZLI (GIFTED) ARI!</span>
+                </div>
+                <div className="text-[10px] font-bold text-yellow-100">
+                  ★ Yıldızlı Bonus: {sp.giftedBonusLabel}
+                </div>
               </div>
             )}
 

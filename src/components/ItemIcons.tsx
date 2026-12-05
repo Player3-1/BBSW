@@ -658,6 +658,19 @@ export const BootVisualIcon: React.FC<BootIconProps> = ({
         </svg>
       );
 
+    case 'peak_jumper':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          {/* Crimson & gold Peak Jumper boot with golden jump wing spur */}
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#e11d48" stroke="#4c0519" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#fde047" stroke="#854d0e" strokeWidth="1.2" />
+          <rect x="7" y="23" width="20" height="3.4" rx="1" fill="#18181b" stroke="#fbbf24" strokeWidth="0.9" />
+          <path d="M4 13L8.5 11L7.5 15L4 17Z" fill="#fef08a" stroke="#b45309" strokeWidth="0.9" strokeLinejoin="round" />
+          <path d="M12.5 14L15 11.5L17.5 14" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M12.5 17.5L15 15L17.5 17.5" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">

@@ -25,6 +25,7 @@ import {
   MASK_CATALOG,
   MaskDef,
   MAX_BEE_LEVEL,
+  MAX_PEAK_SHOVEL_LEVEL,
   MAX_TOTAL_SLOTS,
   MobType,
   NearbyInteractable,
@@ -254,6 +255,7 @@ export interface EngineCallbacks {
   onTokenReward: (kind: string, amount: number) => void;
   onBugDefeated: (bugName: string) => void;
   onPlayerDefeated: (killerName: string) => void;
+  onPeakShovelSwing?: () => void;
   onHudTick: (snapshot: {
     currentField: FieldDef | null;
     nearby: NearbyInteractable | null;
@@ -1928,8 +1930,8 @@ export class BeeSwarm2DEngine {
       this.playerX,
       this.playerZ - 1.25,
       potion.isSuper
-        ? `⚗️ ${potion.name} (2x Polen & 2x Depolama)!`
-        : `🧪 ${potion.name} (1.25x ${potion.colorLabel})!`,
+        ? `⚗️ ${potion.name} (1.65x Polen & 1.75x Depolama)!`
+        : `🧪 ${potion.name} (1.2x ${potion.colorLabel})!`,
       potion.accentColor,
       true,
     );
@@ -2004,7 +2006,51 @@ export class BeeSwarm2DEngine {
       this.hopTimer = 0.28;
       this.hopCooldown = 0.45;
       sound.playJump();
+      this.executeJumpPollenHarvest();
     }
+  }
+
+  private executeJumpPollenHarvest() {
+    const boot = this.saveState.bootsId
+      ? BOOTS_CATALOG.find((b) => b.id === this.saveState.bootsId)
+      : undefined;
+    const jumpPct = boot?.jumpPollenPct ?? 0;
+    if (jumpPct <= 0) return;
+
+    if (this.rings.length < MAX_RINGS) {
+      this.rings.push({
+        x: this.playerX,
+        z: this.playerZ,
+        maxRadius: 2.8,
+        color: '#f43f5e',
+        age: 0,
+        duration: 0.34,
+      });
+    }
+
+    const curField = this.getCurrentField();
+    if (!curField || this.saveState.bees.length < curField.field.requiredBees) return;
+
+    const tool = TOOL_CATALOG.find((t) => t.id === this.saveState.toolId) ?? TOOL_CATALOG[0];
+    const peakLvlMult =
+      tool.id === 'peak_shovel'
+        ? 1 + Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(this.saveState.peakShovelLevel ?? 0))) * 0.04
+        : 1;
+    const basePerFlower = Math.max(
+      12,
+      tool.pollenPerFlower * (tool.flowerOutputMult ?? 1) * peakLvlMult * 0.5,
+    );
+
+    this.harvestFlowers(
+      this.playerX,
+      this.playerZ,
+      2.7,
+      18,
+      basePerFlower,
+      curField.field,
+      '🥾 JUMP %8!',
+      jumpPct,
+    );
   }
 
   public triggerSwing() {
@@ -2028,7 +2074,7 @@ export class BeeSwarm2DEngine {
 
   private getBagCapacity(): number {
     const baseCap = getEffectiveBagCapacity(this.saveState);
-    const superMult = this.getBuffMultiplier('super_potion') > 0 ? 2.0 : 1.0;
+    const superMult = this.getBuffMultiplier('super_potion') > 0 ? 1.75 : 1.0;
     return Math.round(baseCap * superMult);
   }
 
@@ -2087,7 +2133,7 @@ export class BeeSwarm2DEngine {
   }
 
   private getFlowerDensityMult(density: number): number {
-    return Math.pow(1.25, Math.max(0, density - 1));
+    return Math.pow(1.18, Math.max(0, density - 1));
   }
 
   private getLevelDamageFactor(beeLevel: number, mobLevel: number): number {
@@ -2108,7 +2154,7 @@ export class BeeSwarm2DEngine {
   }
 
   private getColorPollenMult(color: PollenColor): number {
-    const eyeMult = Math.pow(1.5, this.getBuffMultiplier('eye'));
+    const eyeMult = Math.pow(1.3, this.getBuffMultiplier('eye'));
     const dwarfActive = this.getBuffMultiplier('dwarf_boost') > 0;
     const dwarfAllMult = dwarfActive ? 1.2 : 1.0;
     const dwarfGreenMult = dwarfActive && color === 'green' ? 1.25 : 1.0;
@@ -2124,9 +2170,9 @@ export class BeeSwarm2DEngine {
       this.getBuffMultiplier('flower_token') > 0
         ? (this.hasGiftedSpecies('flower') ? 1.75 : 1.5)
         : 1.0;
-    const blackBoostBase = this.bonuses.blackBoost15x ? 1.5 : 1.25;
-    const potionMult = this.getBuffMultiplier(`${color}_potion`) > 0 ? 1.25 : 1.0;
-    const superPotionMult = this.getBuffMultiplier('super_potion') > 0 ? 2.0 : 1.0;
+    const blackBoostBase = this.bonuses.blackBoost15x ? 1.28 : 1.16;
+    const potionMult = this.getBuffMultiplier(`${color}_potion`) > 0 ? 1.2 : 1.0;
+    const superPotionMult = this.getBuffMultiplier('super_potion') > 0 ? 1.65 : 1.0;
     const demonRedMult = this.getBuffMultiplier('demon_token') > 0 ? 1.75 : 1.0;
     const allMult =
       this.bonuses.allPollen *
@@ -2136,11 +2182,11 @@ export class BeeSwarm2DEngine {
       superPotionMult *
       hallucinationMult *
       flowerTokenMult;
-    if (color === 'red') return Math.pow(1.25, this.getBuffMultiplier('red_boost')) * this.bonuses.redPollen * potionMult * allMult * demonRedMult;
-    if (color === 'blue') return Math.pow(1.25, this.getBuffMultiplier('blue_boost')) * this.bonuses.bluePollen * iceColorMult * potionMult * allMult;
+    if (color === 'red') return Math.pow(1.16, this.getBuffMultiplier('red_boost')) * this.bonuses.redPollen * potionMult * allMult * demonRedMult;
+    if (color === 'blue') return Math.pow(1.16, this.getBuffMultiplier('blue_boost')) * this.bonuses.bluePollen * iceColorMult * potionMult * allMult;
     if (color === 'black') return Math.pow(blackBoostBase, this.getBuffMultiplier('black_boost')) * this.bonuses.blackPollen * darkBlackMult * potionMult * allMult;
-    if (color === 'green') return Math.pow(1.25, this.getBuffMultiplier('green_boost')) * this.bonuses.greenPollen * dwarfGreenMult * dinoGreenMult * potionMult * allMult;
-    return Math.pow(1.25, this.getBuffMultiplier('white_boost')) * this.bonuses.whitePollen * iceColorMult * potionMult * allMult;
+    if (color === 'green') return Math.pow(1.16, this.getBuffMultiplier('green_boost')) * this.bonuses.greenPollen * dwarfGreenMult * dinoGreenMult * potionMult * allMult;
+    return Math.pow(1.16, this.getBuffMultiplier('white_boost')) * this.bonuses.whitePollen * iceColorMult * potionMult * allMult;
   }
 
   private trySwingTool(aimAtMouse: boolean) {
@@ -2153,6 +2199,9 @@ export class BeeSwarm2DEngine {
     sound.playSwing();
 
     this.toolSwingCount++;
+    if (tool.id === 'peak_shovel') {
+      this.callbacks.onPeakShovelSwing?.();
+    }
     const isSpecialStrike = Boolean(
       tool.specialStrikeEvery && this.toolSwingCount % tool.specialStrikeEvery === 0,
     );
@@ -2172,7 +2221,8 @@ export class BeeSwarm2DEngine {
     const isCrit = Boolean(curField) && Math.random() < chance;
 
     const hitRadius = tool.radius * (isSpecialStrike ? 1.6 : 1.0) * (isCrit ? 1.42 : 1.0);
-    const maxFlowers = (isSpecialStrike ? Math.round(tool.maxFlowers * 1.5) : tool.maxFlowers) * (isCrit ? 2 : 1);
+    const specialCount = tool.specialMaxFlowers ?? Math.round(tool.maxFlowers * 1.5);
+    const maxFlowers = (isSpecialStrike ? specialCount : tool.maxFlowers) * (isCrit ? 2 : 1);
 
     if (this.rings.length < MAX_RINGS) {
       this.rings.push({
@@ -2206,14 +2256,23 @@ export class BeeSwarm2DEngine {
 
     const critMult = isCrit ? damageMult : 1.0;
     const toolPollenMult = this.bonuses.toolPollenMult ?? 1;
+    const peakLevelMult =
+      tool.id === 'peak_shovel'
+        ? 1 + Math.min(MAX_PEAK_SHOVEL_LEVEL, Math.max(0, Math.floor(this.saveState.peakShovelLevel ?? 0))) * 0.04
+        : 1.0;
     const flowerTokenActive = this.getBuffMultiplier('flower_token') > 0;
     const flowerToolMult = flowerTokenActive ? (this.hasGiftedSpecies('flower') ? 3.0 : 2.0) : 1.0;
     const basePollen =
       (isSpecialStrike ? tool.pollenPerFlower * 2.0 : tool.pollenPerFlower) *
+      peakLevelMult *
       critMult *
       toolPollenMult *
       flowerToolMult *
       (tool.flowerOutputMult ?? 1);
+
+    const activeFlowerPct = isSpecialStrike
+      ? (tool.specialFlowerPollenPct ?? tool.flowerPollenPct)
+      : tool.flowerPollenPct;
 
     const tag = isSpecialStrike
       ? (isCrit ? '★ ÖZEL KRİTİK!' : '★ ÖZEL VURUŞ!')
@@ -2227,7 +2286,7 @@ export class BeeSwarm2DEngine {
       basePollen,
       curField.field,
       tag,
-      tool.flowerPollenPct,
+      activeFlowerPct,
     );
   }
 
@@ -2842,7 +2901,7 @@ export class BeeSwarm2DEngine {
     // Flowers regrow slowly
     for (let i = 0; i < this.flowers.length; i++) {
       if (this.flowers[i].pollen < 1) {
-        this.flowers[i].pollen = Math.min(1, this.flowers[i].pollen + dt * 0.085);
+        this.flowers[i].pollen = Math.min(1, this.flowers[i].pollen + dt * 0.055);
       }
     }
 
@@ -2891,9 +2950,9 @@ export class BeeSwarm2DEngine {
       const convertGiftedMult = bee.owned.gifted
         ? (bee.owned.speciesId === 'honey' ? 2.0 : 1.5)
         : 1.0;
-      // Arı leveli başına bala çevirmesi %35, toplaması %15 artar
-      const convertLvlMult = (1 + (bee.owned.level - 1) * 0.35) * convertGiftedMult;
-      const gatherLvlMult = (1 + (bee.owned.level - 1) * 0.15) * giftedMult;
+      // Arı leveli başına bala çevirmesi %22, toplaması %10 artar
+      const convertLvlMult = (1 + (bee.owned.level - 1) * 0.22) * convertGiftedMult;
+      const gatherLvlMult = (1 + (bee.owned.level - 1) * 0.10) * giftedMult;
       // Arı hızı %60 düşürüldü (0.4x)
       const beeSpeed =
         sp.speed * 0.4 * this.bonuses.beeSpeed * (1 + (bee.owned.level - 1) * 0.04);
@@ -3746,7 +3805,7 @@ export class BeeSwarm2DEngine {
       this.addBuff('melody', 'Melody (2x Crit)', '#c084fc', 1, 30000);
       this.spawnPopupAtWorld(tok.x, tok.z - 0.6, '♫ Melody!', '#d8b4fe', true);
     } else if (tok.kind === 'eye') {
-      this.addBuff('eye', 'Eye Token (1.5x)', '#38bdf8', 4, 15000);
+      this.addBuff('eye', 'Eye Token (1.3x)', '#38bdf8', 4, 15000);
       this.spawnPopupAtWorld(tok.x, tok.z - 0.6, '◉ Eye Token!', '#7dd3fc', true);
     } else if (tok.kind === 'dino_love') {
       this.addBuff('dino_love', 'Dino Love (+%25 Y, +%10 Tüm)', '#16a34a', 1, 30000);
@@ -4439,7 +4498,18 @@ export class BeeSwarm2DEngine {
   }
 
   private executeGamaToken(tok: Token2D) {
-    const tvBee = this.bees.find((b) => b.owned.speciesId === 'tv');
+    let tvBee: Bee2D | undefined;
+    let bestDistSq = Infinity;
+    for (const b of this.bees) {
+      if (b.owned.speciesId !== 'tv') continue;
+      const dx = b.x - tok.x;
+      const dz = b.z - tok.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        tvBee = b;
+      }
+    }
     const originX = tvBee ? tvBee.x : tok.x;
     const originZ = tvBee ? tvBee.z : tok.z;
     const beamAngle = tvBee ? tvBee.angle : this.playerAngle;
@@ -7044,6 +7114,13 @@ export class BeeSwarm2DEngine {
         sole: '#ca8a04',
         accent: '#ffffff',
       },
+      peak_jumper: {
+        main: '#e11d48',
+        outline: '#4c0519',
+        cuff: '#fde047',
+        sole: '#18181b',
+        accent: '#fef08a',
+      },
     };
     const p = palette[boots.id] ?? {
       main: boots.color,
@@ -7149,6 +7226,18 @@ export class BeeSwarm2DEngine {
         ctx.lineTo(0.41, 0.08);
         ctx.closePath();
         ctx.fill();
+      } else if (boots.id === 'peak_jumper') {
+        // Golden upward wing chevrons & Peak jewel crest
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 0.05;
+        ctx.beginPath();
+        ctx.moveTo(0.28, -0.09);
+        ctx.lineTo(0.42, 0);
+        ctx.lineTo(0.28, 0.09);
+        ctx.moveTo(0.42, -0.09);
+        ctx.lineTo(0.56, 0);
+        ctx.lineTo(0.42, 0.09);
+        ctx.stroke();
       }
 
       ctx.restore();
@@ -8920,8 +9009,8 @@ export class BeeSwarm2DEngine {
           : !accepted
             ? '15 Arı Bölgesi Özel Görevi · Ödül: Öne Takılan Çanta!'
             : ready
-              ? '8 Tarla 1M tamamlandı! Öne Takılan Çantayı al!'
-              : '15 Arı Bölgesine kadar her tarladan 1M polen topla',
+              ? '8 Tarla 2.5M tamamlandı! Öne Takılan Çantayı al!'
+              : '15 Arı Bölgesine kadar her tarladan 2.5M polen topla',
       };
     } else if (
       Math.hypot(this.playerX - COLOR_BEE_POS.x, this.playerZ - COLOR_BEE_POS.z) <= 5.0

@@ -37,33 +37,33 @@ export const TOKEN_DETAILS: Record<
     name: 'Red Boost',
     symbol: '▲',
     bg: '#e11d48',
-    effect: '+%20 Kırmızı Polen (10 sn, maks. 10x stack)',
+    effect: '+%16 Kırmızı Polen (10 sn, maks. 10x stack)',
   },
   blue_boost: {
     name: 'Blue Boost',
     symbol: '▲',
     bg: '#0284c7',
-    effect: '+%20 Mavi Polen (10 sn, maks. 10x stack)',
+    effect: '+%16 Mavi Polen (10 sn, maks. 10x stack)',
   },
   white_boost: {
     name: 'White Boost',
     symbol: '▲',
     bg: '#e2e8f0',
     fg: '#0f172a',
-    effect: '+%20 Beyaz Polen (10 sn, maks. 10x stack)',
+    effect: '+%16 Beyaz Polen (10 sn, maks. 10x stack)',
   },
   black_boost: {
     name: 'Black Boost',
     symbol: '▲',
     bg: '#18181b',
     fg: '#c084fc',
-    effect: '+%20 Siyah Polen (10 sn, maks. 10x stack)',
+    effect: '+%16 Siyah Polen (10 sn, maks. 10x stack)',
   },
   green_boost: {
     name: 'Green Boost',
     symbol: '▲',
     bg: '#16a34a',
-    effect: '+%20 Yeşil Polen (10 sn, maks. 10x stack)',
+    effect: '+%16 Yeşil Polen (10 sn, maks. 10x stack)',
   },
   attack_boost: {
     name: 'Attack Boost',
@@ -94,7 +94,7 @@ export const TOKEN_DETAILS: Record<
     name: 'Eye Token',
     symbol: '◉',
     bg: '#0ea5e9',
-    effect: 'Tüm polenleri x1.5 katlar (15 sn, maks. 4x stack)',
+    effect: 'Tüm polenleri x1.3 katlar (15 sn, maks. 4x stack)',
   },
   dash: {
     name: 'Dash Token',
@@ -334,6 +334,8 @@ export interface ToolDef {
   radius: number;
   cooldown: number;
   specialStrikeEvery?: number;
+  specialMaxFlowers?: number;
+  specialFlowerPollenPct?: number;
   bonuses?: {
     allPollen?: number;
     redPollen?: number;
@@ -372,6 +374,7 @@ export interface BootsDef {
   materials?: Partial<Record<BootMaterialKey, number>>;
   materialLabel?: string;
   speedBonus: number;
+  jumpPollenPct?: number;
   bonuses: {
     allPollen?: number;
     redPollen?: number;
@@ -796,6 +799,8 @@ export interface SaveState {
   questProgress: Record<string, number>;
   completedQuestIds: string[];
   hiveUpgradeLevel?: number;
+  peakShovelLevel?: number;
+  peakShovelXp?: number;
   highlandQuestAccepted?: boolean;
   highlandQuestCompleted?: boolean;
   highlandQuestProgress?: Record<string, number>;
@@ -1048,10 +1053,10 @@ export const BEE_CATALOG: Record<string, BeeSpecies> = {
     attack: 4,
     maxEnergy: 75,
     tokens: ['eye'],
-    abilityLabel: 'Eye Token (1.5x)',
+    abilityLabel: 'Eye Token (1.3x)',
     giftedBonusLabel: '+%15 Treat XP',
     giftedBonus: { type: 'treat_xp', value: 0.15 },
-    description: 'Renksiz Mitik arı. 70 bal/sn, 4 Saldırı. Tüm polenleri 1.5x yapan Eye Token çıkartır. (Whiteberry ile %0.06 ★ şansı)',
+    description: 'Renksiz Mitik arı. 70 bal/sn, 4 Saldırı. Tüm polenleri 1.3x yapan Eye Token çıkartır. (Whiteberry ile %0.06 ★ şansı)',
   },
   wooo: {
     id: 'wooo',
@@ -1162,9 +1167,9 @@ export const BEE_CATALOG: Record<string, BeeSpecies> = {
     maxEnergy: 68,
     tokens: ['black_boost', 'dark_token'],
     abilityLabel: 'Black Boost + Dark Token',
-    giftedBonusLabel: 'Black Boost 1.5x & +%10 Siyah Polen',
+    giftedBonusLabel: 'Black Boost 1.28x & +%10 Siyah Polen',
     giftedBonus: { type: 'black_pollen', value: 0.1 },
-    secondaryGiftedBonus: { type: 'black_boost_upgrade', value: 0.5 },
+    secondaryGiftedBonus: { type: 'black_boost_upgrade', value: 0.28 },
     description: 'Siyah Mitik arı. 100 bal/sn, 3 Saldırı. Black Boost ve Dark Token çıkartır. (Blackberry ile %0.008 ★ şansı)',
   },
   tv: {
@@ -1176,7 +1181,6 @@ export const BEE_CATALOG: Record<string, BeeSpecies> = {
     wingTint: '#e9d5ff',
     colorless: true,
     starTreatRequired: true,
-    maxCount: 1,
     gatherAmount: 65,
     convertAmount: 746,
     speed: 20.5,
@@ -1186,7 +1190,7 @@ export const BEE_CATALOG: Record<string, BeeSpecies> = {
     abilityLabel: 'Hallucination + Gama + Dupe',
     giftedBonusLabel: 'Hallucination 25sn & 25-35sn · Dupe 7sn (Star Treat Zorunlu)',
     giftedBonus: { type: 'tv_mastery', value: 1 },
-    description: 'Renksiz Super arı (Kovanda en fazla 1 adet). 746 bal/sn, 11 Saldırı. Hallucination (30-50sn) ve Gama (50-75sn) tokenleri çıkarır, en yakındaki tokeni 12sn’de bir dupelar.',
+    description: 'Renksiz Super arı. 746 bal/sn, 11 Saldırı. Hallucination (30-50sn) ve Gama (50-75sn) tokenleri çıkarır, en yakındaki tokeni 12sn’de bir dupelar.',
   },
   demon: {
     id: 'demon',
@@ -1234,7 +1238,7 @@ export const SHOP_TIERS: Array<{ id: ShopTier; name: string; subtitle: string; r
   { id: 'advanced', name: '3. Advanced Shop', subtitle: '10 Arı Bölgesi · İleri Seviye Ekipmanlar', requiredBees: 10 },
   { id: 'master', name: '4. Master Shop', subtitle: '20 Arı Zirvesi · Endgame Celestial Ekipmanları', requiredBees: 20 },
   { id: 'wand', name: '5. Wand & Bag Shop', subtitle: '25 Arı Bölgesi · Asalar, Özel Vuruşlar & Çantalar', requiredBees: 25 },
-  { id: 'peak', name: '6. Peak Shop', subtitle: '30 Arı Zirvesi · Peak Kürek, Çanta & 5 Efsanevi Maske', requiredBees: 30 },
+  { id: 'peak', name: '6. Peak Shop', subtitle: '30 Arı Zirvesi · Peak Shovel, Peak Bag, Peak Jumper & 5 Zirve Maskesi', requiredBees: 30 },
 ];
 
 export const WORLD_SHOPS: WorldShopDef[] = [
@@ -1308,7 +1312,7 @@ export const WORLD_SHOPS: WorldShopDef[] = [
     id: 'potions',
     tab: 'potions',
     name: 'Potion Crafter Machine',
-    subtitle: '15 Arı Bölgesi · 10 Royal Jelly + 20 Meyve ile 1.25x İksir Üret',
+    subtitle: '15 Arı Bölgesi · 25 Royal Jelly + 35 Meyve ile 1.2x İksir Üret',
     x: 15.5,
     z: -28.5,
     requiredBees: 15,
@@ -1363,7 +1367,7 @@ export const WORLD_SHOPS: WorldShopDef[] = [
     id: 'instant_converter',
     tab: 'instant_converter',
     name: 'Instant Converter Crafter',
-    subtitle: '25 Arı Bölgesi · 500 Royal Jelly + 10.000 Treat ile Anında Dönüştürücü',
+    subtitle: '25 Arı Bölgesi · 1.500 Royal Jelly + 25.000 Treat ile Anında Dönüştürücü',
     x: 24.5,
     z: -119.5,
     requiredBees: 25,
@@ -1374,7 +1378,7 @@ export const WORLD_SHOPS: WorldShopDef[] = [
     id: 'peak',
     tab: 'peak',
     name: '6. Peak Shop',
-    subtitle: '30 Arı Bölgesi · Peak Shovel, Peak Bag & 5 Zirve Maskesi',
+    subtitle: '30 Arı Bölgesi · Peak Shovel, Peak Bag, Peak Jumper & 5 Zirve Maskesi',
     x: -13.5,
     z: -161.5,
     requiredBees: 30,
@@ -1404,13 +1408,13 @@ export const POTION_CATALOG: PotionDef[] = [
     colorLabel: 'Kırmızı Polen',
     berryKey: 'redberries',
     berryLabel: 'Redberry',
-    berryCount: 20,
-    royalJellyCount: 10,
+    berryCount: 35,
+    royalJellyCount: 25,
     durationMs: 10 * 60 * 1000,
-    pollenMult: 1.25,
+    pollenMult: 1.2,
     primaryColor: '#e11d48',
     accentColor: '#fda4af',
-    description: '10 dakika boyunca tüm Kırmızı Polen kazancını 1.25x artırır.',
+    description: '10 dakika boyunca tüm Kırmızı Polen kazancını 1.20x artırır.',
   },
   {
     id: 'blue_potion',
@@ -1421,13 +1425,13 @@ export const POTION_CATALOG: PotionDef[] = [
     colorLabel: 'Mavi Polen',
     berryKey: 'blueberries',
     berryLabel: 'Blueberry',
-    berryCount: 20,
-    royalJellyCount: 10,
+    berryCount: 35,
+    royalJellyCount: 25,
     durationMs: 10 * 60 * 1000,
-    pollenMult: 1.25,
+    pollenMult: 1.2,
     primaryColor: '#2563eb',
     accentColor: '#93c5fd',
-    description: '10 dakika boyunca tüm Mavi Polen kazancını 1.25x artırır.',
+    description: '10 dakika boyunca tüm Mavi Polen kazancını 1.20x artırır.',
   },
   {
     id: 'black_potion',
@@ -1438,13 +1442,13 @@ export const POTION_CATALOG: PotionDef[] = [
     colorLabel: 'Siyah Polen',
     berryKey: 'blackberries',
     berryLabel: 'Blackberry',
-    berryCount: 20,
-    royalJellyCount: 10,
+    berryCount: 35,
+    royalJellyCount: 25,
     durationMs: 10 * 60 * 1000,
-    pollenMult: 1.25,
+    pollenMult: 1.2,
     primaryColor: '#6d28d9',
     accentColor: '#d8b4fe',
-    description: '10 dakika boyunca tüm Siyah Polen kazancını 1.25x artırır.',
+    description: '10 dakika boyunca tüm Siyah Polen kazancını 1.20x artırır.',
   },
   {
     id: 'white_potion',
@@ -1455,13 +1459,13 @@ export const POTION_CATALOG: PotionDef[] = [
     colorLabel: 'Beyaz Polen',
     berryKey: 'whiteberries',
     berryLabel: 'Whiteberry',
-    berryCount: 20,
-    royalJellyCount: 10,
+    berryCount: 35,
+    royalJellyCount: 25,
     durationMs: 10 * 60 * 1000,
-    pollenMult: 1.25,
+    pollenMult: 1.2,
     primaryColor: '#e2e8f0',
     accentColor: '#ffffff',
-    description: '10 dakika boyunca tüm Beyaz Polen kazancını 1.25x artırır.',
+    description: '10 dakika boyunca tüm Beyaz Polen kazancını 1.20x artırır.',
   },
   {
     id: 'green_potion',
@@ -1472,13 +1476,13 @@ export const POTION_CATALOG: PotionDef[] = [
     colorLabel: 'Yeşil Polen',
     berryKey: 'greenberries',
     berryLabel: 'Greenberry',
-    berryCount: 20,
-    royalJellyCount: 10,
+    berryCount: 35,
+    royalJellyCount: 25,
     durationMs: 10 * 60 * 1000,
-    pollenMult: 1.25,
+    pollenMult: 1.2,
     primaryColor: '#16a34a',
     accentColor: '#86efac',
-    description: '10 dakika boyunca tüm Yeşil Polen kazancını 1.25x artırır.',
+    description: '10 dakika boyunca tüm Yeşil Polen kazancını 1.20x artırır.',
   },
   {
     id: 'super_potion',
@@ -1486,15 +1490,15 @@ export const POTION_CATALOG: PotionDef[] = [
     buffId: 'super_potion',
     color: 'rainbow',
     name: 'Super Potion',
-    colorLabel: '2x Polen & 2x Depolama',
-    berryCount: 100,
-    royalJellyCount: 1000,
+    colorLabel: '1.65x Polen & 1.75x Depolama',
+    berryCount: 200,
+    royalJellyCount: 2500,
     durationMs: 20 * 60 * 1000,
-    pollenMult: 2.0,
-    capacityMult: 2.0,
+    pollenMult: 1.65,
+    capacityMult: 1.75,
     primaryColor: '#ec4899',
     accentColor: '#f472b6',
-    description: '20 dakika boyunca TÜM polen kazancını 2x ve Çanta Depolama Kapasitesini 2x artırır!',
+    description: '20 dakika boyunca TÜM polen kazancını 1.65x ve Çanta Depolama Kapasitesini 1.75x artırır!',
     isSuper: true,
   },
 ];
@@ -1634,9 +1638,9 @@ export const TOOL_CATALOG: ToolDef[] = [
     id: 'squize_wand',
     name: 'Squize Wand',
     shopTier: 'wand',
-    price: 40_000_000,
-    materials: { treats: 33_333 },
-    materialLabel: '33,333 Treat',
+    price: 85_000_000,
+    materials: { treats: 45_000 },
+    materialLabel: '45,000 Treat',
     maxFlowers: 16,
     pollenPerFlower: 48,
     radius: 4.5,
@@ -1651,137 +1655,140 @@ export const TOOL_CATALOG: ToolDef[] = [
     id: 'super_wand',
     name: 'Super Wand',
     shopTier: 'wand',
-    price: 100_000_000,
-    materials: { treats: 77_777 },
-    materialLabel: '77,777 Treat',
+    price: 240_000_000,
+    materials: { treats: 110_000 },
+    materialLabel: '110,000 Treat',
     maxFlowers: 20,
     pollenPerFlower: 52,
     radius: 4.7,
     cooldown: 0.7,
     specialStrikeEvery: 6,
-    bonuses: { allPollen: 0.25 },
+    bonuses: { allPollen: 0.20 },
     primaryColor: '#0284c7',
     accentColor: '#bae6fd',
-    description: '20 çiçekten 52 polen toplar. Her 6. vuruşta devasa Özel Vuruş yapar! +%25 Polen.',
+    description: '20 çiçekten 52 polen toplar. Her 6. vuruşta devasa Özel Vuruş yapar! +%20 Polen.',
   },
   {
     id: 'spirit_wand',
     name: 'Spirit Wand',
     shopTier: 'wand',
-    price: 400_000_000,
-    materials: { treats: 144_444 },
-    materialLabel: '144,444 Treat',
+    price: 1_200_000_000,
+    materials: { treats: 250_000 },
+    materialLabel: '250,000 Treat',
     maxFlowers: 26,
     pollenPerFlower: 65,
     radius: 5.0,
     cooldown: 0.7,
     specialStrikeEvery: 3,
-    bonuses: { allPollen: 0.70 },
+    bonuses: { allPollen: 0.45 },
     primaryColor: '#ec4899',
     accentColor: '#fbcfe8',
-    description: '26 çiçekten 65 polen toplar. Her 3. vuruşta efsanevi Özel Vuruş yapar! +%70 Polen.',
+    description: '26 çiçekten 65 polen toplar. Her 3. vuruşta efsanevi Özel Vuruş yapar! +%45 Polen.',
   },
   {
     id: 'red_wand',
     name: 'Red Wand',
     shopTier: 'wand',
-    price: 270_000_000,
-    materials: { redberries: 300 },
-    materialLabel: '300 Redberry',
+    price: 650_000_000,
+    materials: { redberries: 450 },
+    materialLabel: '450 Redberry',
     maxFlowers: 22,
     pollenPerFlower: 48,
     radius: 4.7,
     cooldown: 0.7,
     specialStrikeEvery: 6,
-    bonuses: { redPollen: 0.90, allPollen: 0.10 },
+    bonuses: { redPollen: 0.75, allPollen: 0.10 },
     primaryColor: '#dc2626',
     accentColor: '#fca5a5',
-    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%90 Kırmızı Polen, +%10 Polen.',
+    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%75 Kırmızı Polen, +%10 Polen.',
   },
   {
     id: 'blue_wand',
     name: 'Blue Wand',
     shopTier: 'wand',
-    price: 340_000_000,
-    materials: { blueberries: 650 },
-    materialLabel: '650 Blueberry',
+    price: 800_000_000,
+    materials: { blueberries: 900 },
+    materialLabel: '900 Blueberry',
     maxFlowers: 26,
     pollenPerFlower: 44,
     radius: 4.8,
     cooldown: 0.7,
     specialStrikeEvery: 6,
-    bonuses: { bluePollen: 1.40, allPollen: 0.15 },
+    bonuses: { bluePollen: 1.10, allPollen: 0.12 },
     primaryColor: '#2563eb',
     accentColor: '#93c5fd',
-    description: '26 çiçekten 44 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%140 Mavi Polen, +%15 Polen.',
+    description: '26 çiçekten 44 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%110 Mavi Polen, +%12 Polen.',
   },
   {
     id: 'green_wand',
     name: 'Green Wand',
     shopTier: 'wand',
-    price: 250_000_000,
-    materials: { greenberries: 300 },
-    materialLabel: '300 Greenberry',
+    price: 600_000_000,
+    materials: { greenberries: 450 },
+    materialLabel: '450 Greenberry',
     maxFlowers: 22,
     pollenPerFlower: 48,
     radius: 4.7,
     cooldown: 0.7,
     specialStrikeEvery: 6,
-    bonuses: { greenPollen: 0.90, allPollen: 0.15 },
+    bonuses: { greenPollen: 0.75, allPollen: 0.12 },
     primaryColor: '#16a34a',
     accentColor: '#86efac',
-    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%90 Yeşil Polen, +%15 Polen.',
+    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%75 Yeşil Polen, +%12 Polen.',
   },
   {
     id: 'white_wand',
     name: 'White Wand',
     shopTier: 'wand',
-    price: 456_000_000,
-    materials: { whiteberries: 310 },
-    materialLabel: '310 Whiteberry',
+    price: 1_100_000_000,
+    materials: { whiteberries: 500 },
+    materialLabel: '500 Whiteberry',
     maxFlowers: 20,
     pollenPerFlower: 58,
     radius: 4.6,
     cooldown: 0.7,
     specialStrikeEvery: 4,
-    bonuses: { whitePollen: 1.50 },
+    bonuses: { whitePollen: 1.20 },
     primaryColor: '#f8fafc',
     accentColor: '#cbd5e1',
-    description: '20 çiçekten 58 polen toplar. Her 4. vuruşta Özel Vuruş yapar! +%150 Beyaz Polen.',
+    description: '20 çiçekten 58 polen toplar. Her 4. vuruşta Özel Vuruş yapar! +%120 Beyaz Polen.',
   },
   {
     id: 'black_wand',
     name: 'Black Wand',
     shopTier: 'wand',
-    price: 380_000_000,
-    materials: { blackberries: 370 },
-    materialLabel: '370 Blackberry',
+    price: 900_000_000,
+    materials: { blackberries: 550 },
+    materialLabel: '550 Blackberry',
     maxFlowers: 22,
     pollenPerFlower: 48,
     radius: 4.7,
     cooldown: 0.7,
     specialStrikeEvery: 6,
-    bonuses: { blackPollen: 0.95 },
+    bonuses: { blackPollen: 0.80 },
     primaryColor: '#09090b',
     accentColor: '#a855f7',
-    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%95 Siyah Polen.',
+    description: '22 çiçekten 48 polen toplar. Her 6. vuruşta Özel Vuruş yapar! +%80 Siyah Polen.',
   },
   {
     id: 'peak_shovel',
     name: 'Peak Shovel',
     shopTier: 'peak',
-    price: 15_000_000_000,
-    materials: { treats: 1_000_000, royalJellies: 1_000_000 },
-    materialLabel: '1.000.000 Treat, 1.000.000 Royal Jelly',
+    price: 1_000_000_000_000,
+    materials: { treats: 16_000_000, royalJellies: 1_000_000 },
+    materialLabel: '16.000.000 Treat, 1.000.000 Royal Jelly',
     maxFlowers: 36,
     pollenPerFlower: 120,
     flowerPollenPct: 0.15,
     flowerOutputMult: 2,
     radius: 5.6,
     cooldown: 0.7,
+    specialStrikeEvery: 5,
+    specialMaxFlowers: 64,
+    specialFlowerPollenPct: 0.30,
     primaryColor: '#f43f5e',
     accentColor: '#fde047',
-    description: '36 çiçekten polenin %15’ini toplar ve buradan gelen poleni 2 ile çarpar! (1M Treat + 1M Royal Jelly)',
+    description: '36 çiçekten %15 polen toplar ve 2x ile çarpar! Her 5. vuruşta 64 çiçekten %30 özel vuruş yapar. Lv.1–20 arası her seviye +%4 polen verir (Her vuruş 1 XP).',
   },
 ];
 
@@ -1890,9 +1897,9 @@ export const BAG_CATALOG: BagDef[] = [
     id: 'squize_bag',
     name: 'Squize Bag',
     shopTier: 'wand',
-    price: 20_000_000,
-    materials: { treats: 1_000 },
-    materialLabel: '1,000 Treat',
+    price: 45_000_000,
+    materials: { treats: 2_500 },
+    materialLabel: '2,500 Treat',
     capacity: 7_000_000,
     instantConvert: 0.05,
     primaryColor: '#ea580c',
@@ -1903,9 +1910,9 @@ export const BAG_CATALOG: BagDef[] = [
     id: 'super_bag_25',
     name: 'Super Bag',
     shopTier: 'wand',
-    price: 50_000_000,
-    materials: { treats: 4_222 },
-    materialLabel: '4,222 Treat',
+    price: 120_000_000,
+    materials: { treats: 10_000 },
+    materialLabel: '10,000 Treat',
     capacity: 12_000_000,
     instantConvert: 0.10,
     primaryColor: '#0284c7',
@@ -1916,68 +1923,68 @@ export const BAG_CATALOG: BagDef[] = [
     id: 'spirit_bag',
     name: 'Spirit Bag',
     shopTier: 'wand',
-    price: 140_000_000,
-    materials: { treats: 14_444 },
-    materialLabel: '14,444 Treat',
-    capacity: 27_000_000,
-    instantConvert: 0.15,
+    price: 350_000_000,
+    materials: { treats: 35_000 },
+    materialLabel: '35,000 Treat',
+    capacity: 22_000_000,
+    instantConvert: 0.12,
     primaryColor: '#ec4899',
     accentColor: '#fbcfe8',
-    description: '27.000.000 Kapasite. %15 Instant Convert (Gelen polenin %15’ini anında bala çevirir).',
+    description: '22.000.000 Kapasite. %12 Instant Convert (Gelen polenin %12’sini anında bala çevirir).',
   },
   {
     id: 'cloud_bag',
     name: 'Cloudbag',
     shopTier: 'wand',
-    price: 170_000_000,
+    price: 500_000_000,
     materials: {
-      redberries: 300,
-      blueberries: 300,
-      blackberries: 300,
-      whiteberries: 300,
-      greenberries: 300,
+      redberries: 450,
+      blueberries: 450,
+      blackberries: 450,
+      whiteberries: 450,
+      greenberries: 450,
     },
-    materialLabel: '300 Redberry, 300 Blueberry, 300 Blackberry, 300 Whiteberry, 300 Greenberry',
+    materialLabel: '450 Redberry, 450 Blueberry, 450 Blackberry, 450 Whiteberry, 450 Greenberry',
     capacity: 30_000_000,
-    instantConvert: 0.22,
-    bonuses: { allPollen: 0.22 },
+    instantConvert: 0.16,
+    bonuses: { allPollen: 0.15 },
     primaryColor: '#bae6fd',
     accentColor: '#ffffff',
-    description: '30.000.000 Kapasite. %22 Instant Convert & +%22 Polen (300 Redberry, 300 Blueberry, 300 Blackberry, 300 Whiteberry, 300 Greenberry).',
+    description: '30.000.000 Kapasite. %16 Instant Convert & +%15 Polen (450’şer meyve).',
   },
   {
     id: 'mythic_bag',
     name: 'Mythic Bag',
     shopTier: 'wand',
-    price: 400_000_000,
+    price: 1_500_000_000,
     materials: {
-      treats: 99_999,
-      redberries: 500,
-      blueberries: 500,
-      blackberries: 500,
-      whiteberries: 500,
-      greenberries: 500,
+      treats: 150_000,
+      redberries: 750,
+      blueberries: 750,
+      blackberries: 750,
+      whiteberries: 750,
+      greenberries: 750,
     },
-    materialLabel: '99.999 Treat, 500 Redberry, 500 Blueberry, 500 Blackberry, 500 Whiteberry, 500 Greenberry',
-    capacity: 96_000_000,
-    instantConvert: 0.20,
-    bonuses: { allPollen: 0.50 },
+    materialLabel: '150.000 Treat, 750 Redberry, 750 Blueberry, 750 Blackberry, 750 Whiteberry, 750 Greenberry',
+    capacity: 75_000_000,
+    instantConvert: 0.15,
+    bonuses: { allPollen: 0.35 },
     primaryColor: '#8b5cf6',
     accentColor: '#fde047',
-    description: '96.000.000 Devasa Kapasite. %20 Instant Convert & +%50 Polen (99.999 Treat, 500 Redberry, 500 Blueberry, 500 Blackberry, 500 Whiteberry, 500 Greenberry).',
+    description: '75.000.000 Kapasite. %15 Instant Convert & +%35 Polen (150.000 Treat, 750’şer meyve).',
   },
   {
     id: 'peak_bag',
     name: 'Peak Bag',
     shopTier: 'peak',
-    price: 7_777_777_777,
-    materials: { treats: 7_777_777, royalJellies: 777_777 },
-    materialLabel: '777.777 Royal Jelly, 7.777.777 Treat',
-    capacity: 7_000_000_000,
-    instantConvert: 0.25,
+    price: 85_000_000_000,
+    materials: { treats: 12_000_000, royalJellies: 850_000 },
+    materialLabel: '850.000 Royal Jelly, 12.000.000 Treat',
+    capacity: 3_500_000_000,
+    instantConvert: 0.18,
     primaryColor: '#e11d48',
     accentColor: '#fde047',
-    description: '7.000.000.000 (7B) Zirve Kapasitesi & %25 Instant Convert! (777.777 Royal Jelly, 7.777.777 Treat)',
+    description: '3.500.000.000 (3.5B) Zirve Kapasitesi & %18 Instant Convert! (850.000 Royal Jelly, 12.000.000 Treat)',
   },
 ];
 
@@ -2080,18 +2087,32 @@ export const BOOTS_CATALOG: BootsDef[] = [
     id: 'shiny_boots',
     name: 'Shiny Boots',
     shopTier: 'wand',
-    price: 1_000_000_000,
+    price: 5_000_000_000,
     speedBonus: 4,
     bonuses: {
-      bluePollen: 1.5,
-      whitePollen: 1.5,
-      redPollen: 1.5,
-      blackPollen: 1.5,
-      greenPollen: 1.5,
-      backpack: 0.20,
+      bluePollen: 1.1,
+      whitePollen: 1.1,
+      redPollen: 1.1,
+      blackPollen: 1.1,
+      greenPollen: 1.1,
+      backpack: 0.15,
     },
     color: '#fde047',
-    description: '+4 Hız, +%150 Blue/White/Red/Black/Green Polen, +%20 Çanta Kapasitesi.',
+    description: '+4 Hız, +%110 Blue/White/Red/Black/Green Polen, +%15 Çanta Kapasitesi.',
+  },
+  {
+    id: 'peak_jumper',
+    name: 'Peak Jumper',
+    shopTier: 'peak',
+    price: 40_000_000_000,
+    speedBonus: 6,
+    jumpPollenPct: 0.08,
+    bonuses: {
+      allPollen: 0.45,
+      backpack: 0.30,
+    },
+    color: '#f43f5e',
+    description: '+6 Hız, +%45 Tüm Polen, +%30 Kapasite · Zıpladığında zıpladığın yerdeki çiçeklerden %8 polen toplar!',
   },
 ];
 
@@ -2099,7 +2120,7 @@ export const MASK_CATALOG: MaskDef[] = [
   {
     id: 'blue_mask',
     name: 'Blue Mask',
-    priceHoney: 100_000_000,
+    priceHoney: 200_000_000,
     berries: { blueberries: 500 },
     berryLabel: '500 Blueberry',
     primaryColor: '#2563eb',
@@ -2116,7 +2137,7 @@ export const MASK_CATALOG: MaskDef[] = [
   {
     id: 'red_mask',
     name: 'Red Mask',
-    priceHoney: 100_000_000,
+    priceHoney: 200_000_000,
     berries: { blueberries: 500 },
     berryLabel: '500 Blueberry',
     primaryColor: '#dc2626',
@@ -2132,9 +2153,9 @@ export const MASK_CATALOG: MaskDef[] = [
   {
     id: 'black_mask',
     name: 'Black Mask',
-    priceHoney: 200_000_000,
-    berries: { blackberries: 100 },
-    berryLabel: '100 Blackberry',
+    priceHoney: 350_000_000,
+    berries: { blackberries: 150 },
+    berryLabel: '150 Blackberry',
     primaryColor: '#18181b',
     accentColor: '#c084fc',
     bonuses: {
@@ -2149,7 +2170,7 @@ export const MASK_CATALOG: MaskDef[] = [
   {
     id: 'green_mask',
     name: 'Green Mask',
-    priceHoney: 160_000_000,
+    priceHoney: 300_000_000,
     berries: { greenberries: 500 },
     berryLabel: '500 Greenberry',
     primaryColor: '#16a34a',
@@ -2167,7 +2188,7 @@ export const MASK_CATALOG: MaskDef[] = [
     id: 'white_mask',
     name: 'White Mask',
     shopTab: 'masks',
-    priceHoney: 256_000_000,
+    priceHoney: 500_000_000,
     berries: { whiteberries: 500 },
     berryLabel: '500 Whiteberry',
     primaryColor: '#f1f5f9',
@@ -2183,109 +2204,109 @@ export const MASK_CATALOG: MaskDef[] = [
     id: 'ocean_mask',
     name: 'Ocean Mask',
     shopTab: 'peak',
-    priceHoney: 25_000_000_000,
-    berries: { blueberries: 2500 },
-    treats: 2_500_000,
-    berryLabel: '2.500 Blueberry · 2.500.000 Treat',
+    priceHoney: 65_000_000_000,
+    berries: { blueberries: 3500 },
+    treats: 5_000_000,
+    berryLabel: '3.500 Blueberry · 5.000.000 Treat',
     primaryColor: '#0284c7',
     accentColor: '#38bdf8',
     bonuses: {
-      bluePollen: 2.5,
-      allPollen: 2.0,
-      capacityMult: 2.5,
+      bluePollen: 2.0,
+      allPollen: 1.55,
+      capacityMult: 1.85,
       walkSpeedMult: 1.1,
       damageMult: 1.2,
       critChanceMult: 1.1,
       critDamageMult: 1.5,
     },
-    description: '2.5x Blue Polen · 2x Tüm Polen · 2.5x Depolama · 1.1x Hız · 1.2x Hasar · 1.1x Kritik Şans · 1.5x Kritik Hasar',
+    description: '2x Blue Polen · 1.55x Tüm Polen · 1.85x Depolama · 1.1x Hız · 1.2x Hasar · 1.1x Kritik Şans · 1.5x Kritik Hasar',
   },
   {
     id: 'demon_mask',
     name: 'Demon Mask',
     shopTab: 'peak',
-    priceHoney: 15_000_000_000,
-    berries: { redberries: 2500 },
-    treats: 7_500_000,
-    berryLabel: '2.500 Redberry · 7.500.000 Treat',
+    priceHoney: 45_000_000_000,
+    berries: { redberries: 3500 },
+    treats: 10_000_000,
+    berryLabel: '3.500 Redberry · 10.000.000 Treat',
     primaryColor: '#b91c1c',
     accentColor: '#facc15',
     bonuses: {
-      redPollen: 2.5,
-      allPollen: 1.7,
-      capacityMult: 1.5,
+      redPollen: 2.0,
+      allPollen: 1.45,
+      capacityMult: 1.35,
       walkSpeedMult: 1.1,
-      damageMult: 3.0,
+      damageMult: 2.4,
       critChanceMult: 1.7,
-      critDamageMult: 2.5,
+      critDamageMult: 2.0,
     },
-    description: '2.5x Red Polen · 1.7x Tüm Polen · 1.5x Depolama · 1.1x Hız · 3x Hasar · 1.7x Kritik Şans · 2.5x Kritik Hasar',
+    description: '2x Red Polen · 1.45x Tüm Polen · 1.35x Depolama · 1.1x Hız · 2.4x Hasar · 1.7x Kritik Şans · 2x Kritik Hasar',
   },
   {
     id: 'ginger_mask',
     name: 'Ginger Mask',
     shopTab: 'peak',
-    priceHoney: 20_000_000_000,
-    berries: { greenberries: 2500 },
-    treats: 3_500_000,
-    berryLabel: '2.500 Greenberry · 3.500.000 Treat',
+    priceHoney: 55_000_000_000,
+    berries: { greenberries: 3500 },
+    treats: 6_000_000,
+    berryLabel: '3.500 Greenberry · 6.000.000 Treat',
     primaryColor: '#15803d',
     accentColor: '#fde047',
     bonuses: {
-      greenPollen: 2.5,
-      allPollen: 1.8,
-      capacityMult: 1.5,
+      greenPollen: 2.0,
+      allPollen: 1.5,
+      capacityMult: 1.35,
       walkSpeedMult: 1.1,
       damageMult: 1.1,
       critChanceMult: 1.5,
       critDamageMult: 2.0,
-      luckMult: 2.0,
+      luckMult: 1.65,
     },
-    description: '2.5x Green Polen · 1.8x Tüm Polen · 1.5x Depolama · 1.1x Hız · 1.1x Hasar · 1.5x Kritik Şans · 2x Kritik Hasar · 2x Şans',
+    description: '2x Green Polen · 1.5x Tüm Polen · 1.35x Depolama · 1.1x Hız · 1.1x Hasar · 1.5x Kritik Şans · 2x Kritik Hasar · 1.65x Şans',
   },
   {
     id: 'obsidian_mask',
     name: 'Obsidian Mask',
     shopTab: 'peak',
-    priceHoney: 35_000_000_000,
-    berries: { blackberries: 2500 },
-    treats: 15_000_000,
-    berryLabel: '2.500 Blackberry · 15.000.000 Treat',
+    priceHoney: 90_000_000_000,
+    berries: { blackberries: 3500 },
+    treats: 18_000_000,
+    berryLabel: '3.500 Blackberry · 18.000.000 Treat',
     primaryColor: '#18181b',
     accentColor: '#a855f7',
     bonuses: {
-      blackPollen: 2.5,
-      allPollen: 1.7,
-      capacityMult: 2.0,
+      blackPollen: 2.0,
+      allPollen: 1.45,
+      capacityMult: 1.65,
       walkSpeedMult: 1.1,
       damageMult: 1.3,
       critChanceMult: 1.3,
       critDamageMult: 1.7,
       toolPollenMult: 1.2,
     },
-    description: '2.5x Black Polen · 1.7x Tüm Polen · 2x Depolama · 1.1x Hız · 1.3x Hasar · 1.3x Kritik Şans · 1.7x Kritik Hasar · 1.2x Tool Poleni',
+    description: '2x Black Polen · 1.45x Tüm Polen · 1.65x Depolama · 1.1x Hız · 1.3x Hasar · 1.3x Kritik Şans · 1.7x Kritik Hasar · 1.2x Tool Poleni',
   },
   {
     id: 'cloud_mask',
     name: 'Cloud Mask',
     shopTab: 'peak',
-    priceHoney: 77_000_000_000,
-    berries: { whiteberries: 2500 },
-    treats: 78_500_000,
-    berryLabel: '2.500 Whiteberry · 78.500.000 Treat',
+    priceHoney: 220_000_000_000,
+    berries: { whiteberries: 4000 },
+    treats: 85_000_000,
+    berryLabel: '4.000 Whiteberry · 85.000.000 Treat',
     primaryColor: '#e2e8f0',
     accentColor: '#38bdf8',
     bonuses: {
-      whitePollen: 3.0,
-      allPollen: 2.0,
-      capacityMult: 2.5,
+      whitePollen: 2.3,
+      allPollen: 1.65,
+      capacityMult: 1.9,
       walkSpeedMult: 1.1,
       damageMult: 1.4,
       critChanceMult: 1.4,
       critDamageMult: 1.4,
       toolPollenMult: 1.1,
     },
-    description: '3x White Polen · 2x Tüm Polen · 2.5x Depolama · 1.1x Hız · 1.4x Hasar · 1.4x Kritik Şans · 1.4x Kritik Hasar · 1.1x Tool Poleni',
+    description: '2.3x White Polen · 1.65x Tüm Polen · 1.9x Depolama · 1.1x Hız · 1.4x Hasar · 1.4x Kritik Şans · 1.4x Kritik Hasar · 1.1x Tool Poleni',
   },
 ];
 
@@ -2505,7 +2526,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
     depth: 20,
     weights: { white: 0.0, red: 0.0, blue: 0.0, black: 0.0, green: 1.0 },
     densityWeights: [{ level: 8, weight: 1.0 }],
-    pollenMultiplier: 6.5,
+    pollenMultiplier: 5.2,
     requiredBees: 20,
     accentColor: '#22c55e',
     mob: {
@@ -2513,7 +2534,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
       name: 'Forest Dwarf',
       count: 1,
       level: 10,
-      hp: 25000,
+      hp: 65000,
       respawnSeconds: 900,
       drops: {
         berryKind: 'greenberry',
@@ -2539,7 +2560,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
       { level: 7, weight: 0.07 },
       { level: 6, weight: 0.01 },
     ],
-    pollenMultiplier: 6.8,
+    pollenMultiplier: 5.5,
     requiredBees: 20,
     accentColor: '#0ea5e9',
     mob: {
@@ -2547,7 +2568,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
       name: 'Fish Beetle',
       count: 1,
       level: 8,
-      hp: 2000,
+      hp: 5000,
       respawnSeconds: 150,
       drops: {
         berryKind: 'blueberry',
@@ -2575,7 +2596,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
       { level: 8, weight: 0.8 },
       { level: 9, weight: 0.2 },
     ],
-    pollenMultiplier: 9.0,
+    pollenMultiplier: 7.0,
     requiredBees: 25,
     accentColor: '#e0f2fe',
     mob: {
@@ -2583,7 +2604,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
       name: 'Cloud Monster',
       count: 1,
       level: 11,
-      hp: 50000,
+      hp: 130000,
       respawnSeconds: 900,
       drops: {
         berryKind: 'whiteberry',
@@ -2606,7 +2627,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
     depth: 20,
     weights: { white: 0.0, red: 1.0, blue: 0.0, black: 0.0, green: 0.0 },
     densityWeights: [{ level: 9, weight: 1.0 }],
-    pollenMultiplier: 12.0,
+    pollenMultiplier: 8.5,
     requiredBees: 30,
     accentColor: '#f43f5e',
     mob: {
@@ -2614,8 +2635,8 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
       name: 'Vine Monster',
       count: 1,
       level: 16,
-      hp: 250000,
-      respawnSeconds: 600,
+      hp: 600000,
+      respawnSeconds: 900,
       drops: {
         berryKind: 'redberry',
         berryMin: 100,
@@ -2638,7 +2659,7 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
     depth: 20,
     weights: { white: 0.0, red: 0.0, blue: 0.0, black: 1.0, green: 0.0 },
     densityWeights: [{ level: 10, weight: 1.0 }],
-    pollenMultiplier: 14.0,
+    pollenMultiplier: 10.0,
     requiredBees: 30,
     accentColor: '#a855f7',
     mob: {
@@ -2646,8 +2667,8 @@ export const FIELD_DEFINITIONS: FieldDef[] = [
       name: 'Orchid Bird',
       count: 1,
       level: 18,
-      hp: 500000,
-      respawnSeconds: 900,
+      hp: 1200000,
+      respawnSeconds: 1200,
       drops: {
         berryKind: 'blackberry',
         berryMin: 250,
@@ -2666,7 +2687,7 @@ export const BADGES: BadgeDef[] = [
     id: 'pollen_badge',
     name: 'Polen Koleksiyoncusu',
     statKey: 'totalPollenCollected',
-    tiers: [2500, 25000, 250000, 2500000, 25000000],
+    tiers: [2500, 25000, 250000, 15000000, 300000000],
     tierNames: ['Bronz', 'Gümüş', 'Altın', 'Elmas', 'Usta'],
     bonusType: 'pollen',
     bonusPerTier: 0.08,
@@ -2676,7 +2697,7 @@ export const BADGES: BadgeDef[] = [
     id: 'honey_badge',
     name: 'Bal İmparatoru',
     statKey: 'totalHoneyEarned',
-    tiers: [3000, 35000, 350000, 3500000, 35000000],
+    tiers: [3000, 35000, 350000, 20000000, 500000000],
     tierNames: ['Bronz', 'Gümüş', 'Altın', 'Elmas', 'Usta'],
     bonusType: 'convert',
     bonusPerTier: 0.1,
@@ -2704,7 +2725,7 @@ export const BADGES: BadgeDef[] = [
   },
 ];
 
-export const HIGHLAND_QUEST_TARGET = 1_000_000;
+export const HIGHLAND_QUEST_TARGET = 2_500_000;
 export const HIGHLAND_QUEST_FIELDS: FieldDef[] = FIELD_DEFINITIONS.filter(
   (f) => f.requiredBees <= 15,
 );
@@ -4205,19 +4226,18 @@ export function rollSpeciesFromEgg(
   excludeSpeciesId?: string,
   luckMult = 1,
   starBeeChanceMult = 1,
-  ownedBeesOtherSlots?: OwnedBee[],
+  _ownedBeesOtherSlots?: OwnedBee[],
 ): { speciesId: string; gifted: boolean } {
   const r = Math.random();
   const starMult = luckMult * starBeeChanceMult;
   let gifted = Math.random() < 0.04 * starMult;
 
-  const hasTvElsewhere = Boolean(ownedBeesOtherSlots?.some((b) => b.speciesId === 'tv'));
-
   const pickDifferent = (pool: string[]): string => {
-    const maxFiltered = pool.filter((id) => !(id === 'tv' && hasTvElsewhere));
-    const usable = maxFiltered.length > 0 ? maxFiltered : pool;
-    const filtered = excludeSpeciesId ? usable.filter((id) => id !== excludeSpeciesId) : usable;
-    return pick(filtered.length > 0 ? filtered : usable);
+    if (excludeSpeciesId && pool.length > 1) {
+      const filtered = pool.filter((id) => id !== excludeSpeciesId);
+      if (filtered.length > 0) return pick(filtered);
+    }
+    return pick(pool);
   };
 
   const finalize = (speciesId: string, isGifted: boolean) => ({
@@ -4285,20 +4305,37 @@ export function getEggPrice(boughtCount: number): number {
   return Math.min(MAX_BASIC_EGG_PRICE, Math.floor(1000 * Math.pow(1.5, safeCount)));
 }
 
+export const MAX_PEAK_SHOVEL_LEVEL = 20;
+
+export const PEAK_SHOVEL_XP_THRESHOLDS: number[] = [
+  40, 80, 120, 160, 200,
+  240, 280, 320, 360, 400,
+  440, 480, 520, 560, 600,
+  600, 600, 600, 600, 600,
+];
+
+export function getPeakShovelXpNeeded(level: number): number {
+  const safe = Math.max(0, Math.floor(level));
+  if (safe >= MAX_PEAK_SHOVEL_LEVEL) return Infinity;
+  return PEAK_SHOVEL_XP_THRESHOLDS[safe] ?? 600;
+}
+
+export const TREAT_PRICE_CAP = 200;
+
 export function getSingleTreatPrice(boughtCount: number): number {
-  return Math.min(100, Math.floor(10 * Math.pow(1.03, boughtCount)));
+  return Math.min(TREAT_PRICE_CAP, Math.floor(10 * Math.pow(1.035, boughtCount)));
 }
 
 export function getBatchTreatPrice(boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
   let total = 0;
   let i = 0;
-  while (i < safeQty && boughtCount + i < 85) {
+  while (i < safeQty && boughtCount + i < 88) {
     total += getSingleTreatPrice(boughtCount + i);
     i++;
   }
   if (i < safeQty) {
-    total += (safeQty - i) * 100;
+    total += (safeQty - i) * TREAT_PRICE_CAP;
   }
   return total;
 }
@@ -4318,40 +4355,42 @@ export function addXpToAllBees(bees: OwnedBee[], xpGain: number): OwnedBee[] {
   });
 }
 
+export const JELLY_PRICE_CAP = 25_000;
+
 export function getJellyPrice(boughtCount: number): number {
-  return Math.min(10_000, Math.floor(250 * Math.pow(1.04, boughtCount)));
+  return Math.min(JELLY_PRICE_CAP, Math.floor(250 * Math.pow(1.045, boughtCount)));
 }
 
 export function getBatchJellyPrice(boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
   let total = 0;
   let i = 0;
-  while (i < safeQty && boughtCount + i < 100) {
+  while (i < safeQty && boughtCount + i < 105) {
     total += getJellyPrice(boughtCount + i);
     i++;
   }
   if (i < safeQty) {
-    total += (safeQty - i) * 10_000;
+    total += (safeQty - i) * JELLY_PRICE_CAP;
   }
   return total;
 }
 
 export const EXTRA_SLOT_PRICES: number[] = [
-  15_000_000, // Slot 26
-  30_000_000, // Slot 27
-  45_000_000, // Slot 28
-  63_000_000, // Slot 29
-  79_000_000, // Slot 30
-  103_000_000, // Slot 31
-  125_000_000, // Slot 32
-  133_000_000, // Slot 33
-  145_000_000, // Slot 34
-  164_000_000, // Slot 35
-  200_000_000, // Slot 36
-  243_000_000, // Slot 37
-  278_000_000, // Slot 38
-  303_000_000, // Slot 39
-  356_000_000, // Slot 40
+  50_000_000, // Slot 26
+  120_000_000, // Slot 27
+  250_000_000, // Slot 28
+  500_000_000, // Slot 29
+  950_000_000, // Slot 30
+  1_800_000_000, // Slot 31
+  3_200_000_000, // Slot 32
+  5_500_000_000, // Slot 33
+  9_000_000_000, // Slot 34
+  15_000_000_000, // Slot 35
+  25_000_000_000, // Slot 36
+  42_000_000_000, // Slot 37
+  70_000_000_000, // Slot 38
+  115_000_000_000, // Slot 39
+  190_000_000_000, // Slot 40
 ];
 
 export const MAX_TOTAL_SLOTS = 40;
@@ -4438,50 +4477,50 @@ export const COLOR_BEE_QUESTS: ColorBeeQuestDef[] = [
   },
   {
     step: 6,
-    targetPollen: 1_250_000_000,
+    targetPollen: 2_000_000_000,
     title: 'Büyük Renk Uyanışı VI',
-    dialogue: 'Renk auran titreşmeye başlıyor! 1.25 Milyar renk poleni getir.',
-    rewardHoney: 2_000_000_000,
+    dialogue: 'Renk auran titreşmeye başlıyor! 2 Milyar renk poleni getir.',
+    rewardHoney: 2_500_000_000,
     rewardRoyalJelly: 150,
     rewardTickets: 40,
     rewardBerries: 250,
   },
   {
     step: 7,
-    targetPollen: 2_000_000_000,
+    targetPollen: 4_000_000_000,
     title: 'Büyük Renk Uyanışı VII',
-    dialogue: 'Çayırın sınırlarını aşıyorsun! 2 Milyar renk poleni topla.',
-    rewardHoney: 3_500_000_000,
+    dialogue: 'Çayırın sınırlarını aşıyorsun! 4 Milyar renk poleni topla.',
+    rewardHoney: 4_500_000_000,
     rewardRoyalJelly: 200,
     rewardTickets: 50,
     rewardBerries: 300,
   },
   {
     step: 8,
-    targetPollen: 3_500_000_000,
+    targetPollen: 8_000_000_000,
     title: 'Büyük Renk Uyanışı VIII',
-    dialogue: 'Saf renk enerjisi damarlarında akıyor! 3.5 Milyar polen getir.',
-    rewardHoney: 5_000_000_000,
+    dialogue: 'Saf renk enerjisi damarlarında akıyor! 8 Milyar polen getir.',
+    rewardHoney: 7_500_000_000,
     rewardRoyalJelly: 250,
     rewardTickets: 60,
     rewardBerries: 400,
   },
   {
     step: 9,
-    targetPollen: 6_000_000_000,
+    targetPollen: 15_000_000_000,
     title: 'Büyük Renk Uyanışı IX',
-    dialogue: 'Zirveden önceki son büyük eşik! 6 Milyar renk poleni toplayıp ustalığını mühürle.',
-    rewardHoney: 8_000_000_000,
+    dialogue: 'Zirveden önceki son büyük eşik! 15 Milyar renk poleni toplayıp ustalığını mühürle.',
+    rewardHoney: 12_000_000_000,
     rewardRoyalJelly: 350,
     rewardTickets: 80,
     rewardBerries: 500,
   },
   {
     step: 10,
-    targetPollen: 10_000_000_000,
+    targetPollen: 30_000_000_000,
     title: 'Büyük Renk Uyanışı X (Büyük Final)',
-    dialogue: 'Efsanevi zirve! 10 Milyar renk poleni getir; Renk Kalkanı, Super Egg ve ebedi kovan güçlendirmen açılsın!',
-    rewardHoney: 15_000_000_000,
+    dialogue: 'Efsanevi zirve! 30 Milyar renk poleni getir; Renk Kalkanı, Super Egg ve ebedi kovan güçlendirmen açılsın!',
+    rewardHoney: 25_000_000_000,
     rewardRoyalJelly: 500,
     rewardTickets: 100,
     rewardBerries: 1000,
@@ -4492,10 +4531,25 @@ export const COLOR_BEE_QUESTS: ColorBeeQuestDef[] = [
 
 export const MAX_HIVE_UPGRADE_LEVEL = 10_000;
 
+const HIVE_UPGRADE_BRACKETS: Array<{ end: number; cost: number }> = [
+  { end: 150, cost: 1_500_000 },
+  { end: 350, cost: 5_000_000 },
+  { end: 750, cost: 25_000_000 },
+  { end: 1_500, cost: 100_000_000 },
+  { end: 3_000, cost: 350_000_000 },
+  { end: 6_000, cost: 1_000_000_000 },
+  { end: MAX_HIVE_UPGRADE_LEVEL, cost: 2_500_000_000 },
+];
+
 export function getHiveUpgradePrice(level: number): number {
   if (level >= MAX_HIVE_UPGRADE_LEVEL) return Infinity;
-  if (level >= 50) return 1_000_000;
-  return Math.min(1_000_000, Math.floor(1000 * Math.pow(1.145, Math.max(0, level))));
+  if (level < 50) {
+    return Math.min(1_000_000, Math.floor(1000 * Math.pow(1.145, Math.max(0, level))));
+  }
+  for (const br of HIVE_UPGRADE_BRACKETS) {
+    if (level < br.end) return br.cost;
+  }
+  return 2_500_000_000;
 }
 
 export function getMaxHiveUpgradeAffordable(
@@ -4508,7 +4562,6 @@ export function getMaxHiveUpgradeAffordable(
   let count = 0;
   let totalCost = 0;
 
-  // Level < 50 scales with exponential formula
   while (lvl < 50 && lvl < maxLevel) {
     const price = getHiveUpgradePrice(lvl);
     if (honeyLeft < price) break;
@@ -4518,14 +4571,19 @@ export function getMaxHiveUpgradeAffordable(
     count++;
   }
 
-  // Level >= 50 costs constant 1,000,000 honey per level
-  if (lvl >= 50 && lvl < maxLevel && honeyLeft >= 1_000_000) {
-    const remainingLevels = maxLevel - lvl;
-    const affordableLevels = Math.min(remainingLevels, Math.floor(honeyLeft / 1_000_000));
-    const costForConstant = affordableLevels * 1_000_000;
-    count += affordableLevels;
-    totalCost += costForConstant;
-    lvl += affordableLevels;
+  for (const br of HIVE_UPGRADE_BRACKETS) {
+    const capEnd = Math.min(maxLevel, br.end);
+    if (lvl >= capEnd || honeyLeft < br.cost) continue;
+    const remainingInBracket = capEnd - lvl;
+    const affordable = Math.min(remainingInBracket, Math.floor(honeyLeft / br.cost));
+    if (affordable > 0) {
+      const cost = affordable * br.cost;
+      honeyLeft -= cost;
+      totalCost += cost;
+      lvl += affordable;
+      count += affordable;
+    }
+    if (honeyLeft < br.cost) break;
   }
 
   return { count, totalCost, nextLevel: lvl };
@@ -4750,10 +4808,10 @@ export function computeGlobalBonuses(save: SaveState) {
     toolPollenMult *= 1.2;
   }
 
-  // Hive Upgrade (+25% Convert Rate per level, max Sv.10,000)
+  // Hive Upgrade (+15% Convert Rate per level, max Sv.10,000)
   const hiveUpgradeLvl = Math.min(MAX_HIVE_UPGRADE_LEVEL, Math.max(0, Math.floor(save.hiveUpgradeLevel ?? 0)));
   if (hiveUpgradeLvl > 0) {
-    convertRate += hiveUpgradeLvl * 0.25;
+    convertRate += hiveUpgradeLvl * 0.15;
   }
 
   // Front-worn Pouch (+1.5x Bag Capacity)
@@ -4874,6 +4932,8 @@ export const INITIAL_SAVE_STATE: SaveState = {
   questProgress: {},
   completedQuestIds: [],
   hiveUpgradeLevel: 0,
+  peakShovelLevel: 0,
+  peakShovelXp: 0,
   highlandQuestAccepted: false,
   highlandQuestCompleted: false,
   highlandQuestProgress: {},
@@ -4907,18 +4967,10 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
   const rawInv = { ...INITIAL_SAVE_STATE.inventory, ...(parsed.inventory ?? {}) } as Record<string, unknown>;
   const safeNum = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
 
-  let seenTv = false;
   const normalizedBees: OwnedBee[] =
     Array.isArray(parsed.bees) && parsed.bees.length > 0
       ? parsed.bees.map((b, idx) => {
-          let speciesId = BEE_CATALOG[b.speciesId] ? b.speciesId : 'basic';
-          if (speciesId === 'tv') {
-            if (seenTv) {
-              speciesId = 'demon';
-            } else {
-              seenTv = true;
-            }
-          }
+          const speciesId = BEE_CATALOG[b.speciesId] ? b.speciesId : 'basic';
           return {
             ...b,
             uid: typeof b.uid === 'string' && b.uid.length > 0 ? b.uid : `bee_loaded_${idx}_${Date.now()}`,
@@ -4937,6 +4989,9 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
           };
         })
       : INITIAL_SAVE_STATE.bees;
+
+  const rawPeakLvl = Math.min(MAX_PEAK_SHOVEL_LEVEL, safeNum(parsed.peakShovelLevel));
+  const rawPeakXp = rawPeakLvl >= MAX_PEAK_SHOVEL_LEVEL ? 0 : safeNum(parsed.peakShovelXp);
 
   return {
     ...INITIAL_SAVE_STATE,
@@ -4999,7 +5054,9 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
           : Object.keys(parsed.questProgress ?? {}).length > 0,
     questProgress: parsed.questProgress ?? {},
     completedQuestIds: Array.isArray(parsed.completedQuestIds) ? parsed.completedQuestIds : [],
-    hiveUpgradeLevel: safeNum(parsed.hiveUpgradeLevel),
+    hiveUpgradeLevel: Math.min(MAX_HIVE_UPGRADE_LEVEL, safeNum(parsed.hiveUpgradeLevel)),
+    peakShovelLevel: rawPeakLvl,
+    peakShovelXp: rawPeakXp,
     highlandQuestAccepted: Boolean(parsed.highlandQuestAccepted),
     highlandQuestCompleted: Boolean(parsed.highlandQuestCompleted),
     highlandQuestProgress: parsed.highlandQuestProgress ?? {},

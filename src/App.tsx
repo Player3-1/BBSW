@@ -36,6 +36,7 @@ import {
   getEggPrice,
   getHiveUpgradePrice,
   getMaxHiveUpgradeAffordable,
+  getPeakShovelXpNeeded,
   getQuestAt,
   getSlotPrice,
   getXpForNextLevel,
@@ -52,6 +53,7 @@ import {
   matchesAutoJellyCondition,
   MAX_BEE_LEVEL,
   MAX_HIVE_UPGRADE_LEVEL,
+  MAX_PEAK_SHOVEL_LEVEL,
   MAX_TOTAL_SLOTS,
   NearbyInteractable,
   normalizeSaveState,
@@ -372,7 +374,7 @@ export default function App() {
 
             return {
               ...prev,
-              bees: addXpToAllBees(prev.bees, Math.max(1, Math.floor(grandPollenTotal / 15))),
+              bees: addXpToAllBees(prev.bees, Math.max(1, Math.floor(grandPollenTotal / 250))),
               pollen: {
                 white: prev.pollen.white + addW,
                 red: prev.pollen.red + addR,
@@ -633,6 +635,53 @@ export default function App() {
           setActiveModal(modal);
         },
         onUpgradeHive: () => handleUpgradeHive(),
+        onPeakShovelSwing: () => {
+          const curSnap = saveRef.current;
+          if (curSnap.toolId !== 'peak_shovel') return;
+          const snapLvl = Math.min(
+            MAX_PEAK_SHOVEL_LEVEL,
+            Math.max(0, Math.floor(curSnap.peakShovelLevel ?? 0)),
+          );
+          if (snapLvl >= MAX_PEAK_SHOVEL_LEVEL) return;
+          const snapNeed = getPeakShovelXpNeeded(snapLvl);
+          const snapXp = Math.max(0, Math.floor(curSnap.peakShovelXp ?? 0)) + 1;
+          if (snapXp >= snapNeed) {
+            const newLvl = snapLvl + 1;
+            sound.playFanfare();
+            pushLootLog(
+              '⛏️',
+              `Peak Shovel Seviye ${newLvl}/${MAX_PEAK_SHOVEL_LEVEL}! (+%${newLvl * 4} Polen)`,
+              '#fde047',
+            );
+            showToast(
+              newLvl >= MAX_PEAK_SHOVEL_LEVEL
+                ? `⛏️ Peak Shovel MAX SEVİYE (Sv.${MAX_PEAK_SHOVEL_LEVEL})! (+%${newLvl * 4} Polen)`
+                : `⛏️ Peak Shovel Sv.${newLvl} oldu! (+%${newLvl * 4} Polen)`,
+            );
+          }
+          setSave((prev) => {
+            if (prev.toolId !== 'peak_shovel') return prev;
+            const curLvl = Math.min(
+              MAX_PEAK_SHOVEL_LEVEL,
+              Math.max(0, Math.floor(prev.peakShovelLevel ?? 0)),
+            );
+            if (curLvl >= MAX_PEAK_SHOVEL_LEVEL) return prev;
+            const need = getPeakShovelXpNeeded(curLvl);
+            const nextXp = Math.max(0, Math.floor(prev.peakShovelXp ?? 0)) + 1;
+            if (nextXp >= need) {
+              const newLvl = curLvl + 1;
+              return {
+                ...prev,
+                peakShovelLevel: newLvl,
+                peakShovelXp: newLvl >= MAX_PEAK_SHOVEL_LEVEL ? 0 : nextXp - need,
+              };
+            }
+            return {
+              ...prev,
+              peakShovelXp: nextXp,
+            };
+          });
+        },
       });
     } catch {
       setCanvasError(true);
@@ -654,7 +703,9 @@ export default function App() {
     }
     autoRollMetaRef.current = null;
     setRoyalJellyReveal((prev) =>
-      prev && prev.isAutoRolling ? { ...prev, isAutoRolling: false } : prev,
+      prev && prev.isAutoRolling
+        ? { ...prev, isAutoRolling: false, stoppedByMatch: false, outOfJellies: false }
+        : prev,
     );
   }, []);
 
@@ -1152,13 +1203,21 @@ export default function App() {
         }
         autoRollMetaRef.current = null;
         setRoyalJellyReveal((prev) =>
-          prev ? { ...prev, isAutoRolling: false } : prev,
+          prev
+            ? {
+                ...prev,
+                isAutoRolling: false,
+                stoppedByMatch: false,
+                outOfJellies: snap.inventory.royalJellies < 1,
+              }
+            : prev,
         );
         return;
       }
 
       const activeAj = snap.autoJelly ?? DEFAULT_AUTO_JELLY_SETTINGS;
-      const batch = spent < 8 ? 1 : 5;
+      const batch =
+        spent < 8 ? 1 : spent < 60 ? 12 : spent < 600 ? 120 : spent < 8_000 ? 600 : 2_500;
       let jelliesLeft = snap.inventory.royalJellies;
       let curSpeciesId = bee.speciesId;
       let curGifted = Boolean(bee.gifted);
@@ -1275,10 +1334,11 @@ export default function App() {
     let curGifted = Boolean(bee.gifted);
     let matched = isAutoJellyActive(activeAj) && matchesAutoJellyCondition(curSpeciesId, activeAj);
 
+    const otherBeesSkip = snap.bees.filter((b) => b.uid !== beeUid);
+
     if (!matched && jelliesLeft > 0 && isAutoJellyActive(activeAj)) {
       const bonuses = computeGlobalBonuses(snap);
-      const otherBeesSkip = snap.bees.filter((b) => b.uid !== beeUid);
-      const maxIterations = Math.min(jelliesLeft, 250_000);
+      const maxIterations = Math.min(jelliesLeft, 2_500_000);
       for (let i = 0; i < maxIterations; i++) {
         const nextRoll = rollSpeciesFromEgg(
           'jelly',
@@ -1328,7 +1388,9 @@ export default function App() {
     } else if (jelliesLeft <= 0) {
       showToast(`${spent.toLocaleString('tr-TR')} Jöle harcandı — hedef gelmeden jöle bitti.`);
     } else {
-      showToast(`Oto Jöle atlandı (${spent.toLocaleString('tr-TR')} Jöle harcandı).`);
+      showToast(
+        `${spent.toLocaleString('tr-TR')} Jöle harcandı (2.5M atlama limiti) — hedef henüz gelmedi, tekrar dene!`,
+      );
     }
 
     setRoyalJellyReveal({
@@ -1719,8 +1781,8 @@ export default function App() {
     engineRef.current?.activatePotionBuff(potion);
     showToast(
       potion.isSuper
-        ? `⚗️ ${potion.name} kullanıldı! 20 dk boyunca 2x Polen & 2x Depolama!`
-        : `🧪 ${potion.name} kullanıldı! 10 dk boyunca 1.25x ${potion.colorLabel}!`,
+        ? `⚗️ ${potion.name} kullanıldı! 20 dk boyunca 1.65x Polen & 1.75x Depolama!`
+        : `🧪 ${potion.name} kullanıldı! 10 dk boyunca 1.20x ${potion.colorLabel}!`,
     );
     setSave((prev) => {
       const cur = prev.inventory[potion.invKey] ?? 0;
@@ -1741,8 +1803,8 @@ export default function App() {
       showToast('Instant Converter Crafter için en az 25 arı gerekli!');
       return;
     }
-    const needJelly = 500 * safeQty;
-    const needTreats = 10_000 * safeQty;
+    const needJelly = 1_500 * safeQty;
+    const needTreats = 25_000 * safeQty;
     if (save.inventory.royalJellies < needJelly || save.inventory.treats < needTreats) return;
     sound.playFanfare();
     showToast(`⚡ ${safeQty}x Instant Converter üretildi!`);
@@ -1906,7 +1968,7 @@ export default function App() {
         inventory: { ...prev.inventory, basicEggs: prev.inventory.basicEggs + 1 },
       }));
     } else if (item === 'silverEgg' && currency === 'tickets') {
-      const cost = 50 * qtyArg;
+      const cost = 75 * qtyArg;
       if (save.inventory.tickets < cost) return;
       sound.playTokenCollect();
       setSave((prev) => {
@@ -1921,7 +1983,7 @@ export default function App() {
         };
       });
     } else if (item === 'goldEgg' && currency === 'tickets') {
-      const cost = 100 * qtyArg;
+      const cost = 175 * qtyArg;
       if (save.inventory.tickets < cost) return;
       sound.playTokenCollect();
       setSave((prev) => {
@@ -1936,7 +1998,7 @@ export default function App() {
         };
       });
     } else if (item === 'diamondEgg' && currency === 'tickets') {
-      const cost = 200 * qtyArg;
+      const cost = 400 * qtyArg;
       if (save.inventory.tickets < cost) return;
       sound.playTokenCollect();
       setSave((prev) => {
@@ -1951,7 +2013,7 @@ export default function App() {
         };
       });
     } else if (item === 'superEgg' && currency === 'tickets') {
-      const cost = 400 * qtyArg;
+      const cost = 750 * qtyArg;
       if (save.inventory.tickets < cost) return;
       sound.playFanfare();
       showToast(`+${qtyArg} Super Egg satın alındı!`);
@@ -1967,7 +2029,7 @@ export default function App() {
         };
       });
     } else if (item === 'starTreat' && currency === 'tickets') {
-      const cost = 500 * qtyArg;
+      const cost = 1000 * qtyArg;
       if (save.inventory.tickets < cost) return;
       sound.playFanfare();
       setSave((prev) => {
@@ -2160,7 +2222,7 @@ export default function App() {
     });
     engineRef.current?.playHiveSlotBurst(12, '#4ade80', `⬆ KOVAN SV.${nextLevel}`);
     showToast(
-      `Kovan yükseltildi! Sv.${nextLevel}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} (+%${(nextLevel * 25).toLocaleString('tr-TR')} Dönüşüm)`,
+      `Kovan yükseltildi! Sv.${nextLevel}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} (+%${(nextLevel * 15).toLocaleString('tr-TR')} Dönüşüm)`,
     );
   };
   handleUpgradeHiveRef.current = handleUpgradeHive;
@@ -2195,7 +2257,7 @@ export default function App() {
     });
     engineRef.current?.playHiveSlotBurst(24, '#facc15', `⚡ KOVAN +${calc.count.toLocaleString('tr-TR')} SV.!`);
     showToast(
-      `Kovan maksimum yükseltildi! +${calc.count.toLocaleString('tr-TR')} Seviye (Sv.${calc.nextLevel.toLocaleString('tr-TR')}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} · +%${(calc.nextLevel * 25).toLocaleString('tr-TR')} Dönüşüm)`,
+      `Kovan maksimum yükseltildi! +${calc.count.toLocaleString('tr-TR')} Seviye (Sv.${calc.nextLevel.toLocaleString('tr-TR')}/${MAX_HIVE_UPGRADE_LEVEL.toLocaleString('tr-TR')} · +%${(calc.nextLevel * 15).toLocaleString('tr-TR')} Dönüşüm)`,
     );
   };
   const handleUpgradeHiveMaxRef = useRef(handleUpgradeHiveMax);
@@ -2204,7 +2266,7 @@ export default function App() {
   const handleAcceptHighlandQuest = () => {
     if (saveRef.current.highlandQuestAccepted || saveRef.current.highlandQuestCompleted) return;
     sound.playFanfare();
-    showToast('15 Arı Bölgesi Görevi Kabul Edildi! Her tarladan 1M polen topla.');
+    showToast('15 Arı Bölgesi Görevi Kabul Edildi! Her tarladan 2.5M polen topla.');
     setSave((prev) => ({
       ...prev,
       highlandQuestAccepted: true,
