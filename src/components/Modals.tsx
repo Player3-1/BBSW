@@ -5966,7 +5966,7 @@ export const Modals: React.FC<ModalsProps> = ({
                   </div>
                   <div>
                     <h3 className="font-display text-base font-extrabold text-orange-300">
-                      Ödül Bisküvisi Paketleri ({getSingleTreatPrice(save.treatsBoughtCount ?? 0).toLocaleString('tr-TR')} Bal / Bisküvi · Maks {TREAT_PRICE_CAP.toLocaleString('tr-TR')} · +10 TP)
+                      Ödül Bisküvisi Paketleri (10 Bal / Bisküvi · +10 TP)
                     </h3>
                     <p className="mt-0.5 text-xs text-amber-100/80">
                       Arılarına seviye atlatır. Sahip olunan:{' '}

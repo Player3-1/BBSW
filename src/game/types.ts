@@ -4641,50 +4641,20 @@ export function getPeakShovelXpNeeded(level: number): number {
   return PEAK_SHOVEL_XP_THRESHOLDS[safe] ?? 600;
 }
 
-export const TREAT_PRICE_CAP = 10_000;
-const TREAT_CAP_INDEX = 96; // 10 * 1.075^96 > 10,000
+export const TREAT_PRICE_CAP = 10;
 
-export function getSingleTreatPrice(boughtCount: number): number {
-  const safe = Math.max(0, Math.floor(boughtCount));
-  if (safe >= TREAT_CAP_INDEX) return TREAT_PRICE_CAP;
-  return Math.min(TREAT_PRICE_CAP, Math.floor(10 * Math.pow(1.075, safe)));
+export function getSingleTreatPrice(_boughtCount?: number): number {
+  return 10;
 }
 
-export function getBatchTreatPrice(boughtCount: number, qty: number): number {
+export function getBatchTreatPrice(_boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
-  const bought = Math.max(0, Math.floor(boughtCount));
-  if (safeQty === 0) return 0;
-  if (bought >= TREAT_CAP_INDEX) {
-    const total = safeQty * TREAT_PRICE_CAP;
-    return Number.isFinite(total) ? total : Infinity;
-  }
-  const rampCount = Math.min(safeQty, TREAT_CAP_INDEX - bought);
-  let total = 0;
-  for (let i = 0; i < rampCount; i++) {
-    total += getSingleTreatPrice(bought + i);
-  }
-  const capCount = safeQty - rampCount;
-  if (capCount > 0) {
-    total += capCount * TREAT_PRICE_CAP;
-  }
-  return Number.isFinite(total) ? total : Infinity;
+  return safeQty * 10;
 }
 
-export function getMaxTreatsAffordable(honey: number, boughtCount: number): number {
-  let h = Math.max(0, Math.floor(honey));
-  let idx = Math.max(0, Math.floor(boughtCount));
-  let count = 0;
-  while (idx < TREAT_CAP_INDEX) {
-    const p = getSingleTreatPrice(idx);
-    if (h < p) return Math.max(1, count);
-    h -= p;
-    count++;
-    idx++;
-  }
-  if (h >= TREAT_PRICE_CAP) {
-    count += Math.floor(h / TREAT_PRICE_CAP);
-  }
-  return Math.max(1, count);
+export function getMaxTreatsAffordable(honey: number, _boughtCount: number): number {
+  const h = Math.max(0, Math.floor(honey));
+  return Math.max(1, Math.floor(h / 10));
 }
 
 export function addXpToAllBees(bees: OwnedBee[], xpGain: number): OwnedBee[] {
