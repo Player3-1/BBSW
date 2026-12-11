@@ -10331,8 +10331,8 @@ export class BeeSwarm2DEngine {
           : !accepted
             ? '15 Arı Bölgesi Özel Görevi · Ödül: Öne Takılan Çanta!'
             : ready
-              ? '8 Tarla 2.5M tamamlandı! Öne Takılan Çantayı al!'
-              : '15 Arı Bölgesine kadar her tarladan 2.5M polen topla',
+              ? '8 Tarla 1M tamamlandı! Öne Takılan Çantayı al!'
+              : '15 Arı Bölgesine kadar her tarladan 1M polen topla',
       };
     } else if (
       Math.hypot(this.playerX - COLOR_BEE_POS.x, this.playerZ - COLOR_BEE_POS.z) <= 5.0

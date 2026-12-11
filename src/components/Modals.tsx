@@ -1035,18 +1035,18 @@ export const Modals: React.FC<ModalsProps> = ({
                   ) : !hAccepted ? (
                     <>
                       “15 Arı Bölgesine hoş geldin! Kendini kanıtlamak istiyorsan buraya kadar olan her bölgedeki tarladan (8 tarlanın tamamından){' '}
-                      <strong className="text-amber-700">2.500.000 polen</strong> topla. Görevi bitirip bana getirdiğinde sana{' '}
+                      <strong className="text-amber-700">1.000.000 polen</strong> topla. Görevi bitirip bana getirdiğinde sana{' '}
                       <strong className="text-sky-700">Öne Takılan Çanta</strong> vereceğim — envanter kapasiten{' '}
                       <strong className="text-emerald-700">1.5x</strong> artacak!”
                     </>
                   ) : hReady ? (
                     <>
-                      “İnanılmaz! 8 tarlanın her birinden 2.500.000 polen toplamayı başardın. Söz verdiğim{' '}
+                      “İnanılmaz! 8 tarlanın her birinden 1.000.000 polen toplamayı başardın. Söz verdiğim{' '}
                       <strong className="text-sky-700">Öne Takılan Çanta (1.5x Kapasite)</strong> artık senin!”
                     </>
                   ) : (
                     <>
-                      “15 Arı Bölgesine kadar olan her bölgeden 2.500.000 polen toplamaya devam et. Tüm barlar dolduğunda çantanı teslim almaya gel!”
+                      “15 Arı Bölgesine kadar olan her bölgeden 1.000.000 polen toplamaya devam et. Tüm barlar dolduğunda çantanı teslim almaya gel!”
                     </>
                   )}
                 </div>
@@ -1075,7 +1075,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       <div className="absolute inset-0 flex items-center justify-between gap-1 px-2 text-[10px] font-extrabold text-white drop-shadow-[0_1px_0_#000]">
                         <span className="truncate">{f.name}</span>
                         <span className="font-mono-num shrink-0">
-                          {done ? '2.5M ✓' : `${Math.floor(cur / 1000).toLocaleString('tr-TR')}K/2.5M`}
+                          {done ? '1M ✓' : `${Math.floor(cur / 1000).toLocaleString('tr-TR')}K/1M`}
                         </span>
                       </div>
                     </div>
@@ -3854,7 +3854,7 @@ export const Modals: React.FC<ModalsProps> = ({
                     <div className="p-3 space-y-2">
                       {!hAccepted && !hCompleted ? (
                         <p className="text-[11px] font-semibold leading-snug text-[#064e3b]">
-                          15 Arı Bölgesindeki <strong>Gezgin Arıcı</strong> ile konuşarak 8 tarladan 2.5M polen görevini alabilirsin. Ödül: <strong>🎒 Öne Takılan Çanta (1.5x Kapasite)</strong>!
+                          15 Arı Bölgesindeki <strong>Gezgin Arıcı</strong> ile konuşarak 8 tarladan 1M polen görevini alabilirsin. Ödül: <strong>🎒 Öne Takılan Çanta (1.5x Kapasite)</strong>!
                         </p>
                       ) : hCompleted ? (
                         <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-700">

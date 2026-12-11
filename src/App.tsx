@@ -2501,7 +2501,7 @@ export default function App() {
   const handleAcceptHighlandQuest = () => {
     if (saveRef.current.highlandQuestAccepted || saveRef.current.highlandQuestCompleted) return;
     sound.playFanfare();
-    showToast('15 Arı Bölgesi Görevi Kabul Edildi! Her tarladan 2.5M polen topla.');
+    showToast('15 Arı Bölgesi Görevi Kabul Edildi! Her tarladan 1M polen topla.');
     setSave((prev) => ({
       ...prev,
       highlandQuestAccepted: true,

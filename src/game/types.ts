@@ -3041,7 +3041,7 @@ export const BADGES: BadgeDef[] = [
   },
 ];
 
-export const HIGHLAND_QUEST_TARGET = 2_500_000;
+export const HIGHLAND_QUEST_TARGET = 1_000_000;
 export const HIGHLAND_QUEST_FIELDS: FieldDef[] = FIELD_DEFINITIONS.filter(
   (f) => f.requiredBees <= 15,
 );
