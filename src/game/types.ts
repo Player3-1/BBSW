@@ -1964,7 +1964,7 @@ export const TOOL_CATALOG: ToolDef[] = [
     name: 'Rainbow Shovel',
     shopTier: 'peak',
     shopTab: 'rainbow_tree',
-    price: 777_777_777_777_777,
+    price: 97_777_777_777_777,
     materials: {
       redberries: 2500,
       blueberries: 2500,
@@ -1978,7 +1978,7 @@ export const TOOL_CATALOG: ToolDef[] = [
       diamondEggs: 7,
       starTreats: 1,
     },
-    materialLabel: '2.500 Tüm Berryler · 1T Treat · 1 Star Treat · 7 Diamond Egg · 1 Super Egg · 777T Bal',
+    materialLabel: '2.500 Tüm Berryler · 1T Treat · 1 Star Treat · 7 Diamond Egg · 1 Super Egg · 97.7T Bal',
     maxFlowers: 47,
     pollenPerFlower: 347,
     radius: 6.2,
@@ -2193,7 +2193,7 @@ export const BAG_CATALOG: BagDef[] = [
     name: 'Rainbow Bag',
     shopTier: 'peak',
     shopTab: 'rainbow_tree',
-    price: 657_871_283_959_020,
+    price: 67_777_777_777_777,
     materials: {
       redberries: 1444,
       blueberries: 1444,
@@ -2203,7 +2203,7 @@ export const BAG_CATALOG: BagDef[] = [
       treats: 812_125_744_792_912,
       royalJellies: 841_457_216_093,
     },
-    materialLabel: '1.444 Tüm Berryler · 812T Treat · 841B Royal Jelly · 657T Bal',
+    materialLabel: '1.444 Tüm Berryler · 812T Treat · 841B Royal Jelly · 67.7T Bal',
     capacity: 128_256_512_024_048,
     instantConvert: 0.25,
     bonuses: {
@@ -2333,7 +2333,7 @@ export const BOOTS_CATALOG: BootsDef[] = [
     name: 'Rainbow Boots',
     shopTier: 'peak',
     shopTab: 'rainbow_tree',
-    price: 99_999_999_999_999,
+    price: 11_111_111_111_111,
     materials: {
       redberries: 999,
       blueberries: 999,
@@ -2341,7 +2341,7 @@ export const BOOTS_CATALOG: BootsDef[] = [
       whiteberries: 999,
       greenberries: 999,
     },
-    materialLabel: '999 Tüm Berryler · 99.999.999.999.999 Bal',
+    materialLabel: '999 Tüm Berryler · 11.111.111.111.111 Bal',
     speedBonus: 6,
     bonuses: {
       allPollen: 0.99,
@@ -2594,7 +2594,7 @@ export const MASK_CATALOG: MaskDef[] = [
     id: 'rainbow_mask',
     name: 'Rainbow Mask',
     shopTab: 'rainbow_tree',
-    priceHoney: 7_000_000_000_000_000,
+    priceHoney: 500_000_000_000_000,
     berries: {
       redberries: 10_000,
       blueberries: 10_000,
