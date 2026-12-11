@@ -2200,10 +2200,10 @@ export const BAG_CATALOG: BagDef[] = [
       blackberries: 1444,
       whiteberries: 1444,
       greenberries: 1444,
-      treats: 812_125_744_792_912,
+      treats: 176_000_000,
       royalJellies: 841_457_216_093,
     },
-    materialLabel: '1.444 Tüm Berryler · 812T Treat · 841B Royal Jelly · 67.7T Bal',
+    materialLabel: '1.444 Tüm Berryler · 176M Treat · 841B Royal Jelly · 67.7T Bal',
     capacity: 128_256_512_024_048,
     instantConvert: 0.25,
     bonuses: {
