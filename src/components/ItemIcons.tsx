@@ -548,6 +548,27 @@ export const MaskVisualIcon: React.FC<MaskIconProps> = ({
         </svg>
       );
 
+    case 'rainbow_mask':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <defs>
+            <linearGradient id="rbMaskGrad" x1="4" y1="6" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#f43f5e" />
+              <stop offset="25%" stopColor="#facc15" />
+              <stop offset="50%" stopColor="#4ade80" />
+              <stop offset="75%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#c084fc" />
+            </linearGradient>
+          </defs>
+          <path d="M9 8L12.5 4.5L16 2.5L19.5 4.5L23 8H9Z" fill="#fde047" stroke="#f43f5e" strokeWidth="1.2" />
+          <path d="M6 10L11 8H21L26 10L24 22L16 28.5L8 22Z" fill="url(#rbMaskGrad)" stroke="#ffffff" strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="10.5,14.5 14.5,15.5 11.5,17.5" fill="#fef08a" />
+          <polygon points="21.5,14.5 17.5,15.5 20.5,17.5" fill="#fef08a" />
+          <polygon points="16,10.5 18,13.5 16,16.5 14,13.5" fill="#ffffff" />
+          <path d="M12.5 21Q16 23.5 19.5 21" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">
@@ -658,16 +679,24 @@ export const BootVisualIcon: React.FC<BootIconProps> = ({
         </svg>
       );
 
-    case 'peak_jumper':
+    case 'rainbow_boots':
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">
-          {/* Crimson & gold Peak Jumper boot with golden jump wing spur */}
-          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="#e11d48" stroke="#4c0519" strokeWidth="1.8" strokeLinejoin="round" />
-          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#fde047" stroke="#854d0e" strokeWidth="1.2" />
-          <rect x="7" y="23" width="20" height="3.4" rx="1" fill="#18181b" stroke="#fbbf24" strokeWidth="0.9" />
-          <path d="M4 13L8.5 11L7.5 15L4 17Z" fill="#fef08a" stroke="#b45309" strokeWidth="0.9" strokeLinejoin="round" />
-          <path d="M12.5 14L15 11.5L17.5 14" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M12.5 17.5L15 15L17.5 17.5" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          <defs>
+            <linearGradient id="rbBootGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#ec4899" />
+              <stop offset="30%" stopColor="#facc15" />
+              <stop offset="65%" stopColor="#22c55e" />
+              <stop offset="85%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#a855f7" />
+            </linearGradient>
+          </defs>
+          <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill="url(#rbBootGrad)" stroke="#14100c" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="7.5" y="6" width="10" height="4" rx="1" fill="#fff5dc" stroke="#854d0e" strokeWidth="1.1" />
+          <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#18181b" stroke="#f472b6" strokeWidth="0.8" />
+          <path d="M12 13L15 10.5L18 13" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="21" cy="11" r="1.5" fill="#fde047" />
+          <circle cx="24" cy="15" r="1.2" fill="#38bdf8" />
         </svg>
       );
 
@@ -676,6 +705,54 @@ export const BootVisualIcon: React.FC<BootIconProps> = ({
         <svg viewBox="0 0 32 32" className={className} fill="none">
           <path d="M8 6H17V17L24 19C26 19.6 27 21 27 23V25H7V6Z" fill={color} stroke="#14100c" strokeWidth="1.8" strokeLinejoin="round" />
           <rect x="7" y="23" width="20" height="3.2" rx="1" fill="#18181b" />
+        </svg>
+      );
+  }
+};
+
+export const JumperVisualIcon: React.FC<{
+  jumperId: string;
+  color?: string;
+  className?: string;
+}> = ({ jumperId, color = '#f43f5e', className = 'h-6 w-6' }) => {
+  switch (jumperId) {
+    case 'rainbow_jumper':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          <defs>
+            <linearGradient id="rbJumperGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#f43f5e" />
+              <stop offset="25%" stopColor="#facc15" />
+              <stop offset="50%" stopColor="#22c55e" />
+              <stop offset="75%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#a855f7" />
+            </linearGradient>
+          </defs>
+          {/* Rainbow Wings & High-tech Jump Booster Belt */}
+          <path d="M4 11C2 7 8 5 12 8L15 13L10 16L4 11Z" fill="#38bdf8" stroke="#0369a1" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M28 11C30 7 24 5 20 8L17 13L22 16L28 11Z" fill="#ec4899" stroke="#9d174d" strokeWidth="1.2" strokeLinejoin="round" />
+          <rect x="9" y="12" width="14" height="12" rx="3" fill="url(#rbJumperGrad)" stroke="#14100c" strokeWidth="1.8" />
+          <circle cx="16" cy="18" r="3.2" fill="#fff5dc" stroke="#854d0e" strokeWidth="1.1" />
+          <path d="M16 16L17 17.5L16 19.5" stroke="#ec4899" strokeWidth="1.2" strokeLinecap="round" />
+          {/* Jump Upward Energy Arrow Chevrons */}
+          <path d="M13 27L16 23L19 27" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M14 30L16 27L18 30" stroke="#facc15" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'peak_jumper':
+    default:
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none">
+          {/* Crimson & gold Peak Jumper with upward thruster wings */}
+          <path d="M3 13C1 9 7 7 11 10L14 14L9 17L3 13Z" fill="#fde047" stroke="#854d0e" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M29 13C31 9 25 7 21 10L18 14L23 17L29 13Z" fill="#fde047" stroke="#854d0e" strokeWidth="1.2" strokeLinejoin="round" />
+          <rect x="9" y="11" width="14" height="13" rx="3" fill="#e11d48" stroke="#4c0519" strokeWidth="1.8" />
+          <circle cx="16" cy="17" r="3.5" fill="#fde047" stroke="#854d0e" strokeWidth="1.1" />
+          <polygon points="16,14.5 17.2,17 19.5,17 17.5,18.5 18.2,20.5 16,19 13.8,20.5 14.5,18.5 12.5,17 14.8,17" fill="#ffffff" />
+          {/* Jump Upward Golden Chevrons */}
+          <path d="M13 27L16 23L19 27" stroke="#facc15" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M14 30L16 27L18 30" stroke="#fb923c" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
   }

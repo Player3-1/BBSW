@@ -5,27 +5,17 @@ import path from 'node:path';
 import express from 'express';
 
 const ADMIN_ACCOUNT_NAME = 'dgoa';
+const DEFAULT_ADMIN_PASSCODE = '14532014';
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
-const MAX_FAILED_ATTEMPTS = 5;
+const MAX_FAILED_ATTEMPTS = 15;
 const LOCKOUT_MS = 60 * 1000;
-
-interface ClaimedHash {
-  salt: string;
-  hash: string;
-}
-
-interface AdminSession {
-  username: string;
-  expiresAt: number;
-}
 
 interface RateLimitState {
   failures: number;
   lockedUntil: number;
 }
 
-let claimedPasscodeHash: ClaimedHash | null = null;
-const activeSessions = new Map<string, AdminSession>();
+const revokedTokens = new Set<string>();
 const attemptTracker = new Map<string, RateLimitState>();
 
 function normalizeUsername(raw: unknown): string {
@@ -33,39 +23,35 @@ function normalizeUsername(raw: unknown): string {
   return raw.toLowerCase().trim().replace(/[^a-z0-9]/g, '');
 }
 
-function getEnvPasscode(): string {
-  return (process.env.ADMIN_PANEL_PASSCODE ?? '').trim();
+function getConfiguredPasscode(): string {
+  return (process.env.ADMIN_PANEL_PASSCODE ?? '').trim() || DEFAULT_ADMIN_PASSCODE;
+}
+
+function getSessionSecret(): string {
+  return (process.env.SESSION_SECRET ?? '').trim() || `admin-session:${getConfiguredPasscode()}:dgoa-v1`;
 }
 
 function isPasscodeConfigured(): boolean {
-  return getEnvPasscode().length > 0 || claimedPasscodeHash !== null;
-}
-
-function hashPasscode(passcode: string, salt: string): Buffer {
-  return crypto.scryptSync(passcode, salt, 64);
+  return getConfiguredPasscode().length > 0;
 }
 
 function verifyPasscode(passcode: string): boolean {
-  const envPasscode = getEnvPasscode();
-  if (envPasscode.length > 0) {
-    const a = crypto.createHash('sha256').update(passcode).digest();
-    const b = crypto.createHash('sha256').update(envPasscode).digest();
-    return crypto.timingSafeEqual(a, b);
-  }
-  if (!claimedPasscodeHash) return false;
-  const expected = Buffer.from(claimedPasscodeHash.hash, 'hex');
-  const actual = hashPasscode(passcode, claimedPasscodeHash.salt);
-  if (expected.length !== actual.length) return false;
-  return crypto.timingSafeEqual(expected, actual);
+  const expected = getConfiguredPasscode();
+  if (!passcode || !expected) return false;
+  const a = crypto.createHash('sha256').update(passcode).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 function issueSessionToken(username: string): string {
-  const token = crypto.randomBytes(32).toString('hex');
-  activeSessions.set(token, {
-    username,
-    expiresAt: Date.now() + SESSION_TTL_MS,
-  });
-  return token;
+  const payloadObj = {
+    u: username,
+    exp: Date.now() + SESSION_TTL_MS,
+    n: crypto.randomBytes(8).toString('hex'),
+  };
+  const payload = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
 }
 
 function readBearerToken(req: express.Request): string {
@@ -75,14 +61,32 @@ function readBearerToken(req: express.Request): string {
 }
 
 function validateSession(token: string, expectedUser: string): boolean {
-  if (!token || expectedUser !== ADMIN_ACCOUNT_NAME) return false;
-  const sess = activeSessions.get(token);
-  if (!sess) return false;
-  if (Date.now() > sess.expiresAt || sess.username !== expectedUser) {
-    activeSessions.delete(token);
+  if (!token || expectedUser !== ADMIN_ACCOUNT_NAME || revokedTokens.has(token)) return false;
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return false;
+  const payload = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!payload || !sig) return false;
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
     return false;
   }
-  return true;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      u?: string;
+      exp?: number;
+    };
+    return (
+      parsed.u === expectedUser &&
+      typeof parsed.exp === 'number' &&
+      Number.isFinite(parsed.exp) &&
+      parsed.exp > Date.now()
+    );
+  } catch {
+    return false;
+  }
 }
 
 function getClientKey(req: express.Request): string {
@@ -109,29 +113,8 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/setup', (req, res) => {
-    const username = normalizeUsername(req.body?.username);
-    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
-
-    if (username !== ADMIN_ACCOUNT_NAME) {
-      res.status(403).json({ error: 'Admin paneli sadece dgoa hesabı için etkinleştirilebilir.' });
-      return;
-    }
-    if (isPasscodeConfigured()) {
-      res.status(409).json({ error: 'Admin şifresi zaten tanımlı.' });
-      return;
-    }
-    if (passcode.length < 4 || passcode.length > 64) {
-      res.status(400).json({ error: 'Şifre 4 ile 64 karakter arasında olmalıdır.' });
-      return;
-    }
-
-    const salt = crypto.randomBytes(16).toString('hex');
-    const derived = hashPasscode(passcode, salt).toString('hex');
-    claimedPasscodeHash = { salt, hash: derived };
-
-    const token = issueSessionToken(username);
-    res.json({ ok: true, token });
+  app.post('/api/admin/setup', (_req, res) => {
+    res.status(409).json({ error: 'Admin şifresi zaten tanımlı.' });
   });
 
   app.post('/api/admin/unlock', (req, res) => {
@@ -184,7 +167,11 @@ async function startServer() {
   app.post('/api/admin/lock', (req, res) => {
     const token = readBearerToken(req);
     if (token) {
-      activeSessions.delete(token);
+      revokedTokens.add(token);
+      if (revokedTokens.size > 500) {
+        const first = revokedTokens.values().next().value;
+        if (first) revokedTokens.delete(first);
+      }
     }
     res.json({ ok: true });
   });

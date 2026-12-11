@@ -94,6 +94,7 @@ function getBuffDurationMs(id: string): number {
   if (id === 'flower_token') return 11000;
   if (id === 'rainbow_token') return 15000;
   if (id === 'cloud_instant') return 11000;
+  if (id === 'rainbow_crit') return 4000;
   return 10000;
 }
 
@@ -121,6 +122,7 @@ function getBuffSymbol(id: string): string {
   if (id === 'flower_token') return '✿';
   if (id === 'rainbow_token') return '🌈';
   if (id === 'cloud_instant') return '☁️';
+  if (id === 'rainbow_crit') return '💥';
   if (id === 'dwarf_boost') return '🧝';
   return '★';
 }
@@ -246,6 +248,11 @@ function getBuffEffectText(b: ActiveBuff, blackBoostBase = 1.16): { effect: stri
       return {
         effect: '%100 Anında Dönüşüm (Bulut Alanı)',
         perStack: 'Bulutun içinde durduğun sürece aktif (11sn)',
+      };
+    case 'rainbow_crit':
+      return {
+        effect: '%100 Kritik Şansı (Tüm vuruşlar kritik olur)',
+        perStack: 'Rainbow Boots pasifi · Her 37sn bir 4sn sürer',
       };
     default:
       return {
@@ -780,6 +787,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     <span className="text-emerald-300">(+%{pLvl * 4})</span>
                     <span className="text-amber-100/80">
                       {pLvl >= MAX_PEAK_SHOVEL_LEVEL ? 'MAX' : `${pXp}/${pNeed} XP`}
+                    </span>
+                  </div>
+                );
+              })()}
+              {save.toolId === 'rainbow_shovel' && (() => {
+                const rLvl = Math.min(100, Math.max(0, Math.floor(save.rainbowShovelLevel ?? 0)));
+                const rXp = Math.max(0, Math.floor(save.rainbowShovelXp ?? 0));
+                const rNeed = rLvl === 99 ? 7777 : 100;
+                const hasRbBee = save.bees.some((b) => b.speciesId === 'rainbow');
+                return (
+                  <div className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-[#14100c] bg-[#1a120c]/95 px-2 py-0.5 text-[9.5px] sm:text-[10px] font-mono-num font-extrabold text-pink-200 shadow whitespace-nowrap">
+                    <span>🌈 Rainbow Shovel Sv.{rLvl}/100</span>
+                    <span className="text-emerald-300">
+                      ({rLvl >= 100 ? '+%500 Polen & +%175 Depo' : `+%${rLvl * 3}`})
+                    </span>
+                    <span className="text-amber-100/80">
+                      {rLvl >= 100
+                        ? 'MAX'
+                        : rLvl === 99 && !hasRbBee
+                          ? '🐝 Gerekli'
+                          : `${rXp}/${rNeed} XP`}
                     </span>
                   </div>
                 );

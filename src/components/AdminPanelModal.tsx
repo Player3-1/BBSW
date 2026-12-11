@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BAG_CATALOG,
   BEE_CATALOG,
   BOOTS_CATALOG,
+  JUMPER_CATALOG,
   COLOR_BEAR_QUEST_COUNT,
   COLOR_BEE_QUESTS,
   HIGHLAND_QUEST_FIELDS,
@@ -51,7 +52,7 @@ export function AdminPanelModal({
   const isDgoaAdmin = isAdminAccount(loggedUser?.username) && Boolean(loggedUser?.isAdmin);
 
   const [tab, setTab] = useState<AdminTab>('resources');
-  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [configured, setConfigured] = useState<boolean | null>(true);
   const [statusLoading, setStatusLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [passcodeInput, setPasscodeInput] = useState('');
@@ -62,25 +63,33 @@ export function AdminPanelModal({
   const [spawnSpeciesId, setSpawnSpeciesId] = useState('tv');
   const [spawnGifted, setSpawnGifted] = useState(true);
 
+  const adminTokenRef = useRef(adminToken);
+  adminTokenRef.current = adminToken;
+  const onSetAdminTokenRef = useRef(onSetAdminToken);
+  onSetAdminTokenRef.current = onSetAdminToken;
+
   const beeOptions = useMemo(() => {
     const order = { Rainbow: 0, Super: 1, Mythic: 2, Legendary: 3, Epic: 4, Rare: 5, Basic: 6 };
     return Object.values(BEE_CATALOG).sort((a, b) => order[a.rarity] - order[b.rarity]);
   }, []);
 
+  const loggedUsername = loggedUser?.username ?? '';
+
   useEffect(() => {
-    if (!isOpen || !isDgoaAdmin || !loggedUser) return;
+    if (!isOpen || !isDgoaAdmin || !loggedUsername) return;
     let active = true;
     setAuthError(null);
 
     const checkStatus = async () => {
-      setStatusLoading(true);
+      const currentToken = adminTokenRef.current;
+      if (!currentToken) setStatusLoading(true);
       try {
         const res = await fetch(
-          `/api/admin/status?username=${encodeURIComponent(loggedUser.username)}`,
+          `/api/admin/status?username=${encodeURIComponent(loggedUsername)}`,
           {
             method: 'GET',
             cache: 'no-store',
-            headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {},
+            headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
           },
         );
         const data = (await res.json().catch(() => ({}))) as {
@@ -90,18 +99,18 @@ export function AdminPanelModal({
         };
         if (!active) return;
         if (!res.ok) {
-          onSetAdminToken(null);
+          onSetAdminTokenRef.current(null);
           setAuthError(data.error ?? 'Yetki doğrulanamadı.');
-          setConfigured(null);
+          setConfigured(true);
           return;
         }
-        setConfigured(Boolean(data.configured));
-        if (adminToken && !data.unlocked) {
-          onSetAdminToken(null);
+        setConfigured(data.configured !== false);
+        if (currentToken && !data.unlocked) {
+          onSetAdminTokenRef.current(null);
         }
       } catch {
-        if (active) {
-          setAuthError('Sunucu ile bağlantı kurulamadı.');
+        if (active && !adminTokenRef.current) {
+          setConfigured(true);
         }
       } finally {
         if (active) setStatusLoading(false);
@@ -112,7 +121,7 @@ export function AdminPanelModal({
     return () => {
       active = false;
     };
-  }, [isOpen, isDgoaAdmin, loggedUser, adminToken, onSetAdminToken]);
+  }, [isOpen, isDgoaAdmin, loggedUsername]);
 
   if (!isOpen || !isDgoaAdmin || !loggedUser) {
     return null;
@@ -814,10 +823,11 @@ export function AdminPanelModal({
                             ownedTools: TOOL_CATALOG.map((t) => t.id),
                             ownedBags: BAG_CATALOG.map((b) => b.id),
                             ownedBoots: BOOTS_CATALOG.map((b) => b.id),
+                            ownedJumpers: JUMPER_CATALOG.map((j) => j.id),
                             ownedMasks: MASK_CATALOG.map((m) => m.id),
                             hasFrontPouch: true,
                           }),
-                          'Tüm araç, çanta, bot, maske ve Ön Çanta açıldı!',
+                          'Tüm araç, çanta, bot, jumper, maske ve Ön Çanta açıldı!',
                         )
                       }
                       className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-[#4ade80] to-[#16a34a] py-2.5 px-3 font-display font-bold text-white"
@@ -833,22 +843,53 @@ export function AdminPanelModal({
                             ...prev,
                             toolId: 'peak_shovel',
                             bagId: 'peak_bag',
-                            bootsId: 'peak_jumper',
+                            bootsId: 'shiny_boots',
+                            jumperId: 'peak_jumper',
                             maskId: 'cloud_mask',
                             hasFrontPouch: true,
                             peakShovelLevel: 20,
                             peakShovelXp: 0,
                             ownedTools: Array.from(new Set([...prev.ownedTools, 'peak_shovel'])),
                             ownedBags: Array.from(new Set([...prev.ownedBags, 'peak_bag'])),
-                            ownedBoots: Array.from(new Set([...prev.ownedBoots, 'shiny_boots', 'peak_jumper'])),
+                            ownedBoots: Array.from(new Set([...prev.ownedBoots, 'shiny_boots'])),
+                            ownedJumpers: Array.from(new Set([...prev.ownedJumpers, 'peak_jumper'])),
                             ownedMasks: Array.from(new Set([...prev.ownedMasks, 'cloud_mask'])),
                           }),
-                          'Peak Seti (Peak Jumper + Peak Shovel Lv.20) kuşanıldı!',
+                          'Peak Seti (Peak Shovel Lv.20 + Peak Jumper + Shiny Boots) kuşanıldı!',
                         )
                       }
                       className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-fuchsia-500 to-purple-800 py-2.5 px-3 font-display font-bold text-white"
                     >
                       Peak Setini Kuşan
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runMutation(
+                          (prev) => ({
+                            ...prev,
+                            toolId: 'rainbow_shovel',
+                            bagId: 'rainbow_bag',
+                            bootsId: 'rainbow_boots',
+                            jumperId: 'rainbow_jumper',
+                            maskId: 'rainbow_mask',
+                            rainbowShovelLevel: 100,
+                            rainbowShovelXp: 0,
+                            rainbowTreeActivated: true,
+                            hasFrontPouch: true,
+                            ownedTools: Array.from(new Set([...prev.ownedTools, 'rainbow_shovel'])),
+                            ownedBags: Array.from(new Set([...prev.ownedBags, 'rainbow_bag'])),
+                            ownedBoots: Array.from(new Set([...prev.ownedBoots, 'rainbow_boots'])),
+                            ownedJumpers: Array.from(new Set([...prev.ownedJumpers, 'rainbow_jumper'])),
+                            ownedMasks: Array.from(new Set([...prev.ownedMasks, 'rainbow_mask'])),
+                          }),
+                          'Rainbow Endgame Seti (Shovel Lv.100 + Bag + Boots + Jumper + Mask) kuşanıldı!',
+                        )
+                      }
+                      className="bss-gloss rounded-xl border-2 border-b-[4px] border-[#14100c] bg-gradient-to-b from-pink-500 via-amber-400 to-sky-500 py-2.5 px-3 font-display font-bold text-white shadow-lg"
+                    >
+                      🌈 Rainbow Setini Kuşan
                     </button>
                   </div>
 
@@ -933,6 +974,35 @@ export function AdminPanelModal({
                         {BOOTS_CATALOG.map((b) => (
                           <option key={b.id} value={b.id}>
                             {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block font-display font-bold text-[#ffe259]">
+                        🪂 Jumper (Zıplayıcı)
+                      </label>
+                      <select
+                        value={save.jumperId ?? ''}
+                        onChange={(e) => {
+                          const id = e.target.value || null;
+                          const name = id ? (JUMPER_CATALOG.find((j) => j.id === id)?.name ?? id) : 'Yok';
+                          runMutation(
+                            (prev) => ({
+                              ...prev,
+                              jumperId: id,
+                              ownedJumpers: id ? Array.from(new Set([...prev.ownedJumpers, id])) : prev.ownedJumpers,
+                            }),
+                            id ? `${name} kuşanıldı!` : 'Jumper çıkarıldı.',
+                          );
+                        }}
+                        className="w-full rounded-xl border-2 border-[#14100c] bg-[#fff5dc] px-2.5 py-2 font-extrabold text-[#2b1603]"
+                      >
+                        <option value="">Jumper Yok</option>
+                        {JUMPER_CATALOG.map((j) => (
+                          <option key={j.id} value={j.id}>
+                            {j.name}
                           </option>
                         ))}
                       </select>

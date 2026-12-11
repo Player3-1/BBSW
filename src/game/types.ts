@@ -203,7 +203,7 @@ export const TOKEN_DETAILS: Record<
     symbol: '🌊',
     bg: '#0284c7',
     fg: '#e0f2fe',
-    effect: 'Ard arda 3 tsunami gelir ve tarladaki tüm çiçekleri en yüksek haline yetiştirir (25 sn CD)',
+    effect: 'Tarladaki çiçekleri büyüten güçlü bir tsunami dalgası gönderir',
   },
 };
 
@@ -310,7 +310,8 @@ export type GiftedBonusEffect = {
     | 'capacity'
     | 'black_boost_upgrade'
     | 'tv_mastery'
-    | 'flower_boost';
+    | 'flower_boost'
+    | 'tsunami_power';
   value: number;
 };
 
@@ -371,6 +372,12 @@ export interface ToolDef {
   specialStrikeEvery?: number;
   specialMaxFlowers?: number;
   specialFlowerPollenPct?: number;
+  eggs?: {
+    superEggs?: number;
+    diamondEggs?: number;
+    goldEggs?: number;
+    starTreats?: number;
+  };
   bonuses?: {
     allPollen?: number;
     redPollen?: number;
@@ -379,6 +386,7 @@ export interface ToolDef {
     whitePollen?: number;
     blackPollen?: number;
   };
+  shopTab?: 'masks' | 'peak' | 'rainbow_tree';
   primaryColor: string;
   accentColor: string;
   description: string;
@@ -395,9 +403,34 @@ export interface BagDef {
   instantConvert?: number;
   bonuses?: {
     allPollen?: number;
+    backpack?: number;
+    critChanceBonus?: number;
   };
+  shopTab?: 'masks' | 'peak' | 'rainbow_tree';
   primaryColor: string;
   accentColor: string;
+  description: string;
+}
+
+export interface JumperDef {
+  id: string;
+  name: string;
+  shopTier?: ShopTier;
+  shopTab?: 'masks' | 'peak' | 'rainbow_tree';
+  price: number;
+  materials?: Partial<Record<string, number>>;
+  materialLabel?: string;
+  speedBonus?: number;
+  jumpPollenPct?: number;
+  bonuses: {
+    allPollen?: number;
+    backpack?: number;
+    capacityMult?: number;
+    critDamageBonus?: number;
+    critChanceBonus?: number;
+    beeGatherMult?: number;
+  };
+  color: string;
   description: string;
 }
 
@@ -418,19 +451,30 @@ export interface BootsDef {
     whitePollen?: number;
     blackPollen?: number;
     backpack?: number;
+    critDamageBonus?: number;
+    critChanceBonus?: number;
+    capacityMult?: number;
+    beeGatherMult?: number;
   };
   color: string;
+  shopTab?: 'masks' | 'peak' | 'rainbow_tree';
   description: string;
 }
 
 export interface MaskDef {
   id: string;
   name: string;
-  shopTab?: 'masks' | 'peak';
+  shopTab?: 'masks' | 'peak' | 'rainbow_tree';
   priceHoney: number;
   berries: Partial<Record<BerryInventoryKey, number>>;
   treats?: number;
   royalJellies?: number;
+  eggs?: {
+    superEggs?: number;
+    diamondEggs?: number;
+    goldEggs?: number;
+  };
+  requireRainbowBee?: boolean;
   berryLabel: string;
   primaryColor: string;
   accentColor: string;
@@ -446,8 +490,14 @@ export interface MaskDef {
     walkSpeedMult?: number;
     critChanceMult?: number;
     critDamageMult?: number;
+    critChanceBonus?: number;
+    critDamageBonus?: number;
+    instantConvert?: number;
+    rainbowBeeDamageMult?: number;
+    rainbowBeeConvertMult?: number;
     luckMult?: number;
     toolPollenMult?: number;
+    backpack?: number;
   };
   description: string;
 }
@@ -806,10 +856,12 @@ export interface SaveState {
   toolId: string;
   bagId: string;
   bootsId: string | null;
+  jumperId: string | null;
   maskId: string | null;
   ownedTools: string[];
   ownedBags: string[];
   ownedBoots: string[];
+  ownedJumpers: string[];
   ownedMasks: string[];
   unlockedSlots: number;
   bees: OwnedBee[];
@@ -839,6 +891,7 @@ export interface SaveState {
   eggsBoughtCount: number;
   jelliesBoughtCount: number;
   treatsBoughtCount: number;
+  instantConvertersCraftedCount?: number;
   questIndex: number;
   questAccepted: boolean;
   questProgress: Record<string, number>;
@@ -846,6 +899,8 @@ export interface SaveState {
   hiveUpgradeLevel?: number;
   peakShovelLevel?: number;
   peakShovelXp?: number;
+  rainbowShovelLevel?: number;
+  rainbowShovelXp?: number;
   highlandQuestAccepted?: boolean;
   highlandQuestCompleted?: boolean;
   highlandQuestProgress?: Record<string, number>;
@@ -1338,11 +1393,11 @@ export const BEE_CATALOG: Record<string, BeeSpecies> = {
     attack: 7,
     maxEnergy: 75,
     tokens: ['tsunami_token'],
-    abilityLabel: 'Tsunami Token (15-30sn)',
-    giftedBonusLabel: '+%15 Tsunami Gücü & Tsunami Büyüttüğü Kadar Polen Toplar (Blueberry %0.6 ★)',
-    giftedBonus: { type: 'blue_pollen', value: 0.15 },
+    abilityLabel: 'Tsunami Token (15-30sn · 1 Dalga)',
+    giftedBonusLabel: '+%15 Tsunami Power · Tsunami büyüttüğü kadar da polen toplar (Blueberry %0.6 ★)',
+    giftedBonus: { type: 'tsunami_power', value: 0.15 },
     description:
-      'Okyanus dalgaları taşıyan Mitik arı. 257 bal/sn, 7 Saldırı. 15-30sn aralığında 1 adet Tsunami Token çıkartır; çiçekleri %30 + %1/Lv büyütür. (Blueberry ile %0.6 ★ şansı)',
+      'Okyanus dalgaları taşıyan Mitik arı. 257 bal/sn, 7 Saldırı. 15-30sn aralığında 1 adet Tsunami Token çıkartır; çiçekleri %30 büyütür (level başı +%1). Star Bee bonusu: +%15 Tsunami Power ve büyüttüğü kadar polen toplar. (Blueberry ile %0.6 ★)',
   },
 };
 
@@ -1481,7 +1536,7 @@ export const WORLD_SHOPS: WorldShopDef[] = [
     id: 'instant_converter',
     tab: 'instant_converter',
     name: 'Instant Converter Crafter',
-    subtitle: '25 Arı Bölgesi · 1.500 Royal Jelly + 25.000 Treat ile Anında Dönüştürücü',
+    subtitle: '25 Arı Bölgesi · Craftladıkça Artan Royal Jelly & Treat Maliyeti',
     x: 24.5,
     z: -119.5,
     requiredBees: 25,
@@ -1904,6 +1959,39 @@ export const TOOL_CATALOG: ToolDef[] = [
     accentColor: '#fde047',
     description: '36 çiçekten %15 polen toplar ve 2x ile çarpar! Her 5. vuruşta 64 çiçekten %30 özel vuruş yapar. Lv.1–20 arası her seviye +%4 polen verir (Her vuruş 1 XP).',
   },
+  {
+    id: 'rainbow_shovel',
+    name: 'Rainbow Shovel',
+    shopTier: 'peak',
+    shopTab: 'rainbow_tree',
+    price: 777_777_777_777_777,
+    materials: {
+      redberries: 2500,
+      blueberries: 2500,
+      blackberries: 2500,
+      whiteberries: 2500,
+      greenberries: 2500,
+      treats: 1_000_000_000_000,
+    },
+    eggs: {
+      superEggs: 1,
+      diamondEggs: 7,
+      starTreats: 1,
+    },
+    materialLabel: '2.500 Tüm Berryler · 1T Treat · 1 Star Treat · 7 Diamond Egg · 1 Super Egg · 777T Bal',
+    maxFlowers: 47,
+    pollenPerFlower: 347,
+    radius: 6.2,
+    cooldown: 0.65,
+    specialStrikeEvery: 2,
+    specialMaxFlowers: 36,
+    bonuses: {
+      allPollen: 3.47,
+    },
+    primaryColor: '#ec4899',
+    accentColor: '#38bdf8',
+    description: 'Normal vuruşta 47 çiçekten 347 polen toplar. 2. vuruş özel vuruştur (36 çiçekten 999 polen). +%347 All Pollen (levelden bağımsız). Lv.1–99 arası her seviye +%3 polen verir (100 XP / vuruş). 99. seviyede Rainbow Bee ile 7.777 XP kasılarak 100. Lv (+%500 All Pollen & +%175 Depolama) olunur.',
+  },
 ];
 
 export const BAG_CATALOG: BagDef[] = [
@@ -2100,6 +2188,32 @@ export const BAG_CATALOG: BagDef[] = [
     accentColor: '#fde047',
     description: '3.500.000.000 (3.5B) Zirve Kapasitesi & %18 Instant Convert! (850.000 Royal Jelly, 12.000.000 Treat)',
   },
+  {
+    id: 'rainbow_bag',
+    name: 'Rainbow Bag',
+    shopTier: 'peak',
+    shopTab: 'rainbow_tree',
+    price: 657_871_283_959_020,
+    materials: {
+      redberries: 1444,
+      blueberries: 1444,
+      blackberries: 1444,
+      whiteberries: 1444,
+      greenberries: 1444,
+      treats: 812_125_744_792_912,
+      royalJellies: 841_457_216_093,
+    },
+    materialLabel: '1.444 Tüm Berryler · 812T Treat · 841B Royal Jelly · 657T Bal',
+    capacity: 128_256_512_024_048,
+    instantConvert: 0.25,
+    bonuses: {
+      backpack: 0.44,
+      critChanceBonus: 0.04,
+    },
+    primaryColor: '#a855f7',
+    accentColor: '#fde047',
+    description: '128.256.512.024.048 Kapasite · +%44 Depolama · +%4 Kritik Şansı (Rainbow Tree Shop).',
+  },
 ];
 
 export const BOOTS_CATALOG: BootsDef[] = [
@@ -2215,18 +2329,72 @@ export const BOOTS_CATALOG: BootsDef[] = [
     description: '+4 Hız, +%110 Blue/White/Red/Black/Green Polen, +%15 Çanta Kapasitesi.',
   },
   {
+    id: 'rainbow_boots',
+    name: 'Rainbow Boots',
+    shopTier: 'peak',
+    shopTab: 'rainbow_tree',
+    price: 99_999_999_999_999,
+    materials: {
+      redberries: 999,
+      blueberries: 999,
+      blackberries: 999,
+      whiteberries: 999,
+      greenberries: 999,
+    },
+    materialLabel: '999 Tüm Berryler · 99.999.999.999.999 Bal',
+    speedBonus: 6,
+    bonuses: {
+      allPollen: 0.99,
+      backpack: 0.33,
+      critChanceBonus: 0.06,
+    },
+    color: '#ec4899',
+    description: '+%99 Polen · +6 Hız · +%33 Depolama · +%6 Kritik Şansı · Pasif: Her 37saniyede bir 4 saniyeliğine tüm vuruşların kritik olur (Rainbow Tree Shop).',
+  },
+];
+
+export const JUMPER_CATALOG: JumperDef[] = [
+  {
     id: 'peak_jumper',
     name: 'Peak Jumper',
     shopTier: 'peak',
+    shopTab: 'peak',
     price: 40_000_000_000,
-    speedBonus: 6,
+    speedBonus: 0,
     jumpPollenPct: 0.08,
     bonuses: {
       allPollen: 0.45,
       backpack: 0.30,
     },
     color: '#f43f5e',
-    description: '+6 Hız, +%45 Tüm Polen, +%30 Kapasite · Zıpladığında zıpladığın yerdeki çiçeklerden %8 polen toplar!',
+    description: '+%45 Tüm Polen, +%30 Kapasite · Zıpladığında zıpladığın yerdeki çiçeklerden %8 polen toplar (Hız vermez).',
+  },
+  {
+    id: 'rainbow_jumper',
+    name: 'Rainbow Jumper',
+    shopTier: 'peak',
+    shopTab: 'rainbow_tree',
+    price: 7_777_777_777_777,
+    materials: {
+      redberries: 777,
+      blueberries: 777,
+      blackberries: 777,
+      whiteberries: 777,
+      greenberries: 777,
+      treats: 777_777_777_777,
+      royalJellies: 777_777_777_777,
+    },
+    materialLabel: '777 Tüm Berryler · 777B Treat · 777B Royal Jelly · 7.7T Bal',
+    speedBonus: 0,
+    jumpPollenPct: 0.15,
+    bonuses: {
+      allPollen: 1.0,
+      backpack: 0.50,
+      critDamageBonus: 1.5,
+      beeGatherMult: 0.30,
+    },
+    color: '#38bdf8',
+    description: '+%100 Polen · +%50 Depolama · +%150 Kritik Gücü · +%30 Arıların Topladığı Polen (Hız vermez).',
   },
 ];
 
@@ -2421,6 +2589,40 @@ export const MASK_CATALOG: MaskDef[] = [
       toolPollenMult: 1.1,
     },
     description: '2.3x White Polen · 1.65x Tüm Polen · 1.9x Depolama · 1.1x Hız · 1.4x Hasar · 1.4x Kritik Şans · 1.4x Kritik Hasar · 1.1x Tool Poleni',
+  },
+  {
+    id: 'rainbow_mask',
+    name: 'Rainbow Mask',
+    shopTab: 'rainbow_tree',
+    priceHoney: 7_000_000_000_000_000,
+    berries: {
+      redberries: 10_000,
+      blueberries: 10_000,
+      blackberries: 10_000,
+      whiteberries: 10_000,
+      greenberries: 10_000,
+    },
+    eggs: {
+      superEggs: 7,
+      diamondEggs: 7,
+      goldEggs: 7,
+    },
+    requireRainbowBee: true,
+    berryLabel: '10.000 Tüm Berryler · 7 Super/Diamond/Gold Egg · Rainbow Bee',
+    primaryColor: '#ec4899',
+    accentColor: '#38bdf8',
+    bonuses: {
+      allPollen: 4.0,
+      capacityMult: 4.0,
+      critDamageBonus: 3.0,
+      critChanceBonus: 0.03,
+      instantConvert: 0.03,
+      rainbowBeeDamageMult: 1.3,
+      rainbowBeeConvertMult: 1.3,
+      walkSpeedMult: 1.03,
+    },
+    description:
+      '+%300 Polen · +%300 Depolama · +%300 Kritik Gücü · +%3 Kritik Şansı · +%3 Anında Bal · +%30 Rainbow Bee Hasar/Dönüşüm · +%3 Hız · Pasif (Tarladayken): Her 12sn Tsunami, 17sn Flower Ulti, 23sn Rainbow Bombs',
   },
 ];
 
@@ -4439,21 +4641,50 @@ export function getPeakShovelXpNeeded(level: number): number {
   return PEAK_SHOVEL_XP_THRESHOLDS[safe] ?? 600;
 }
 
-export const TREAT_PRICE_CAP = Number.MAX_SAFE_INTEGER;
+export const TREAT_PRICE_CAP = 10_000;
+const TREAT_CAP_INDEX = 96; // 10 * 1.075^96 > 10,000
 
 export function getSingleTreatPrice(boughtCount: number): number {
   const safe = Math.max(0, Math.floor(boughtCount));
-  return Math.floor(10 * Math.pow(1.075, safe));
+  if (safe >= TREAT_CAP_INDEX) return TREAT_PRICE_CAP;
+  return Math.min(TREAT_PRICE_CAP, Math.floor(10 * Math.pow(1.075, safe)));
 }
 
 export function getBatchTreatPrice(boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
   const bought = Math.max(0, Math.floor(boughtCount));
+  if (safeQty === 0) return 0;
+  if (bought >= TREAT_CAP_INDEX) {
+    const total = safeQty * TREAT_PRICE_CAP;
+    return Number.isFinite(total) ? total : Infinity;
+  }
+  const rampCount = Math.min(safeQty, TREAT_CAP_INDEX - bought);
   let total = 0;
-  for (let i = 0; i < safeQty; i++) {
+  for (let i = 0; i < rampCount; i++) {
     total += getSingleTreatPrice(bought + i);
   }
-  return total;
+  const capCount = safeQty - rampCount;
+  if (capCount > 0) {
+    total += capCount * TREAT_PRICE_CAP;
+  }
+  return Number.isFinite(total) ? total : Infinity;
+}
+
+export function getMaxTreatsAffordable(honey: number, boughtCount: number): number {
+  let h = Math.max(0, Math.floor(honey));
+  let idx = Math.max(0, Math.floor(boughtCount));
+  let count = 0;
+  while (idx < TREAT_CAP_INDEX) {
+    const p = getSingleTreatPrice(idx);
+    if (h < p) return Math.max(1, count);
+    h -= p;
+    count++;
+    idx++;
+  }
+  if (h >= TREAT_PRICE_CAP) {
+    count += Math.floor(h / TREAT_PRICE_CAP);
+  }
+  return Math.max(1, count);
 }
 
 export function addXpToAllBees(bees: OwnedBee[], xpGain: number): OwnedBee[] {
@@ -4471,21 +4702,144 @@ export function addXpToAllBees(bees: OwnedBee[], xpGain: number): OwnedBee[] {
   });
 }
 
-export const JELLY_PRICE_CAP = Number.MAX_SAFE_INTEGER;
+export const JELLY_PRICE_CAP = 1_000_000;
+const JELLY_CAP_INDEX = 97; // 250 * 1.09^97 > 1,000,000
 
 export function getJellyPrice(boughtCount: number): number {
   const safe = Math.max(0, Math.floor(boughtCount));
-  return Math.floor(250 * Math.pow(1.09, safe));
+  if (safe >= JELLY_CAP_INDEX) return JELLY_PRICE_CAP;
+  return Math.min(JELLY_PRICE_CAP, Math.floor(250 * Math.pow(1.09, safe)));
 }
 
 export function getBatchJellyPrice(boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
   const bought = Math.max(0, Math.floor(boughtCount));
+  if (safeQty === 0) return 0;
+  if (bought >= JELLY_CAP_INDEX) {
+    const total = safeQty * JELLY_PRICE_CAP;
+    return Number.isFinite(total) ? total : Infinity;
+  }
+  const rampCount = Math.min(safeQty, JELLY_CAP_INDEX - bought);
   let total = 0;
-  for (let i = 0; i < safeQty; i++) {
+  for (let i = 0; i < rampCount; i++) {
     total += getJellyPrice(bought + i);
   }
-  return total;
+  const capCount = safeQty - rampCount;
+  if (capCount > 0) {
+    total += capCount * JELLY_PRICE_CAP;
+  }
+  return Number.isFinite(total) ? total : Infinity;
+}
+
+export function getMaxJellyAffordable(honey: number, boughtCount: number): number {
+  let h = Math.max(0, Math.floor(honey));
+  let idx = Math.max(0, Math.floor(boughtCount));
+  let count = 0;
+  while (idx < JELLY_CAP_INDEX) {
+    const p = getJellyPrice(idx);
+    if (h < p) return Math.max(1, count);
+    h -= p;
+    count++;
+    idx++;
+  }
+  if (h >= JELLY_PRICE_CAP) {
+    count += Math.floor(h / JELLY_PRICE_CAP);
+  }
+  return Math.max(1, count);
+}
+
+export const INSTANT_CONVERTER_BASE_JELLY = 1_500;
+export const INSTANT_CONVERTER_BASE_TREATS = 25_000;
+export const INSTANT_CONVERTER_CAP_COUNT = 100;
+export const INSTANT_CONVERTER_CAP_JELLY = 10_000_000;
+export const INSTANT_CONVERTER_CAP_TREATS = 100_000_000;
+
+export function getInstantConverterSingleCost(craftedCount: number): {
+  royalJellies: number;
+  treats: number;
+} {
+  const safe = Math.max(0, Math.floor(craftedCount));
+  if (safe >= INSTANT_CONVERTER_CAP_COUNT) {
+    return {
+      royalJellies: INSTANT_CONVERTER_CAP_JELLY,
+      treats: INSTANT_CONVERTER_CAP_TREATS,
+    };
+  }
+  const ratio = safe / INSTANT_CONVERTER_CAP_COUNT;
+  const royalJellies = Math.min(
+    INSTANT_CONVERTER_CAP_JELLY,
+    Math.floor(
+      INSTANT_CONVERTER_BASE_JELLY *
+        Math.pow(INSTANT_CONVERTER_CAP_JELLY / INSTANT_CONVERTER_BASE_JELLY, ratio),
+    ),
+  );
+  const treats = Math.min(
+    INSTANT_CONVERTER_CAP_TREATS,
+    Math.floor(
+      INSTANT_CONVERTER_BASE_TREATS *
+        Math.pow(INSTANT_CONVERTER_CAP_TREATS / INSTANT_CONVERTER_BASE_TREATS, ratio),
+    ),
+  );
+  return { royalJellies, treats };
+}
+
+export function getInstantConverterBatchCost(
+  craftedCount: number,
+  qty: number,
+): { royalJellies: number; treats: number } {
+  const safeQty = Math.max(0, Math.floor(qty));
+  const crafted = Math.max(0, Math.floor(craftedCount));
+  if (safeQty === 0) return { royalJellies: 0, treats: 0 };
+  if (crafted >= INSTANT_CONVERTER_CAP_COUNT) {
+    const royalJellies = safeQty * INSTANT_CONVERTER_CAP_JELLY;
+    const treats = safeQty * INSTANT_CONVERTER_CAP_TREATS;
+    return {
+      royalJellies: Number.isFinite(royalJellies) ? royalJellies : Infinity,
+      treats: Number.isFinite(treats) ? treats : Infinity,
+    };
+  }
+  const rampCount = Math.min(safeQty, INSTANT_CONVERTER_CAP_COUNT - crafted);
+  let royalJellies = 0;
+  let treats = 0;
+  for (let i = 0; i < rampCount; i++) {
+    const c = getInstantConverterSingleCost(crafted + i);
+    royalJellies += c.royalJellies;
+    treats += c.treats;
+  }
+  const capCount = safeQty - rampCount;
+  if (capCount > 0) {
+    royalJellies += capCount * INSTANT_CONVERTER_CAP_JELLY;
+    treats += capCount * INSTANT_CONVERTER_CAP_TREATS;
+  }
+  return {
+    royalJellies: Number.isFinite(royalJellies) ? royalJellies : Infinity,
+    treats: Number.isFinite(treats) ? treats : Infinity,
+  };
+}
+
+export function getMaxInstantConvertersAffordable(
+  curJelly: number,
+  curTreats: number,
+  craftedCount: number,
+): number {
+  let j = Math.max(0, Math.floor(curJelly));
+  let t = Math.max(0, Math.floor(curTreats));
+  let idx = Math.max(0, Math.floor(craftedCount));
+  let count = 0;
+  while (idx < INSTANT_CONVERTER_CAP_COUNT) {
+    const c = getInstantConverterSingleCost(idx);
+    if (j < c.royalJellies || t < c.treats) return Math.max(1, count);
+    j -= c.royalJellies;
+    t -= c.treats;
+    count++;
+    idx++;
+  }
+  const tail = Math.min(
+    Math.floor(j / INSTANT_CONVERTER_CAP_JELLY),
+    Math.floor(t / INSTANT_CONVERTER_CAP_TREATS),
+  );
+  if (tail > 0) count += tail;
+  return Math.max(1, count);
 }
 
 export const EXTRA_SLOT_PRICES: number[] = [
@@ -5006,9 +5360,14 @@ export function computeGlobalBonuses(save: SaveState) {
   let blackBoost15x = false;
   let giftedTv = false;
   let giftedFlower = false;
+  let giftedTsunami = false;
+  let tsunamiPowerMult = 1;
   let luckMult = 1;
   let starBeeChanceMult = 1;
   let toolPollenMult = 1;
+  let beeGatherMult = 1;
+  let rainbowBeeDamageMult = 1;
+  let rainbowBeeConvertMult = 1;
 
   // Tool bonus
   const tool = TOOL_CATALOG.find((t) => t.id === save.toolId);
@@ -5026,6 +5385,8 @@ export function computeGlobalBonuses(save: SaveState) {
   if (bag) {
     if (bag.instantConvert) instantConvert += bag.instantConvert;
     if (bag.bonuses?.allPollen) allPollen += bag.bonuses.allPollen;
+    if (bag.bonuses?.backpack) capacityMult += bag.bonuses.backpack;
+    if (bag.bonuses?.critChanceBonus) critChanceBonus += bag.bonuses.critChanceBonus;
   }
 
   // Boots bonus
@@ -5039,6 +5400,31 @@ export function computeGlobalBonuses(save: SaveState) {
     whitePollen += boots.bonuses.whitePollen ?? 0;
     blackPollen += boots.bonuses.blackPollen ?? 0;
     capacityMult += boots.bonuses.backpack ?? 0;
+    critChanceBonus += boots.bonuses.critChanceBonus ?? 0;
+    critDamageBonus += boots.bonuses.critDamageBonus ?? 0;
+    beeGatherMult += boots.bonuses.beeGatherMult ?? 0;
+  }
+
+  // Jumper bonus (Separate gear from boots)
+  const jumper = save.jumperId ? JUMPER_CATALOG.find((j) => j.id === save.jumperId) : undefined;
+  if (jumper) {
+    flatPlayerSpeed += jumper.speedBonus ?? 0;
+    allPollen += jumper.bonuses.allPollen ?? 0;
+    capacityMult += jumper.bonuses.backpack ?? jumper.bonuses.capacityMult ?? 0;
+    critDamageBonus += jumper.bonuses.critDamageBonus ?? 0;
+    critChanceBonus += jumper.bonuses.critChanceBonus ?? 0;
+    beeGatherMult += jumper.bonuses.beeGatherMult ?? 0;
+  }
+
+  // Rainbow Shovel Level Bonus
+  if (save.toolId === 'rainbow_shovel') {
+    const rLvl = Math.min(100, Math.max(0, Math.floor(save.rainbowShovelLevel ?? 0)));
+    if (rLvl >= 100) {
+      allPollen += 5.0; // Lv.100 max: +500% pollen
+      capacityMult += 1.75; // Lv.100 max: +175% capacity
+    } else {
+      allPollen += rLvl * 0.03; // +3% per level
+    }
   }
 
   // Gifted Hive Bonuses (unique per species)
@@ -5133,6 +5519,10 @@ export function computeGlobalBonuses(save: SaveState) {
         case 'flower_boost':
           giftedFlower = true;
           break;
+        case 'tsunami_power':
+          tsunamiPowerMult += val;
+          giftedTsunami = true;
+          break;
       }
     }
   }
@@ -5165,6 +5555,11 @@ export function computeGlobalBonuses(save: SaveState) {
     if (mask.bonuses.walkSpeedMult) playerSpeed *= mask.bonuses.walkSpeedMult;
     if (mask.bonuses.critChanceMult) critChanceMult *= mask.bonuses.critChanceMult;
     if (mask.bonuses.critDamageMult) critDamageMult *= mask.bonuses.critDamageMult;
+    if (mask.bonuses.critChanceBonus) critChanceBonus += mask.bonuses.critChanceBonus;
+    if (mask.bonuses.critDamageBonus) critDamageBonus += mask.bonuses.critDamageBonus;
+    if (mask.bonuses.instantConvert) instantConvert += mask.bonuses.instantConvert;
+    if (mask.bonuses.rainbowBeeDamageMult) rainbowBeeDamageMult *= mask.bonuses.rainbowBeeDamageMult;
+    if (mask.bonuses.rainbowBeeConvertMult) rainbowBeeConvertMult *= mask.bonuses.rainbowBeeConvertMult;
     if (mask.bonuses.luckMult) luckMult *= mask.bonuses.luckMult;
     if (mask.bonuses.toolPollenMult) toolPollenMult *= mask.bonuses.toolPollenMult;
   }
@@ -5260,9 +5655,14 @@ export function computeGlobalBonuses(save: SaveState) {
     blackBoost15x,
     giftedTv,
     giftedFlower,
+    giftedTsunami,
+    tsunamiPowerMult,
     luckMult,
     starBeeChanceMult,
     toolPollenMult,
+    beeGatherMult,
+    rainbowBeeDamageMult,
+    rainbowBeeConvertMult,
   };
 }
 
@@ -5279,10 +5679,12 @@ export const INITIAL_SAVE_STATE: SaveState = {
   toolId: 'starter_shovel',
   bagId: 'starter_bag',
   bootsId: null,
+  jumperId: null,
   maskId: null,
   ownedTools: ['starter_shovel'],
   ownedBags: ['starter_bag'],
   ownedBoots: [],
+  ownedJumpers: [],
   ownedMasks: [],
   unlockedSlots: 25,
   bees: [
@@ -5321,6 +5723,7 @@ export const INITIAL_SAVE_STATE: SaveState = {
   eggsBoughtCount: 0,
   jelliesBoughtCount: 0,
   treatsBoughtCount: 0,
+  instantConvertersCraftedCount: 0,
   questIndex: 0,
   questAccepted: false,
   questProgress: {},
@@ -5328,6 +5731,8 @@ export const INITIAL_SAVE_STATE: SaveState = {
   hiveUpgradeLevel: 0,
   peakShovelLevel: 0,
   peakShovelXp: 0,
+  rainbowShovelLevel: 0,
+  rainbowShovelXp: 0,
   highlandQuestAccepted: false,
   highlandQuestCompleted: false,
   highlandQuestProgress: {},
@@ -5355,7 +5760,7 @@ export const INITIAL_SAVE_STATE: SaveState = {
 };
 
 export const RAINBOW_TREE_ACTIVATION_HONEY = 99_999_999_999_999;
-export const RAINBOW_BEE_COST_HONEY = 1_000_000_000_000_000;
+export const RAINBOW_BEE_COST_HONEY = 100_000_000_000_000;
 export const RAINBOW_TREE_REQ_BEES = 40;
 export const RAINBOW_TREE_REQ_STAR_BEES = 10;
 
@@ -5391,6 +5796,14 @@ export function areAllColorBeeColorsCompleted(save: SaveState): boolean {
 
 export function areAllColorBearColorsCompleted(save: SaveState): boolean {
   return HIVE_COLOR_CATALOG.every(
+    (c) =>
+      (save.colorBearCompletedColors ?? []).includes(c.id) ||
+      (save.colorBearSteps?.[c.id] ?? 0) >= COLOR_BEAR_QUEST_COUNT,
+  );
+}
+
+export function areAnyColorBearColorsCompleted(save: SaveState): boolean {
+  return HIVE_COLOR_CATALOG.some(
     (c) =>
       (save.colorBearCompletedColors ?? []).includes(c.id) ||
       (save.colorBearSteps?.[c.id] ?? 0) >= COLOR_BEAR_QUEST_COUNT,
@@ -5447,6 +5860,7 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
     bagId: validBag,
     bootsId: validBoots,
     treatsBoughtCount: safeNum(parsed.treatsBoughtCount),
+    instantConvertersCraftedCount: safeNum(parsed.instantConvertersCraftedCount),
     pollen: {
       white: Math.max(0, Number(parsed.pollen?.white) || 0),
       red: Math.max(0, Number(parsed.pollen?.red) || 0),
@@ -5484,6 +5898,28 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
     ownedBoots: Array.isArray(parsed.ownedBoots)
       ? parsed.ownedBoots.filter((id) => BOOTS_CATALOG.some((b) => b.id === id))
       : INITIAL_SAVE_STATE.ownedBoots,
+    ownedJumpers: (() => {
+      const list = Array.isArray(parsed.ownedJumpers)
+        ? parsed.ownedJumpers.filter((id) => JUMPER_CATALOG.some((j) => j.id === id))
+        : [];
+      if (Array.isArray(parsed.ownedBoots)) {
+        for (const bId of parsed.ownedBoots) {
+          if (JUMPER_CATALOG.some((j) => j.id === bId) && !list.includes(bId)) {
+            list.push(bId);
+          }
+        }
+      }
+      return list;
+    })(),
+    jumperId: (() => {
+      if (typeof parsed.jumperId === 'string' && JUMPER_CATALOG.some((j) => j.id === parsed.jumperId)) {
+        return parsed.jumperId;
+      }
+      if (typeof parsed.bootsId === 'string' && JUMPER_CATALOG.some((j) => j.id === parsed.bootsId)) {
+        return parsed.bootsId;
+      }
+      return null;
+    })(),
     ownedMasks: Array.isArray(parsed.ownedMasks) ? parsed.ownedMasks : INITIAL_SAVE_STATE.ownedMasks,
     maskId:
       typeof parsed.maskId === 'string' && MASK_CATALOG.some((m) => m.id === parsed.maskId)
@@ -5502,6 +5938,8 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
     hiveUpgradeLevel: Math.min(MAX_HIVE_UPGRADE_LEVEL, safeNum(parsed.hiveUpgradeLevel)),
     peakShovelLevel: rawPeakLvl,
     peakShovelXp: rawPeakXp,
+    rainbowShovelLevel: Math.min(100, safeNum(parsed.rainbowShovelLevel)),
+    rainbowShovelXp: safeNum(parsed.rainbowShovelXp),
     highlandQuestAccepted: Boolean(parsed.highlandQuestAccepted),
     highlandQuestCompleted: Boolean(parsed.highlandQuestCompleted),
     highlandQuestProgress: parsed.highlandQuestProgress ?? {},

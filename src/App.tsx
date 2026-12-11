@@ -14,6 +14,7 @@ import { sound } from './game/sound';
 import {
   ActiveBuff,
   areAllColorBearColorsCompleted,
+  areAnyColorBearColorsCompleted,
   areAllColorBeeColorsCompleted,
   AutoJellySettings,
   BAG_CATALOG,
@@ -23,6 +24,7 @@ import {
   BLACK_BEAR_STORY_QUEST_COUNT,
   BOOTS_CATALOG,
   BootMaterialKey,
+  JUMPER_CATALOG,
   BugStatus,
   COLOR_BEAR_QUEST_COUNT,
   COLOR_BEE_QUESTS,
@@ -41,6 +43,7 @@ import {
   addXpToAllBees,
   getEggPrice,
   getHiveUpgradePrice,
+  getInstantConverterBatchCost,
   getMaxHiveUpgradeAffordable,
   getPeakShovelXpNeeded,
   getQuestAt,
@@ -725,50 +728,87 @@ export default function App() {
         onUpgradeHive: () => handleUpgradeHive(),
         onPeakShovelSwing: () => {
           const curSnap = saveRef.current;
-          if (curSnap.toolId !== 'peak_shovel') return;
-          const snapLvl = Math.min(
-            MAX_PEAK_SHOVEL_LEVEL,
-            Math.max(0, Math.floor(curSnap.peakShovelLevel ?? 0)),
-          );
-          if (snapLvl >= MAX_PEAK_SHOVEL_LEVEL) return;
-          const snapNeed = getPeakShovelXpNeeded(snapLvl);
-          const snapXp = Math.max(0, Math.floor(curSnap.peakShovelXp ?? 0)) + 1;
-          if (snapXp >= snapNeed) {
-            const newLvl = snapLvl + 1;
-            sound.playFanfare();
-            pushLootLog(
-              '⛏️',
-              `Peak Shovel Seviye ${newLvl}/${MAX_PEAK_SHOVEL_LEVEL}! (+%${newLvl * 4} Polen)`,
-              '#fde047',
-            );
-            showToast(
-              newLvl >= MAX_PEAK_SHOVEL_LEVEL
-                ? `⛏️ Peak Shovel MAX SEVİYE (Sv.${MAX_PEAK_SHOVEL_LEVEL})! (+%${newLvl * 4} Polen)`
-                : `⛏️ Peak Shovel Sv.${newLvl} oldu! (+%${newLvl * 4} Polen)`,
-            );
-          }
-          setSave((prev) => {
-            if (prev.toolId !== 'peak_shovel') return prev;
-            const curLvl = Math.min(
+          if (curSnap.toolId === 'peak_shovel') {
+            const snapLvl = Math.min(
               MAX_PEAK_SHOVEL_LEVEL,
-              Math.max(0, Math.floor(prev.peakShovelLevel ?? 0)),
+              Math.max(0, Math.floor(curSnap.peakShovelLevel ?? 0)),
             );
-            if (curLvl >= MAX_PEAK_SHOVEL_LEVEL) return prev;
-            const need = getPeakShovelXpNeeded(curLvl);
-            const nextXp = Math.max(0, Math.floor(prev.peakShovelXp ?? 0)) + 1;
-            if (nextXp >= need) {
-              const newLvl = curLvl + 1;
+            if (snapLvl >= MAX_PEAK_SHOVEL_LEVEL) return;
+            const snapNeed = getPeakShovelXpNeeded(snapLvl);
+            const snapXp = Math.max(0, Math.floor(curSnap.peakShovelXp ?? 0)) + 1;
+            if (snapXp >= snapNeed) {
+              const newLvl = snapLvl + 1;
+              sound.playFanfare();
+              pushLootLog(
+                '⛏️',
+                `Peak Shovel Seviye ${newLvl}/${MAX_PEAK_SHOVEL_LEVEL}! (+%${newLvl * 4} Polen)`,
+                '#fde047',
+              );
+              showToast(
+                newLvl >= MAX_PEAK_SHOVEL_LEVEL
+                  ? `⛏️ Peak Shovel MAX SEVİYE (Sv.${MAX_PEAK_SHOVEL_LEVEL})! (+%${newLvl * 4} Polen)`
+                  : `⛏️ Peak Shovel Sv.${newLvl} oldu! (+%${newLvl * 4} Polen)`,
+              );
+            }
+            setSave((prev) => {
+              if (prev.toolId !== 'peak_shovel') return prev;
+              const curLvl = Math.min(
+                MAX_PEAK_SHOVEL_LEVEL,
+                Math.max(0, Math.floor(prev.peakShovelLevel ?? 0)),
+              );
+              if (curLvl >= MAX_PEAK_SHOVEL_LEVEL) return prev;
+              const need = getPeakShovelXpNeeded(curLvl);
+              const nextXp = Math.max(0, Math.floor(prev.peakShovelXp ?? 0)) + 1;
+              if (nextXp >= need) {
+                const newLvl = curLvl + 1;
+                return {
+                  ...prev,
+                  peakShovelLevel: newLvl,
+                  peakShovelXp: newLvl >= MAX_PEAK_SHOVEL_LEVEL ? 0 : nextXp - need,
+                };
+              }
               return {
                 ...prev,
-                peakShovelLevel: newLvl,
-                peakShovelXp: newLvl >= MAX_PEAK_SHOVEL_LEVEL ? 0 : nextXp - need,
+                peakShovelXp: nextXp,
               };
+            });
+          } else if (curSnap.toolId === 'rainbow_shovel') {
+            const curLvl = Math.min(100, Math.max(0, Math.floor(curSnap.rainbowShovelLevel ?? 0)));
+            const hasRainbowBee = curSnap.bees.some((b) => b.speciesId === 'rainbow');
+            if (curLvl >= 100 || (curLvl === 99 && !hasRainbowBee)) return;
+            const need = curLvl === 99 ? 7777 : 100;
+            const nextXp = Math.max(0, Math.floor(curSnap.rainbowShovelXp ?? 0)) + 1;
+            if (nextXp >= need) {
+              const newLvl = curLvl + 1;
+              sound.playFanfare();
+              if (newLvl >= 100) {
+                pushLootLog('🌈', 'Rainbow Shovel MAX SEVİYE (Lv.100)! (+%500 Polen & +%175 Depolama)', '#ec4899');
+                showToast('🌈 Rainbow Shovel MAX SEVİYE (Lv.100)! (+%500 Polen & +%175 Depolama)');
+              } else {
+                showToast(`🌈 Rainbow Shovel Sv.${newLvl}/100 oldu! (+%${newLvl * 3} Polen)`);
+              }
             }
-            return {
-              ...prev,
-              peakShovelXp: nextXp,
-            };
-          });
+            setSave((prev) => {
+              if (prev.toolId !== 'rainbow_shovel') return prev;
+              const pLvl = Math.min(100, Math.max(0, Math.floor(prev.rainbowShovelLevel ?? 0)));
+              const pHasRainbowBee = prev.bees.some((b) => b.speciesId === 'rainbow');
+              if (pLvl >= 100 || (pLvl === 99 && !pHasRainbowBee)) return prev;
+              const pNeed = pLvl === 99 ? 7777 : 100;
+              const pNextXp = Math.max(0, Math.floor(prev.rainbowShovelXp ?? 0)) + 1;
+              if (pNextXp >= pNeed) {
+                const newLvl = pLvl + 1;
+                return {
+                  ...prev,
+                  rainbowShovelLevel: newLvl,
+                  rainbowShovelXp: newLvl >= 100 ? 0 : pNextXp - pNeed,
+                };
+              }
+              return {
+                ...prev,
+                rainbowShovelXp: pNextXp,
+              };
+            });
+          }
         },
       });
     } catch {
@@ -1603,10 +1643,16 @@ export default function App() {
     const tool = TOOL_CATALOG.find((t) => t.id === toolId);
     if (!tool || save.ownedTools.includes(toolId) || save.honey < tool.price) return;
     const matEntries = Object.entries(tool.materials ?? {}) as Array<
-      [BootMaterialKey, number]
+      [keyof typeof save.inventory, number]
     >;
     for (const [k, req] of matEntries) {
       if ((save.inventory[k] ?? 0) < req) return;
+    }
+    if (tool.eggs) {
+      if ((save.inventory.superEggs ?? 0) < (tool.eggs.superEggs ?? 0)) return;
+      if ((save.inventory.diamondEggs ?? 0) < (tool.eggs.diamondEggs ?? 0)) return;
+      if ((save.inventory.goldEggs ?? 0) < (tool.eggs.goldEggs ?? 0)) return;
+      if ((save.inventory.starTreats ?? 0) < (tool.eggs.starTreats ?? 0)) return;
     }
     sound.playFanfare();
     showToast(`${tool.name} satın alındı ve kuşanıldı!`);
@@ -1616,6 +1662,16 @@ export default function App() {
       for (const [k, req] of matEntries) {
         if ((nextInv[k] ?? 0) < req) return prev;
         nextInv[k] = Math.max(0, (nextInv[k] ?? 0) - req);
+      }
+      if (tool.eggs) {
+        if ((nextInv.superEggs ?? 0) < (tool.eggs.superEggs ?? 0)) return prev;
+        if ((nextInv.diamondEggs ?? 0) < (tool.eggs.diamondEggs ?? 0)) return prev;
+        if ((nextInv.goldEggs ?? 0) < (tool.eggs.goldEggs ?? 0)) return prev;
+        if ((nextInv.starTreats ?? 0) < (tool.eggs.starTreats ?? 0)) return prev;
+        nextInv.superEggs = Math.max(0, (nextInv.superEggs ?? 0) - (tool.eggs.superEggs ?? 0));
+        nextInv.diamondEggs = Math.max(0, (nextInv.diamondEggs ?? 0) - (tool.eggs.diamondEggs ?? 0));
+        nextInv.goldEggs = Math.max(0, (nextInv.goldEggs ?? 0) - (tool.eggs.goldEggs ?? 0));
+        nextInv.starTreats = Math.max(0, (nextInv.starTreats ?? 0) - (tool.eggs.starTreats ?? 0));
       }
       return {
         ...prev,
@@ -1637,7 +1693,7 @@ export default function App() {
     const bag = BAG_CATALOG.find((b) => b.id === bagId);
     if (!bag || save.ownedBags.includes(bagId) || save.honey < bag.price) return;
     const matEntries = Object.entries(bag.materials ?? {}) as Array<
-      [BootMaterialKey, number]
+      [keyof typeof save.inventory, number]
     >;
     for (const [k, req] of matEntries) {
       if ((save.inventory[k] ?? 0) < req) return;
@@ -1671,7 +1727,7 @@ export default function App() {
     const boot = BOOTS_CATALOG.find((b) => b.id === bootsId);
     if (!boot || save.ownedBoots.includes(bootsId) || save.honey < boot.price) return;
     const matEntries = Object.entries(boot.materials ?? {}) as Array<
-      [keyof NonNullable<typeof boot.materials>, number]
+      [keyof typeof save.inventory, number]
     >;
     for (const [k, req] of matEntries) {
       if ((save.inventory[k] ?? 0) < req) return;
@@ -1701,12 +1757,55 @@ export default function App() {
     setSave((prev) => ({ ...prev, bootsId }));
   };
 
+  const handleBuyJumper = (jumperId: string) => {
+    const jumper = JUMPER_CATALOG.find((j) => j.id === jumperId);
+    if (!jumper || save.ownedJumpers.includes(jumperId) || save.honey < jumper.price) return;
+    const matEntries = Object.entries(jumper.materials ?? {}) as Array<
+      [keyof typeof save.inventory, number]
+    >;
+    for (const [k, req] of matEntries) {
+      if ((save.inventory[k] ?? 0) < req) return;
+    }
+    sound.playFanfare();
+    showToast(`${jumper.name} satın alındı ve kuşanıldı!`);
+    setSave((prev) => {
+      if (prev.ownedJumpers.includes(jumperId) || prev.honey < jumper.price) return prev;
+      const nextInv = { ...prev.inventory };
+      for (const [k, req] of matEntries) {
+        if ((nextInv[k] ?? 0) < req) return prev;
+        nextInv[k] = Math.max(0, (nextInv[k] ?? 0) - req);
+      }
+      return {
+        ...prev,
+        honey: prev.honey - jumper.price,
+        inventory: nextInv,
+        jumperId,
+        ownedJumpers: [...prev.ownedJumpers, jumperId],
+      };
+    });
+  };
+
+  const handleEquipJumper = (jumperId: string) => {
+    if (!save.ownedJumpers.includes(jumperId)) return;
+    sound.playTokenCollect();
+    setSave((prev) => ({ ...prev, jumperId }));
+  };
+
   const handleBuyMask = (maskId: string) => {
     const mask = MASK_CATALOG.find((m) => m.id === maskId);
     if (!mask || save.ownedMasks.includes(maskId)) return;
+    if (mask.requireRainbowBee && !save.bees.some((b) => b.speciesId === 'rainbow')) {
+      showToast('Bu maskeyi almak için kovanında Rainbow Bee bulunmalı!');
+      return;
+    }
     if (save.honey < mask.priceHoney) return;
     if ((save.inventory.treats ?? 0) < (mask.treats ?? 0)) return;
     if ((save.inventory.royalJellies ?? 0) < (mask.royalJellies ?? 0)) return;
+    if (mask.eggs) {
+      if ((save.inventory.superEggs ?? 0) < (mask.eggs.superEggs ?? 0)) return;
+      if ((save.inventory.diamondEggs ?? 0) < (mask.eggs.diamondEggs ?? 0)) return;
+      if ((save.inventory.goldEggs ?? 0) < (mask.eggs.goldEggs ?? 0)) return;
+    }
     for (const [k, req] of Object.entries(mask.berries)) {
       const key = k as keyof typeof mask.berries;
       if ((save.inventory[key] ?? 0) < (req ?? 0)) return;
@@ -1715,9 +1814,21 @@ export default function App() {
     showToast(`${mask.name} satın alındı ve takıldı!`);
     setSave((prev) => {
       if (prev.ownedMasks.includes(maskId) || prev.honey < mask.priceHoney) return prev;
+      if (mask.requireRainbowBee && !prev.bees.some((b) => b.speciesId === 'rainbow')) return prev;
       if ((prev.inventory.treats ?? 0) < (mask.treats ?? 0)) return prev;
       if ((prev.inventory.royalJellies ?? 0) < (mask.royalJellies ?? 0)) return prev;
       const nextInv = { ...prev.inventory };
+      if (mask.eggs) {
+        const reqSuper = mask.eggs.superEggs ?? 0;
+        const reqDiamond = mask.eggs.diamondEggs ?? 0;
+        const reqGold = mask.eggs.goldEggs ?? 0;
+        if ((nextInv.superEggs ?? 0) < reqSuper) return prev;
+        if ((nextInv.diamondEggs ?? 0) < reqDiamond) return prev;
+        if ((nextInv.goldEggs ?? 0) < reqGold) return prev;
+        nextInv.superEggs = Math.max(0, (nextInv.superEggs ?? 0) - reqSuper);
+        nextInv.diamondEggs = Math.max(0, (nextInv.diamondEggs ?? 0) - reqDiamond);
+        nextInv.goldEggs = Math.max(0, (nextInv.goldEggs ?? 0) - reqGold);
+      }
       for (const [k, req] of Object.entries(mask.berries)) {
         const key = k as keyof typeof mask.berries;
         if ((nextInv[key] ?? 0) < (req ?? 0)) return prev;
@@ -1888,31 +1999,46 @@ export default function App() {
   };
 
   const handleCraftInstantConverter = (qty = 1) => {
-    const safeQty = Math.max(1, Math.min(10_000, Math.floor(qty)));
+    const safeQty = Math.max(1, Math.min(1_000_000, Math.floor(qty)));
     if (save.bees.length < 25) {
       showToast('Instant Converter Crafter için en az 25 arı gerekli!');
       return;
     }
-    const needJelly = 1_500 * safeQty;
-    const needTreats = 25_000 * safeQty;
-    if (save.inventory.royalJellies < needJelly || save.inventory.treats < needTreats) return;
+    const crafted = save.instantConvertersCraftedCount ?? 0;
+    const { royalJellies: needJelly, treats: needTreats } = getInstantConverterBatchCost(
+      crafted,
+      safeQty,
+    );
+    if (
+      !Number.isFinite(needJelly) ||
+      !Number.isFinite(needTreats) ||
+      save.inventory.royalJellies < needJelly ||
+      save.inventory.treats < needTreats
+    ) {
+      return;
+    }
     sound.playFanfare();
-    showToast(`⚡ ${safeQty}x Instant Converter üretildi!`);
-    pushLootLog('⚡', `+${safeQty} Instant Converter üretildi`, '#22d3ee');
+    showToast(`⚡ ${safeQty.toLocaleString('tr-TR')}x Instant Converter üretildi!`);
+    pushLootLog('⚡', `+${safeQty.toLocaleString('tr-TR')} Instant Converter üretildi`, '#22d3ee');
     setSave((prev) => {
+      const prevCrafted = prev.instantConvertersCraftedCount ?? 0;
+      const cost = getInstantConverterBatchCost(prevCrafted, safeQty);
       if (
         prev.bees.length < 25 ||
-        prev.inventory.royalJellies < needJelly ||
-        prev.inventory.treats < needTreats
+        !Number.isFinite(cost.royalJellies) ||
+        !Number.isFinite(cost.treats) ||
+        prev.inventory.royalJellies < cost.royalJellies ||
+        prev.inventory.treats < cost.treats
       ) {
         return prev;
       }
       return {
         ...prev,
+        instantConvertersCraftedCount: prevCrafted + safeQty,
         inventory: {
           ...prev.inventory,
-          royalJellies: prev.inventory.royalJellies - needJelly,
-          treats: prev.inventory.treats - needTreats,
+          royalJellies: prev.inventory.royalJellies - cost.royalJellies,
+          treats: prev.inventory.treats - cost.treats,
           instantConverters: (prev.inventory.instantConverters ?? 0) + safeQty,
         },
       };
@@ -2065,7 +2191,7 @@ export default function App() {
     currency: 'honey' | 'tickets' = 'honey',
     customQty = 1,
   ) => {
-    const qtyArg = Math.max(1, Math.min(1_000_000, Math.floor(customQty)));
+    const qtyArg = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(Number(customQty) || 1)));
     if (item === 'basicEgg') {
       const price = getEggPrice(save.eggsBoughtCount);
       if (save.honey < price) return;
@@ -2171,13 +2297,13 @@ export default function App() {
                 : qtyArg;
       const bought = save.jelliesBoughtCount ?? 0;
       const totalCost = getBatchJellyPrice(bought, qty);
-      if (save.honey < totalCost) return;
+      if (!Number.isFinite(totalCost) || save.honey < totalCost) return;
       sound.playTokenCollect();
       showToast(`+${qty.toLocaleString('tr-TR')} Royal Jelly satın alındı!`);
       setSave((prev) => {
         const b = prev.jelliesBoughtCount ?? 0;
         const cost = getBatchJellyPrice(b, qty);
-        if (prev.honey < cost) return prev;
+        if (!Number.isFinite(cost) || prev.honey < cost) return prev;
         return {
           ...prev,
           honey: prev.honey - cost,
@@ -2201,13 +2327,13 @@ export default function App() {
               : qtyArg;
       const bought = save.treatsBoughtCount ?? 0;
       const totalCost = getBatchTreatPrice(bought, qty);
-      if (save.honey < totalCost) return;
+      if (!Number.isFinite(totalCost) || save.honey < totalCost) return;
       sound.playTokenCollect();
       showToast(`+${qty.toLocaleString('tr-TR')} Ödül Bisküvisi satın alındı!`);
       setSave((prev) => {
         const b = prev.treatsBoughtCount ?? 0;
         const cost = getBatchTreatPrice(b, qty);
-        if (prev.honey < cost) return prev;
+        if (!Number.isFinite(cost) || prev.honey < cost) return prev;
         return {
           ...prev,
           honey: prev.honey - cost,
@@ -2779,12 +2905,12 @@ export default function App() {
       showToast('Kovanında zaten bir Rainbow Bee var!');
       return;
     }
-    if (!areAllColorBeeColorsCompleted(cur) || !areAllColorBearColorsCompleted(cur)) {
-      showToast('Önce Color Bee ve Color Bear’daki TÜM renk görevlerini bitirmelisin!');
+    if (!areAllColorBeeColorsCompleted(cur) || !areAnyColorBearColorsCompleted(cur)) {
+      showToast('Önce Color Bee görevlerini (tüm renkler) ve Color Bear görevlerini (en az 1 renk) bitirmelisin!');
       return;
     }
     if (cur.honey < RAINBOW_BEE_COST_HONEY) {
-      showToast('Rainbow Bee için 1 Katrilyon Bal (1,000,000,000,000,000) gerekli!');
+      showToast('Rainbow Bee için 100 Trilyon Bal (100,000,000,000,000) gerekli!');
       return;
     }
     const needsReplace = cur.bees.length >= cur.unlockedSlots;
@@ -2799,7 +2925,7 @@ export default function App() {
 
     setSave((prev) => {
       if (!prev.rainbowTreeActivated || prev.bees.some((b) => b.speciesId === 'rainbow')) return prev;
-      if (!areAllColorBeeColorsCompleted(prev) || !areAllColorBearColorsCompleted(prev)) return prev;
+      if (!areAllColorBeeColorsCompleted(prev) || !areAnyColorBearColorsCompleted(prev)) return prev;
       if (prev.honey < RAINBOW_BEE_COST_HONEY) return prev;
 
       if (prev.bees.length < prev.unlockedSlots) {
@@ -2955,6 +3081,8 @@ export default function App() {
         onEquipBag={handleEquipBag}
         onBuyBoots={handleBuyBoots}
         onEquipBoots={handleEquipBoots}
+        onBuyJumper={handleBuyJumper}
+        onEquipJumper={handleEquipJumper}
         onBuyMask={handleBuyMask}
         onEquipMask={handleEquipMask}
         onCraftPotion={handleCraftPotion}

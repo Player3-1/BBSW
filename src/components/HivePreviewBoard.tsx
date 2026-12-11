@@ -4,6 +4,7 @@ import {
   BEE_CATALOG,
   BOOTS_CATALOG,
   HIVE_COLOR_CATALOG,
+  JUMPER_CATALOG,
   MASK_CATALOG,
   MAX_TOTAL_SLOTS,
   OwnedBee,
@@ -63,6 +64,7 @@ export function HivePreviewBoard({ username, save: rawSave, standNumber, compact
   const bag = useMemo(() => BAG_CATALOG.find((b) => b.id === save.bagId), [save.bagId]);
   const mask = useMemo(() => (save.maskId ? MASK_CATALOG.find((m) => m.id === save.maskId) : undefined), [save.maskId]);
   const boots = useMemo(() => (save.bootsId ? BOOTS_CATALOG.find((b) => b.id === save.bootsId) : undefined), [save.bootsId]);
+  const jumper = useMemo(() => (save.jumperId ? JUMPER_CATALOG.find((j) => j.id === save.jumperId) : undefined), [save.jumperId]);
 
   const totalVisibleSlots = Math.min(MAX_TOTAL_SLOTS, Math.max(25, save.unlockedSlots));
   const extraHeight = useMemo(() => {
@@ -435,6 +437,10 @@ export function HivePreviewBoard({ username, save: rawSave, standNumber, compact
             <div className="rounded-xl border-2 border-[#14100c] bg-[#1a120c] px-3 py-2">
               <div className="text-[10px] font-bold text-amber-200/70">Botlar</div>
               <div className="font-extrabold text-white truncate">{boots?.name ?? 'Yok'}</div>
+            </div>
+            <div className="col-span-2 rounded-xl border-2 border-[#14100c] bg-[#1a120c] px-3 py-2">
+              <div className="text-[10px] font-bold text-amber-200/70">Zıplayıcı (Jumper)</div>
+              <div className="font-extrabold text-white truncate">{jumper?.name ?? 'Yok'}</div>
             </div>
           </div>
         </div>
