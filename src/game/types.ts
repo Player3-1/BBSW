@@ -2201,9 +2201,9 @@ export const BAG_CATALOG: BagDef[] = [
       whiteberries: 1444,
       greenberries: 1444,
       treats: 176_000_000,
-      royalJellies: 444_444_444,
+      royalJellies: 44_444_444,
     },
-    materialLabel: '1.444 Tüm Berryler · 176M Treat · 444M Royal Jelly · 67.7T Bal',
+    materialLabel: '1.444 Tüm Berryler · 176M Treat · 44.4M Royal Jelly · 67.7T Bal',
     capacity: 128_256_512_024_048,
     instantConvert: 0.25,
     bonuses: {
@@ -2382,9 +2382,9 @@ export const JUMPER_CATALOG: JumperDef[] = [
       whiteberries: 777,
       greenberries: 777,
       treats: 777_777_777,
-      royalJellies: 777_777_777_777,
+      royalJellies: 7_777_777,
     },
-    materialLabel: '777 Tüm Berryler · 777M Treat · 777B Royal Jelly · 7.7T Bal',
+    materialLabel: '777 Tüm Berryler · 777M Treat · 7.7M Royal Jelly · 7.7T Bal',
     speedBonus: 0,
     jumpPollenPct: 0.15,
     bonuses: {
