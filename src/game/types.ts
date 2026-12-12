@@ -2201,9 +2201,9 @@ export const BAG_CATALOG: BagDef[] = [
       whiteberries: 1444,
       greenberries: 1444,
       treats: 176_000_000,
-      royalJellies: 841_457_216_093,
+      royalJellies: 444_444_444,
     },
-    materialLabel: '1.444 Tüm Berryler · 176M Treat · 841B Royal Jelly · 67.7T Bal',
+    materialLabel: '1.444 Tüm Berryler · 176M Treat · 444M Royal Jelly · 67.7T Bal',
     capacity: 128_256_512_024_048,
     instantConvert: 0.25,
     bonuses: {
@@ -2381,10 +2381,10 @@ export const JUMPER_CATALOG: JumperDef[] = [
       blackberries: 777,
       whiteberries: 777,
       greenberries: 777,
-      treats: 777_777_777_777,
+      treats: 777_777_777,
       royalJellies: 777_777_777_777,
     },
-    materialLabel: '777 Tüm Berryler · 777B Treat · 777B Royal Jelly · 7.7T Bal',
+    materialLabel: '777 Tüm Berryler · 777M Treat · 777B Royal Jelly · 7.7T Bal',
     speedBonus: 0,
     jumpPollenPct: 0.15,
     bonuses: {
@@ -2594,7 +2594,7 @@ export const MASK_CATALOG: MaskDef[] = [
     id: 'rainbow_mask',
     name: 'Rainbow Mask',
     shopTab: 'rainbow_tree',
-    priceHoney: 500_000_000_000_000,
+    priceHoney: 300_000_000_000_000,
     berries: {
       redberries: 10_000,
       blueberries: 10_000,
@@ -4609,11 +4609,11 @@ function pick<T>(arr: T[]): T {
 export const MAX_BEE_LEVEL = 30;
 
 export function getXpForNextLevel(level: number): number {
-  const lvl = Math.max(1, Math.floor(level));
+  const lvl = Math.min(20, Math.max(1, Math.floor(level)));
   if (lvl < 15) {
     return Math.floor(180 * Math.pow(2.15, lvl - 1));
   }
-  // Endgame (Level 15 to 30) becomes extremely rigorous and slow, requiring treats and heavy investment
+  // Endgame (Level 15 to 20)
   return Math.floor(180 * Math.pow(2.15, 14) * Math.pow(3.6, lvl - 15));
 }
 
@@ -4672,31 +4672,29 @@ export function addXpToAllBees(bees: OwnedBee[], xpGain: number): OwnedBee[] {
   });
 }
 
-export const JELLY_PRICE_CAP = 1_000_000;
-const JELLY_CAP_INDEX = 97; // 250 * 1.09^97 > 1,000,000
+export const JELLY_PRICE_CAP = 10_000;
 
 export function getJellyPrice(boughtCount: number): number {
   const safe = Math.max(0, Math.floor(boughtCount));
-  if (safe >= JELLY_CAP_INDEX) return JELLY_PRICE_CAP;
-  return Math.min(JELLY_PRICE_CAP, Math.floor(250 * Math.pow(1.09, safe)));
+  if (safe >= 1000) return JELLY_PRICE_CAP;
+  if (safe >= 400) return 5_000;
+  return Math.min(1_000, Math.floor(250 * Math.pow(1.09, safe)));
 }
 
 export function getBatchJellyPrice(boughtCount: number, qty: number): number {
   const safeQty = Math.max(0, Math.floor(qty));
   const bought = Math.max(0, Math.floor(boughtCount));
   if (safeQty === 0) return 0;
-  if (bought >= JELLY_CAP_INDEX) {
-    const total = safeQty * JELLY_PRICE_CAP;
-    return Number.isFinite(total) ? total : Infinity;
-  }
-  const rampCount = Math.min(safeQty, JELLY_CAP_INDEX - bought);
   let total = 0;
-  for (let i = 0; i < rampCount; i++) {
-    total += getJellyPrice(bought + i);
+  let idx = bought;
+  let rem = safeQty;
+  while (rem > 0 && idx < 1000) {
+    total += getJellyPrice(idx);
+    idx++;
+    rem--;
   }
-  const capCount = safeQty - rampCount;
-  if (capCount > 0) {
-    total += capCount * JELLY_PRICE_CAP;
+  if (rem > 0) {
+    total += rem * JELLY_PRICE_CAP;
   }
   return Number.isFinite(total) ? total : Infinity;
 }
@@ -4705,15 +4703,17 @@ export function getMaxJellyAffordable(honey: number, boughtCount: number): numbe
   let h = Math.max(0, Math.floor(honey));
   let idx = Math.max(0, Math.floor(boughtCount));
   let count = 0;
-  while (idx < JELLY_CAP_INDEX) {
+  while (h > 0 && idx < 1000) {
     const p = getJellyPrice(idx);
-    if (h < p) return Math.max(1, count);
+    if (h < p) break;
     h -= p;
     count++;
     idx++;
   }
-  if (h >= JELLY_PRICE_CAP) {
-    count += Math.floor(h / JELLY_PRICE_CAP);
+  if (h > 0 && idx >= 1000) {
+    const c = Math.floor(h / JELLY_PRICE_CAP);
+    count += c;
+    h -= c * JELLY_PRICE_CAP;
   }
   return Math.max(1, count);
 }
