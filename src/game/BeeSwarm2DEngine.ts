@@ -2526,7 +2526,7 @@ export class BeeSwarm2DEngine {
           const dx = fl.x - cx;
           const dz = fl.z - cz;
           const distSq = dx * dx + dz * dz;
-          if (distSq <= rSq && fl.pollen > 0.08) {
+          if (distSq <= rSq && fl.pollen > 0.02) {
             candidates.push({ fl, distSq });
           }
         }
@@ -2544,13 +2544,14 @@ export class BeeSwarm2DEngine {
     for (let i = 0; i < pickCount; i++) {
       if (remaining <= 0) break;
       const fl = candidates[i].fl;
+      if (fl.pollen <= 0.02) continue;
       const take = flowerPollenPct
         ? Math.min(fl.pollen, Math.max(0.01, fl.pollen * flowerPollenPct))
         : Math.min(fl.pollen, 0.34 / Math.sqrt(fl.density));
       fl.pollen = Math.max(0, fl.pollen - take);
 
       const mult = this.getColorPollenMult(fl.colorType) * this.getFlowerDensityMult(fl.density);
-      const rawAmount = basePollenPerFlower * field.pollenMultiplier * mult;
+      const rawAmount = basePollenPerFlower * field.pollenMultiplier * mult * fl.pollen;
       const totalAmount = Math.max(1, Math.round(rawAmount));
 
       let instantHoney = 0;
@@ -3470,8 +3471,13 @@ export class BeeSwarm2DEngine {
             bee.angle = bee.gatherOrbitAngle + Math.PI / 2;
 
             if (bee.gatherOrbitTimer >= 4.5 && beeRemaining > 0) {
+              if (fl.pollen <= 0.02) {
+                bee.targetFlowerIdx = this.pickRandomFieldFlower(curField.index);
+                bee.gatherOrbiting = false;
+                break;
+              }
               const take = Math.min(fl.pollen, 0.32 / Math.sqrt(fl.density));
-              if (take > 0.05) {
+              if (take > 0.02) {
                 fl.pollen = Math.max(0, fl.pollen - take);
                 const gain =
                   sp.gatherAmount *
@@ -3479,7 +3485,8 @@ export class BeeSwarm2DEngine {
                   (this.bonuses.beeGatherMult ?? 1) *
                   curField.field.pollenMultiplier *
                   this.getFlowerDensityMult(fl.density) *
-                  this.getColorPollenMult(fl.colorType);
+                  this.getColorPollenMult(fl.colorType) *
+                  fl.pollen;
 
                 const finalGain = Math.max(1, Math.round(gain));
                 const instantRate = this.getInstantConvertRate(fl.colorType);
@@ -4577,6 +4584,7 @@ export class BeeSwarm2DEngine {
       for (let i = 0; i < targetFlowers.length; i++) {
         if (remaining <= 0) break;
         const fl = targetFlowers[i].fl;
+        if (fl.pollen <= 0.02) continue;
         const takeFraction = fl.pollen * collectPct;
         if (takeFraction <= 0.015) continue;
         fl.pollen = Math.max(0.05, fl.pollen - takeFraction);
@@ -4703,6 +4711,7 @@ export class BeeSwarm2DEngine {
       for (let i = 0; i < targetFlowers.length; i++) {
         if (remaining <= 0) break;
         const fl = targetFlowers[i].fl;
+        if (fl.pollen <= 0.02) continue;
         const isRed = fl.colorType === 'red';
         const collectPct = isRed ? 1.0 : baseCollectPct;
         const takeFraction = fl.pollen * collectPct;
@@ -4818,6 +4827,7 @@ export class BeeSwarm2DEngine {
     for (let i = 0; i < this.flowers.length; i++) {
       const fl = this.flowers[i];
       if (fl.fieldIdx !== targetFieldIdx) continue;
+      if (fl.pollen <= 0.02) continue;
       const takeFraction = fl.pollen * 0.3; // %30 polen toplar
       if (takeFraction <= 0.01) continue;
       fl.pollen = Math.max(0.05, fl.pollen - takeFraction);
