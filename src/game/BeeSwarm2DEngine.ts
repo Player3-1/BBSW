@@ -418,6 +418,31 @@ export class BeeSwarm2DEngine {
   private mouseScreenX = 0;
   private mouseScreenY = 0;
 
+  // Rainbow visual helpers that dynamically cycle hues over elapsed game time
+  public getRainbowColor(offsetHue = 0, speed = 120, lightness = 60, saturation = 95): string {
+    const hue = (this.elapsed * speed + offsetHue) % 360;
+    return `hsl(${hue.toFixed(1)}, ${saturation}%, ${lightness}%)`;
+  }
+
+  public createDynamicRainbowGradient(
+    ctx: CanvasRenderingContext2D,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    phaseOffset = 0,
+    speed = 120,
+  ): CanvasGradient {
+    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    const stops = 6;
+    for (let i = 0; i <= stops; i++) {
+      const stopRatio = i / stops;
+      const hue = (this.elapsed * speed + phaseOffset + stopRatio * 360) % 360;
+      grad.addColorStop(stopRatio, `hsl(${hue.toFixed(1)}, 96%, 60%)`);
+    }
+    return grad;
+  }
+
   // Camera state
   private camX = 0;
   private camZ = 1;
@@ -8060,70 +8085,97 @@ export class BeeSwarm2DEngine {
   }
 
   private drawPlayer(ctx: CanvasRenderingContext2D) {
-    const bagDef = BAG_CATALOG.find((b) => b.id === this.saveState.bagId) ?? BAG_CATALOG[0];
-    const tool = TOOL_CATALOG.find((t) => t.id === this.saveState.toolId) ?? TOOL_CATALOG[0];
-    const boots = this.saveState.bootsId
-      ? BOOTS_CATALOG.find((b) => b.id === this.saveState.bootsId)
-      : undefined;
-    const hopOffset = this.hopTimer > 0 ? Math.sin((this.hopTimer / 0.28) * Math.PI) * 0.45 : 0;
+    this.drawPlayerAt(
+      ctx,
+      this.playerX,
+      this.playerZ,
+      this.playerAngle,
+      this.saveState.toolId ?? undefined,
+      this.saveState.bagId ?? undefined,
+      this.saveState.maskId ?? undefined,
+      this.saveState.bootsId ?? undefined,
+      this.saveState.jumperId ?? undefined,
+      undefined,
+      true,
+    );
+  }
+
+  private drawPlayerAt(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    pz: number,
+    angle: number,
+    toolId?: string,
+    bagId?: string,
+    maskId?: string,
+    bootsId?: string,
+    jumperId?: string,
+    username?: string,
+    isLocal = false,
+  ) {
+    const bagDef = BAG_CATALOG.find((b) => b.id === bagId) ?? BAG_CATALOG[0];
+    const tool = TOOL_CATALOG.find((t) => t.id === toolId) ?? TOOL_CATALOG[0];
+    const boots = bootsId ? BOOTS_CATALOG.find((b) => b.id === bootsId) : undefined;
+    const hopOffset = isLocal && this.hopTimer > 0 ? Math.sin((this.hopTimer / 0.28) * Math.PI) * 0.45 : 0;
 
     ctx.save();
-    ctx.translate(this.playerX, this.playerZ);
+    ctx.translate(px, pz);
 
-    // Color Bee Mastery Colored Energy Shield around player when all 10 quests are completed
-    const completedShieldColor =
-      this.saveState.colorBeeCompletedColors?.[0] ??
-      (this.saveState.colorBeeCompleted ? this.saveState.colorBeeChosenColor : null);
-    if (areAllColorBeeColorsCompleted(this.saveState)) {
-      const shieldR = 1.28 + Math.sin(this.elapsed * 3.8) * 0.05;
-      const rGrad = ctx.createLinearGradient(-shieldR, -shieldR, shieldR, shieldR);
-      rGrad.addColorStop(0, 'rgba(244, 63, 94, 0.92)');
-      rGrad.addColorStop(0.25, 'rgba(250, 204, 21, 0.92)');
-      rGrad.addColorStop(0.5, 'rgba(74, 222, 128, 0.92)');
-      rGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.92)');
-      rGrad.addColorStop(1, 'rgba(168, 85, 247, 0.92)');
-      ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
-      ctx.beginPath();
-      ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = rGrad;
-      ctx.lineWidth = 0.12;
-      ctx.setLineDash([0.38, 0.14]);
-      ctx.lineDashOffset = -this.elapsed * 1.8;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else if (completedShieldColor) {
-      const shieldColors: Record<string, { stroke: string; fill: string }> = {
-        blue: { stroke: 'rgba(56, 189, 248, 0.88)', fill: 'rgba(37, 99, 235, 0.18)' },
-        red: { stroke: 'rgba(251, 113, 133, 0.88)', fill: 'rgba(220, 38, 38, 0.18)' },
-        black: { stroke: 'rgba(192, 132, 252, 0.9)', fill: 'rgba(109, 40, 217, 0.22)' },
-        green: { stroke: 'rgba(74, 222, 128, 0.88)', fill: 'rgba(22, 163, 74, 0.18)' },
-        white: { stroke: 'rgba(255, 255, 255, 0.92)', fill: 'rgba(226, 232, 240, 0.2)' },
-      };
-      const sc = shieldColors[completedShieldColor] ?? shieldColors.white;
-      const shieldR = 1.24 + Math.sin(this.elapsed * 3.5) * 0.05;
-      ctx.fillStyle = sc.fill;
-      ctx.beginPath();
-      ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = sc.stroke;
-      ctx.lineWidth = 0.1;
-      ctx.setLineDash([0.36, 0.16]);
-      ctx.lineDashOffset = -this.elapsed * 1.4;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    if (isLocal) {
+      const completedShieldColor =
+        this.saveState.colorBeeCompletedColors?.[0] ??
+        (this.saveState.colorBeeCompleted ? this.saveState.colorBeeChosenColor : null);
+      if (areAllColorBeeColorsCompleted(this.saveState)) {
+        const shieldR = 1.28 + Math.sin(this.elapsed * 3.8) * 0.05;
+        const rGrad = ctx.createLinearGradient(-shieldR, -shieldR, shieldR, shieldR);
+        rGrad.addColorStop(0, 'rgba(244, 63, 94, 0.92)');
+        rGrad.addColorStop(0.25, 'rgba(250, 204, 21, 0.92)');
+        rGrad.addColorStop(0.5, 'rgba(74, 222, 128, 0.92)');
+        rGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.92)');
+        rGrad.addColorStop(1, 'rgba(168, 85, 247, 0.92)');
+        ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = rGrad;
+        ctx.lineWidth = 0.12;
+        ctx.setLineDash([0.38, 0.14]);
+        ctx.lineDashOffset = -this.elapsed * 1.8;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (completedShieldColor) {
+        const shieldColors: Record<string, { stroke: string; fill: string }> = {
+          blue: { stroke: 'rgba(56, 189, 248, 0.88)', fill: 'rgba(37, 99, 235, 0.18)' },
+          red: { stroke: 'rgba(251, 113, 133, 0.88)', fill: 'rgba(220, 38, 38, 0.18)' },
+          black: { stroke: 'rgba(192, 132, 252, 0.9)', fill: 'rgba(109, 40, 217, 0.22)' },
+          green: { stroke: 'rgba(74, 222, 128, 0.88)', fill: 'rgba(22, 163, 74, 0.18)' },
+          white: { stroke: 'rgba(255, 255, 255, 0.92)', fill: 'rgba(226, 232, 240, 0.2)' },
+        };
+        const sc = shieldColors[completedShieldColor] ?? shieldColors.white;
+        const shieldR = 1.24 + Math.sin(this.elapsed * 3.5) * 0.05;
+        ctx.fillStyle = sc.fill;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = sc.stroke;
+        ctx.lineWidth = 0.1;
+        ctx.setLineDash([0.36, 0.16]);
+        ctx.lineDashOffset = -this.elapsed * 1.4;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
-    if (this.playerHitFlash > 0) {
-      ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(1, this.playerHitFlash * 2.8).toFixed(2)})`;
-      ctx.lineWidth = 0.16;
-      ctx.beginPath();
-      ctx.arc(0, 0, 0.98, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+      if (this.playerHitFlash > 0) {
+        ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(1, this.playerHitFlash * 2.8).toFixed(2)})`;
+        ctx.lineWidth = 0.16;
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.98, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
-    if (this.playerInvulnTimer > 0 && Math.floor(this.elapsed * 16) % 2 === 0) {
-      ctx.globalAlpha = 0.65;
+      if (this.playerInvulnTimer > 0 && Math.floor(this.elapsed * 16) % 2 === 0) {
+        ctx.globalAlpha = 0.65;
+      }
     }
 
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -8132,18 +8184,14 @@ export class BeeSwarm2DEngine {
     ctx.fill();
 
     ctx.translate(0, -hopOffset);
-    ctx.rotate(this.playerAngle);
+    ctx.rotate(angle);
 
-    // Equipped Boots clearly visible on both feet with animated stride
     this.renderPlayerBoots(ctx, boots);
 
-    // Backpack - Exact shop visual for every bag
-    const pollenRatio = Math.min(1, this.getTotalPollen() / this.getBagCapacity());
+    const pollenRatio = isLocal ? Math.min(1, this.getTotalPollen() / this.getBagCapacity()) : 0.4;
     this.renderPlayerBackpack(ctx, bagDef, pollenRatio);
 
-    // Tool Arm - Exact shop visual for every shovel & wand
-    const swingAngle =
-      this.swingTimer > 0 ? Math.sin((this.swingTimer / 0.22) * Math.PI) * 0.9 * this.swingDir : 0;
+    const swingAngle = isLocal && this.swingTimer > 0 ? Math.sin((this.swingTimer / 0.22) * Math.PI) * 0.9 * this.swingDir : 0;
     this.renderPlayerTool(ctx, tool, swingAngle);
 
     ctx.fillStyle = '#f59e0b';
@@ -8151,8 +8199,7 @@ export class BeeSwarm2DEngine {
     ctx.ellipse(0, 0, 0.44, 0.58, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Front-Worn Chest Pouch ("Öne Takılan Çanta", +1.5x Bag Capacity)
-    if (this.saveState.hasFrontPouch) {
+    if (isLocal && this.saveState.hasFrontPouch) {
       ctx.strokeStyle = '#fef08a';
       ctx.lineWidth = 0.06;
       ctx.beginPath();
@@ -8196,13 +8243,23 @@ export class BeeSwarm2DEngine {
     ctx.arc(0, 0, 0.32, 0, Math.PI * 2);
     ctx.fill();
 
-    // Equipped Mask Visual on Beekeeper Head - Exact shop visual
-    const maskDef = this.saveState.maskId
-      ? MASK_CATALOG.find((m) => m.id === this.saveState.maskId)
-      : undefined;
+    const maskDef = maskId ? MASK_CATALOG.find((m) => m.id === maskId) : undefined;
     this.renderPlayerMask(ctx, maskDef);
 
     ctx.restore();
+
+    if (!isLocal && username) {
+      ctx.save();
+      ctx.translate(px, pz - 1.5);
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(username, 1, 1);
+      ctx.fillStyle = '#ffe259';
+      ctx.fillText(username, 0, 0);
+      ctx.restore();
+    }
   }
 
   private renderPlayerBoots(
@@ -8324,8 +8381,13 @@ export class BeeSwarm2DEngine {
       ctx.fill();
 
       // Main boot upper extending well past the 0.60 hat brim
-      ctx.fillStyle = p.main;
-      ctx.strokeStyle = p.outline;
+      if (boots.id === 'rainbow_boots') {
+        ctx.fillStyle = this.createDynamicRainbowGradient(ctx, 0.0, -0.15, 0.66, 0.15, side * 70, 200);
+        ctx.strokeStyle = '#ffffff';
+      } else {
+        ctx.fillStyle = p.main;
+        ctx.strokeStyle = p.outline;
+      }
       ctx.lineWidth = 0.055;
       ctx.beginPath();
       ctx.roundRect(0.0, -0.15, 0.66, 0.3, 0.13);
@@ -8333,8 +8395,8 @@ export class BeeSwarm2DEngine {
       ctx.stroke();
 
       // Top cuff band near ankle
-      ctx.fillStyle = p.cuff;
-      ctx.strokeStyle = p.outline;
+      ctx.fillStyle = boots.id === 'rainbow_boots' ? this.getRainbowColor(side * 60 + 90, 180) : p.cuff;
+      ctx.strokeStyle = boots.id === 'rainbow_boots' ? '#ffffff' : p.outline;
       ctx.lineWidth = 0.04;
       ctx.beginPath();
       ctx.roundRect(0.02, -0.16, 0.2, 0.32, 0.06);
@@ -8407,8 +8469,8 @@ export class BeeSwarm2DEngine {
         ctx.closePath();
         ctx.fill();
       } else if (boots.id === 'rainbow_boots') {
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 0.05;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.04;
         ctx.beginPath();
         ctx.moveTo(0.28, -0.09);
         ctx.lineTo(0.42, 0);
@@ -8417,11 +8479,13 @@ export class BeeSwarm2DEngine {
         ctx.lineTo(0.56, 0);
         ctx.lineTo(0.42, 0.09);
         ctx.stroke();
-        const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 6 + side);
-        ctx.fillStyle = `rgba(56, 189, 248, ${(0.6 + pulse * 0.4).toFixed(2)})`;
+        ctx.fillStyle = this.getRainbowColor(side * 120, 240);
         ctx.beginPath();
-        ctx.arc(0.6, -0.05 * side, 0.04, 0, Math.PI * 2);
+        ctx.arc(0.6, -0.05 * side, 0.055, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.02;
+        ctx.stroke();
       }
 
       ctx.restore();
@@ -8435,13 +8499,9 @@ export class BeeSwarm2DEngine {
       ctx.save();
       if (jumper.id === 'rainbow_jumper') {
         const wingPulse = Math.sin(this.elapsed * 4) * 0.08;
-        const jGrad = ctx.createLinearGradient(-0.8, -0.9, 0.8, 0.9);
-        jGrad.addColorStop(0, '#ec4899');
-        jGrad.addColorStop(0.3, '#facc15');
-        jGrad.addColorStop(0.6, '#22c55e');
-        jGrad.addColorStop(1, '#38bdf8');
+        const jGrad = this.createDynamicRainbowGradient(ctx, -0.8, -0.9, 0.8, 0.9, 0, 220);
         ctx.fillStyle = jGrad;
-        ctx.strokeStyle = '#14100c';
+        ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 0.04;
         ctx.beginPath();
         ctx.moveTo(-0.2, -0.45);
@@ -8458,6 +8518,14 @@ export class BeeSwarm2DEngine {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Pulsing rainbow jet thrusters
+        const trailHue = (this.elapsed * 240) % 360;
+        ctx.fillStyle = `hsla(${trailHue}, 100%, 65%, 0.8)`;
+        ctx.beginPath();
+        ctx.arc(-0.6, -0.45, 0.09, 0, Math.PI * 2);
+        ctx.arc(-0.6, 0.45, 0.09, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         ctx.fillStyle = '#e11d48';
         ctx.strokeStyle = '#facc15';
@@ -8911,6 +8979,72 @@ export class BeeSwarm2DEngine {
         ctx.closePath();
         ctx.fill();
         break;
+
+      case 'rainbow_bag': {
+        const wingGrad = this.createDynamicRainbowGradient(ctx, 4, 9, 28, 22, 60, 180);
+        ctx.fillStyle = wingGrad;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(7, 11);
+        ctx.lineTo(2, 8);
+        ctx.lineTo(2, 18);
+        ctx.lineTo(7, 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(25, 11);
+        ctx.lineTo(30, 8);
+        ctx.lineTo(30, 18);
+        ctx.lineTo(25, 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const bagGrad = this.createDynamicRainbowGradient(ctx, 8, 6, 24, 27, 0, 200);
+        ctx.fillStyle = bagGrad;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(8, 6, 16, 21, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(11, 9, 10, 13, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(16, 11);
+        ctx.lineTo(18, 14.5);
+        ctx.lineTo(21, 15);
+        ctx.lineTo(18.5, 17);
+        ctx.lineTo(19, 20);
+        ctx.lineTo(16, 18);
+        ctx.lineTo(13, 20);
+        ctx.lineTo(13.5, 17);
+        ctx.lineTo(11, 15);
+        ctx.lineTo(14, 14.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(12, 6);
+        ctx.lineTo(12, 4);
+        ctx.lineTo(20, 4);
+        ctx.lineTo(20, 6);
+        ctx.stroke();
+        break;
+      }
 
       case 'peak_bag':
         ctx.fillStyle = '#fde047';
@@ -9572,6 +9706,48 @@ export class BeeSwarm2DEngine {
         ctx.fill();
         break;
 
+      case 'rainbow_shovel': {
+        const staffGrad = this.createDynamicRainbowGradient(ctx, 6, 26, 18, 14, 0, 160);
+        ctx.strokeStyle = staffGrad;
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.moveTo(6, 26);
+        ctx.lineTo(18, 14);
+        ctx.stroke();
+
+        const bladeGrad = this.createDynamicRainbowGradient(ctx, 16, 14, 30, 3, 120, 200);
+        ctx.fillStyle = bladeGrad;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(16, 14);
+        ctx.lineTo(23, 6);
+        ctx.lineTo(30, 3);
+        ctx.lineTo(27, 12);
+        ctx.lineTo(19, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(24, 7);
+        ctx.lineTo(26, 10);
+        ctx.lineTo(23, 12);
+        ctx.lineTo(21, 9);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = this.getRainbowColor(180, 240);
+        ctx.beginPath();
+        ctx.arc(8, 24, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        break;
+      }
+
       case 'peak_shovel':
         ctx.strokeStyle = '#881337';
         ctx.lineWidth = 3.2;
@@ -10039,8 +10215,8 @@ export class BeeSwarm2DEngine {
         break;
 
       case 'rainbow_mask': {
-        ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#f43f5e';
+        ctx.fillStyle = this.getRainbowColor(180, 180, 65, 95);
+        ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(9, 8);
@@ -10052,12 +10228,7 @@ export class BeeSwarm2DEngine {
         ctx.fill();
         ctx.stroke();
 
-        const rbGrad = ctx.createLinearGradient(6, 8, 26, 28);
-        rbGrad.addColorStop(0, '#f43f5e');
-        rbGrad.addColorStop(0.25, '#facc15');
-        rbGrad.addColorStop(0.5, '#4ade80');
-        rbGrad.addColorStop(0.75, '#38bdf8');
-        rbGrad.addColorStop(1, '#c084fc');
+        const rbGrad = this.createDynamicRainbowGradient(ctx, 6, 8, 26, 28, 0, 180);
         ctx.fillStyle = rbGrad;
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.6;
@@ -10213,12 +10384,7 @@ export class BeeSwarm2DEngine {
     }
 
     if (sp.rarity === 'Rainbow') {
-      const rGrad = ctx.createLinearGradient(-0.38, -0.28, 0.38, 0.28);
-      rGrad.addColorStop(0, '#f43f5e');
-      rGrad.addColorStop(0.25, '#facc15');
-      rGrad.addColorStop(0.5, '#4ade80');
-      rGrad.addColorStop(0.75, '#38bdf8');
-      rGrad.addColorStop(1, '#a855f7');
+      const rGrad = this.createDynamicRainbowGradient(ctx, -0.38, -0.28, 0.38, 0.28, 0, 180);
       ctx.fillStyle = rGrad;
       ctx.beginPath();
       ctx.ellipse(0, 0, 0.4, 0.3, 0, 0, Math.PI * 2);

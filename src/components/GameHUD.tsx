@@ -798,7 +798,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 const hasRbBee = save.bees.some((b) => b.speciesId === 'rainbow');
                 return (
                   <div className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-[#14100c] bg-[#1a120c]/95 px-2 py-0.5 text-[9.5px] sm:text-[10px] font-mono-num font-extrabold text-pink-200 shadow whitespace-nowrap">
-                    <span>🌈 Rainbow Shovel Sv.{rLvl}/100</span>
+                    <span className="rainbow-gradient-text font-bold">🌈 Rainbow Shovel Sv.{rLvl}/100</span>
                     <span className="text-emerald-300">
                       ({rLvl >= 100 ? '+%500 Polen & +%175 Depo' : `+%${rLvl * 3}`})
                     </span>

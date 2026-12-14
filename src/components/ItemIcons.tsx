@@ -225,6 +225,35 @@ export const ToolVisualIcon: React.FC<ToolIconProps> = ({
         </svg>
       );
 
+    case 'rainbow_shovel':
+      return (
+        <svg viewBox="0 0 32 32" className={`${className} animate-rainbow-shift`} fill="none">
+          <defs>
+            <linearGradient id="rbShovelStaff" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#ec4899" />
+              <stop offset="25%" stopColor="#8b5cf6" />
+              <stop offset="50%" stopColor="#3b82f6" />
+              <stop offset="75%" stopColor="#10b981" />
+              <stop offset="100%" stopColor="#f59e0b" />
+            </linearGradient>
+            <linearGradient id="rbShovelBlade" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#f43f5e" />
+              <stop offset="20%" stopColor="#fb923c" />
+              <stop offset="40%" stopColor="#facc15" />
+              <stop offset="60%" stopColor="#4ade80" />
+              <stop offset="80%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#c084fc" />
+            </linearGradient>
+          </defs>
+          <line x1="6" y1="26" x2="18" y2="14" stroke="url(#rbShovelStaff)" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M16 14L23 6L30 3L27 12L19 18Z" fill="url(#rbShovelBlade)" stroke="#ffffff" strokeWidth="1.6" />
+          <polygon points="24,7 26,10 23,12 21,9" fill="#ffffff" opacity="0.9" />
+          <polygon points="25,4 27,6 25,7 23,5" fill="#fef08a" />
+          <circle cx="23" cy="9" r="1.5" fill="#ffffff" />
+          <circle cx="8" cy="24" r="2.2" fill="#f43f5e" stroke="#ffffff" strokeWidth="0.8" />
+        </svg>
+      );
+
     case 'peak_shovel':
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">
@@ -407,6 +436,33 @@ export const BagVisualIcon: React.FC<BagIconProps> = ({
         </svg>
       );
 
+    case 'rainbow_bag':
+      return (
+        <svg viewBox="0 0 32 32" className={`${className} animate-rainbow-shift`} fill="none">
+          <defs>
+            <linearGradient id="rbBagGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#f43f5e" />
+              <stop offset="20%" stopColor="#fb923c" />
+              <stop offset="40%" stopColor="#facc15" />
+              <stop offset="60%" stopColor="#22c55e" />
+              <stop offset="80%" stopColor="#06b6d4" />
+              <stop offset="100%" stopColor="#a855f7" />
+            </linearGradient>
+            <linearGradient id="rbBagWings" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#ec4899" />
+              <stop offset="50%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#fde047" />
+            </linearGradient>
+          </defs>
+          <path d="M7 11C2 8 2 18 7 22Z" fill="url(#rbBagWings)" stroke="#ffffff" strokeWidth="1" />
+          <path d="M25 11C30 8 30 18 25 22Z" fill="url(#rbBagWings)" stroke="#ffffff" strokeWidth="1" />
+          <rect x="8" y="6" width="16" height="21" rx="4" fill="url(#rbBagGrad)" stroke="#ffffff" strokeWidth="1.8" />
+          <rect x="11" y="9" width="10" height="13" rx="2" fill="rgba(255,255,255,0.25)" stroke="#ffffff" strokeWidth="1" />
+          <polygon points="16,11 18,14.5 21,15 18.5,17 19,20 16,18 13,20 13.5,17 11,15 14,14.5" fill="#ffffff" />
+          <path d="M12 6V4H20V6" stroke="#ffffff" strokeWidth="1.8" />
+        </svg>
+      );
+
     case 'peak_bag':
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none">
@@ -550,7 +606,7 @@ export const MaskVisualIcon: React.FC<MaskIconProps> = ({
 
     case 'rainbow_mask':
       return (
-        <svg viewBox="0 0 32 32" className={className} fill="none">
+        <svg viewBox="0 0 32 32" className={`${className} animate-rainbow-shift`} fill="none">
           <defs>
             <linearGradient id="rbMaskGrad" x1="4" y1="6" x2="28" y2="28" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#f43f5e" />
@@ -681,7 +737,7 @@ export const BootVisualIcon: React.FC<BootIconProps> = ({
 
     case 'rainbow_boots':
       return (
-        <svg viewBox="0 0 32 32" className={className} fill="none">
+        <svg viewBox="0 0 32 32" className={`${className} animate-rainbow-shift`} fill="none">
           <defs>
             <linearGradient id="rbBootGrad" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="#ec4899" />
@@ -718,7 +774,7 @@ export const JumperVisualIcon: React.FC<{
   switch (jumperId) {
     case 'rainbow_jumper':
       return (
-        <svg viewBox="0 0 32 32" className={className} fill="none">
+        <svg viewBox="0 0 32 32" className={`${className} animate-rainbow-shift`} fill="none">
           <defs>
             <linearGradient id="rbJumperGrad" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="#f43f5e" />

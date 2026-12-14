@@ -197,6 +197,7 @@ export default function App() {
   const inMenuRef = useRef(inMenu);
   inMenuRef.current = inMenu;
 
+
   const activeModalRef = useRef<MenuModalType | null>(activeModal);
   activeModalRef.current = activeModal;
 

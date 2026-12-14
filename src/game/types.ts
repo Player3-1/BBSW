@@ -6032,3 +6032,4 @@ export function normalizeSaveState(parsed: Partial<SaveState> | null | undefined
     rainbowTreeActivated: Boolean(parsed.rainbowTreeActivated),
   };
 }
+

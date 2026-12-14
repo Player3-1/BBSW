@@ -1546,7 +1546,7 @@ export const Modals: React.FC<ModalsProps> = ({
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="font-display text-base font-extrabold text-pink-300">{tool.name}</h4>
+                                <h4 className="font-display text-base font-extrabold rainbow-gradient-text">{tool.name}</h4>
                                 <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
                                   ★ Her 2. Vuruş Özel (36×999)
                                 </span>
@@ -1655,7 +1655,7 @@ export const Modals: React.FC<ModalsProps> = ({
                               <BagVisualIcon bagId={bag.id} primaryColor={bag.primaryColor} accentColor={bag.accentColor} className="h-9 w-9" />
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h4 className="font-display text-base font-extrabold text-purple-300">{bag.name}</h4>
+                              <h4 className="font-display text-base font-extrabold rainbow-gradient-text">{bag.name}</h4>
                               <p className="text-[11px] font-semibold leading-snug text-amber-100/90">{bag.description}</p>
                               <div className="mt-1 flex flex-wrap gap-1.5 font-mono-num text-[10.5px] font-bold">
                                 <span className="text-sky-300">Kapasite: {bag.capacity.toLocaleString('tr-TR')}</span>
@@ -1738,7 +1738,7 @@ export const Modals: React.FC<ModalsProps> = ({
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="font-display text-base font-extrabold text-amber-300">{boot.name}</h4>
+                                <h4 className="font-display text-base font-extrabold rainbow-gradient-text">{boot.name}</h4>
                                 <span className="rounded border border-emerald-600/60 bg-[#17120e] px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-emerald-300">
                                   +{boot.speedBonus} Hız
                                 </span>
@@ -1820,7 +1820,7 @@ export const Modals: React.FC<ModalsProps> = ({
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="font-display text-base font-extrabold text-cyan-300">{jumper.name}</h4>
+                                <h4 className="font-display text-base font-extrabold rainbow-gradient-text">{jumper.name}</h4>
                                 <span className="rounded border border-cyan-600/60 bg-[#17120e] px-2 py-0.5 text-[10px] font-extrabold text-cyan-200">
                                   Zıplayıcı (Jumper) · Ayrı Ekipman
                                 </span>
@@ -1928,7 +1928,7 @@ export const Modals: React.FC<ModalsProps> = ({
                               />
                             </div>
                             <div className="min-w-0">
-                              <h4 className="font-display text-base font-extrabold text-fuchsia-300">
+                              <h4 className="font-display text-base font-extrabold rainbow-gradient-text">
                                 {mask.name}
                               </h4>
                               <p className="text-[11px] font-semibold leading-snug text-amber-100/90">
@@ -5113,7 +5113,7 @@ export const Modals: React.FC<ModalsProps> = ({
                                     <div>
                                       <h4
                                         className={`font-display text-base font-extrabold ${
-                                          isRainbow ? 'text-fuchsia-300' : 'text-white'
+                                          isRainbow ? 'rainbow-gradient-text' : 'text-white'
                                         }`}
                                       >
                                         {mask.name}
